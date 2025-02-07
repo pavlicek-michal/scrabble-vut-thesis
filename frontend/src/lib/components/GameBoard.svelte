@@ -130,19 +130,15 @@
 						(draggingStore.dragging ? ' hover' : '')}
 					bind:this={gameboard[x][y].letterDOM}
 					onmouseover={() => {
-						console.log('hovering' + x + y);
 						draggingStore.hoveredTile = gameboard[x][y];
 					}}
 					onmouseout={() => {
-						console.log('unhovering' + x + y);
 						draggingStore.hoveredTile = null;
 					}}
 					onfocus={() => {
-						console.log('focusing' + x + y);
 						draggingStore.hoveredTile = gameboard[x][y];
 					}}
 					onblur={() => {
-						console.log('blurring' + x + y);
 						draggingStore.hoveredTile = null;
 					}}
 					aria-grabbed={draggingStore.dragging}
@@ -164,8 +160,6 @@
 	#gameboard {
 		display: grid;
 
-		gap: var(--tile-gap);
-
 		/* 18x18 */
 		grid-template-columns: repeat(15, 1fr);
 
@@ -175,12 +169,13 @@
 		width: fit-content;
 
 		position: relative;
+		z-index: 1;
 	}
 
 	/* TILE DESIGN */
 	.hover:hover {
-		filter: brightness(0.8);
-		transition: filter 0.2s ease;
+		transition: background-color 0.2s ease;
+		background-color: #c7a346;
 	}
 	.tile {
 		background-color: var(--primary);
@@ -191,6 +186,11 @@
 		height: var(--letter-size);
 
 		position: relative;
+
+		border-right: 2px solid var(--bg-color);
+		border-left: 1px solid var(--bg-color);
+		border-top: 1px solid var(--bg-color);
+		border-bottom: 2px solid var(--bg-color);
 	}
 	.tile::after {
 		position: absolute;
@@ -251,21 +251,21 @@
 
 		text-align: center;
 
-		gap: 3px;
-
 		color: var(--letter-dark-green);
 		font-weight: bold;
 		font-size: 0.8rem;
 		opacity: 0.35;
+
+		gap: 3px;
 	}
 	#coords-letter div {
 		width: var(--letter-size);
 	}
 	#coords-letter {
-		bottom: calc(100% + 5px);
+		bottom: calc(100% + 2px);
 	}
 	#coords-number {
-		right: calc(100% + 5px);
+		right: calc(100% + 2px);
 		flex-direction: column;
 	}
 	#coords-number div {
@@ -296,7 +296,7 @@
 
 		user-select: none;
 
-		position: fixed;
+		position: static;
 	}
 	.letter::after {
 		content: '';
@@ -325,7 +325,7 @@
 		user-select: none;
 		z-index: 20;
 
-		background-color: var(--dull-orange);
+		background-color: var(--brownish);
 
 		padding: 10px;
 	}

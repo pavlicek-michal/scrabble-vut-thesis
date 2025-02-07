@@ -4,6 +4,13 @@
 </script>
 
 <main>
+	<Rack enemyPlayer={true} />
 	<GameBoard />
-	<Rack />
+	<Rack enemyPlayer={false} />
 </main>
+
+<style>
+	:global(body) {
+		overflow-y: hidden;
+	}
+</style>

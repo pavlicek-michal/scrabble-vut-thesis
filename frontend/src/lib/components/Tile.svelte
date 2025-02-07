@@ -6,6 +6,9 @@
 	let { letter = '', placed = false } = $props();
 	let letterDOM = null;
 	let dragging = $state(false);
+	let stiffness = 0.4;
+	let damping = 0.9;
+	let wasPlacedBeforeLifting = false;
 
 	let originalParent = null;
 	onMount(() => {
@@ -15,8 +18,8 @@
 	let position = spring(
 		{ x: 0, y: 0 },
 		{
-			stiffness: 0.9,
-			damping: 0.9
+			stiffness: stiffness,
+			damping: damping
 		}
 	);
 	let startX, startY, originalX, originalY;
@@ -33,12 +36,14 @@
 		window.addEventListener('mousemove', handleMouseMove);
 		window.addEventListener('mouseup', handleMouseUp);
 
-		// styles
-		letterDOM.parentElement.style.zIndex = 100;
-
 		// cursor
 		document.body.style.cursor = 'grabbing';
 
+		// get mouse pos
+		const mouseX = e.clientX;
+		const mouseY = e.clientY;
+
+		wasPlacedBeforeLifting = placed;
 		placed = false;
 	}
 
@@ -61,8 +66,6 @@
 
 			// where to place the tile?
 			if (draggingStore.hoveredTile !== null) {
-				console.log(letterDOM);
-
 				draggingStore.hoveredTile.letterDOM.appendChild(letterDOM);
 
 				position = spring(
@@ -71,8 +74,8 @@
 						y: 0
 					},
 					{
-						stiffness: 0.5,
-						damping: 0.5
+						stiffness: stiffness,
+						damping: damping
 					}
 				);
 
@@ -80,9 +83,20 @@
 			} else {
 				originalParent.appendChild(letterDOM);
 
-				position.set({ x: 0, y: 0 });
-
-				letterDOM.parentElement.style.zIndex = 1;
+				if (wasPlacedBeforeLifting) {
+					position = spring(
+						{
+							x: originalX,
+							y: originalY
+						},
+						{
+							stiffness: stiffness,
+							damping: damping
+						}
+					);
+				} else {
+					position.set({ x: 0, y: 0 });
+				}
 			}
 		}
 
@@ -101,7 +115,7 @@
 	onmouseover={() => {
 		if (placed) return;
 
-		letterDOM.style.marginTop = '-16px';
+		letterDOM.style.marginTop = '-26px';
 	}}
 	onmouseout={() => {
 		letterDOM.style.marginTop = '0px';
@@ -109,7 +123,7 @@
 	onfocus={() => {
 		if (placed) return;
 
-		letterDOM.style.marginTop = '-16px';
+		letterDOM.style.marginTop = '-26px';
 	}}
 	onblur={() => {
 		letterDOM.style.marginTop = '0px';
@@ -139,10 +153,11 @@
 		color: white;
 		font-weight: bold;
 
-		z-index: 1;
 		user-select: none;
 
 		transition: margin 0.2s;
+
+		position: absolute;
 	}
 	.dragging {
 		outline: none !important;
@@ -152,10 +167,13 @@
 		height: var(--letter-size);
 		font-size: 20px;
 		cursor: grab;
+
+		z-index: 101;
 	}
 	.letter:focus {
 		outline: 6px solid orangered;
 		outline-offset: 2px;
+		z-index: 102;
 	}
 	.letter:hover {
 		cursor: grab;
@@ -165,5 +183,11 @@
 		width: var(--letter-size);
 		height: var(--letter-size);
 		font-size: 20px;
+		position: relative;
+		z-index: 100;
+
+		background-color: #1d9718;
+		border: 1px solid var(--letter-green);
+		border-bottom: 8px solid var(--letter-green);
 	}
 </style>

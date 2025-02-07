@@ -1,7 +1,7 @@
 :root {
-	--letter-size: 44px;
+	--letter-size: 48px;
 	--tile-gap: 3px;
-	--enlarged-letter-size: 66px;
+	--enlarged-letter-size: 60px;
 	--border-radius: 7px;
 
 	--primary: #ffd361; /* Main color of the whole application */
