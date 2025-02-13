@@ -60,22 +60,22 @@
 				<Tile letter="A" />
 			</div>
 			<div class="player-letter-wrapper">
-				<Tile letter="A" />
+				<Tile letter="B" />
 			</div>
 			<div class="player-letter-wrapper">
-				<Tile letter="A" />
+				<Tile letter="C" />
 			</div>
 			<div class="player-letter-wrapper">
-				<Tile letter="A" />
+				<Tile letter="D" />
 			</div>
 			<div class="player-letter-wrapper">
-				<Tile letter="A" />
+				<Tile letter="E" />
 			</div>
 			<div class="player-letter-wrapper">
-				<Tile letter="A" />
+				<Tile letter="F" />
 			</div>
 			<div class="player-letter-wrapper">
-				<Tile letter="A" />
+				<Tile letter="G" />
 			</div>
 		</div>
 	{/if}
@@ -92,9 +92,10 @@
 
 <style>
 	#player-section {
-		width: 765px;
-		min-width: 765px;
-		max-width: 765px;
+		/* size of gameboard */
+		width: calc(15 * var(--letter-size) + 14 * 3px);
+		min-width: calc(15 * var(--letter-size) + 14 * 3px);
+		max-width: calc(15 * var(--letter-size) + 14 * 3px);
 
 		display: flex;
 		align-items: center;
