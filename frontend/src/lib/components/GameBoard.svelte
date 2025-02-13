@@ -156,6 +156,7 @@
 		flex-direction: column;
 		align-items: center;
 		gap: 30px;
+		margin: 30px 0;
 	}
 	#gameboard {
 		display: grid;
