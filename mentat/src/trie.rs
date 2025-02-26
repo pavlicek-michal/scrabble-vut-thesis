@@ -16,6 +16,7 @@ pub const LETTERS: [char; NUM_LETTERS] = [
 ];
 
 /* Inspiration: https://dev.to/timclicks/two-trie-implementations-in-rust-ones-super-fast-2f3m */
+#[derive(Debug, Clone)]
 pub struct TrieNode {
     /*
         Each node has 39 children, one for each letter tile.
@@ -45,6 +46,64 @@ impl TrieNode {
             has_children: false,
             unused_pointers: NUM_LETTERS,
         }
+    }
+
+    pub fn find_states(&self, states: &mut Vec<TrieNode>, find_final: bool) {
+        if self.is_word == find_final {
+            states.push(self.clone());
+        }
+
+        for child in self.children.iter() {
+            if let Some(child) = child {
+                child.find_states(states, find_final);
+            }
+        }
+    }
+
+    /* converts trie to DAWG using Hopcroft's algorithm */
+    pub fn minimize(&self) -> TrieNode {
+        let mut partitions: Vec<Vec<TrieNode>> = vec![];
+
+        /* 1st partition into final and non-final states */
+        let mut final_states: Vec<TrieNode> = vec![];
+        let mut non_final_states: Vec<TrieNode> = vec![];
+
+        self.find_states(&mut final_states, true);
+        self.find_states(&mut non_final_states, false);
+
+        // test: print lengths
+        println!("Final states: {}, Non-final states: {}", final_states.len(), non_final_states.len());
+
+        partitions.push(final_states);
+        partitions.push(non_final_states);
+
+        /* loop */
+        loop {
+            for partition in partitions.iter() {
+                let mut new_partitions: Vec<Vec<TrieNode>> = vec![];
+                let current_state: TrieNode = partition[0].clone();
+                let was_partitioned: bool = false;
+
+                for state in partition.iter() {
+
+                }
+
+                if !was_partitioned {
+                    let new_vec: Vec<TrieNode> = vec![current_state];
+                    new_partitions.push(new_vec);
+                }
+
+                cu
+            }
+
+            break;
+        }
+                
+
+        /* construct DAWG */
+        let new_root = TrieNode::new();
+
+        new_root
     }
 
     pub fn insert(&mut self, word: &str) {
@@ -251,91 +310,6 @@ impl TrieNode {
     }
 }
 
-#[derive(Default)]
-pub struct TrieNodeHash {
-    children: HashMap<char, TrieNodeHash>,
-    is_word: bool,
-    has_children: bool,
-    unused_pointers: usize
-}
-
-impl TrieNodeHash {
-    pub fn new() -> Self {
-        TrieNodeHash {
-            children: HashMap::default(),
-            is_word: false,
-            has_children: false,
-            unused_pointers: NUM_LETTERS,
-        }
-    }
-
-    pub fn insert(&mut self, word: &str) {
-        let mut current_node = self;
-
-        for c in word.chars() {
-            current_node = current_node.children.entry(c).or_insert_with(TrieNodeHash::new);
-            current_node.has_children = true;
-        }
-        current_node.is_word = true;
-    }
-
-    pub fn count_childless_nodes(&self) -> usize {
-        let mut count: usize = 0;
-
-        for child in self.children.values() {
-            if !child.has_children {
-                count += 1;
-            }
-            count += child.count_childless_nodes();
-        }
-
-        count
-    }
-
-    pub fn count_unused_pointers(&self) -> usize {
-        let mut count: usize = self.unused_pointers;
-
-        for child in self.children.values() {
-            count += child.count_unused_pointers();
-        }
-
-        count
-    }
-
-    pub fn count_used_pointers(&self) -> usize {
-        let mut count: usize = NUM_LETTERS - self.unused_pointers;
-
-        for child in self.children.values() {
-            count += child.count_used_pointers();
-        }   
-
-        count
-    }
-
-    pub fn contains(&self, word: &str) -> bool {
-        let mut current_node = self;
-
-        for c in word.chars() {
-            match current_node.children.get(&c) {
-                Some(node) => current_node = node,
-                None => return false,
-            }
-        }
-
-        current_node.is_word
-    }
-
-    pub fn len(&self) -> usize {
-        let mut len: usize = 0;
-
-        for child in self.children.values() {
-            len += child.len();
-        }
-
-        len + 1
-    }    
-}
-
 /* tests */
 #[cfg(test)]
 mod tests {
@@ -397,6 +371,8 @@ mod tests {
         assert_eq!(true, trie.contains("ČERVI"));
 
         assert_eq!(false, trie.contains("POUŠŤA"));
+        assert_eq!(false, trie.contains("POUŠŠ"));
+        assert_eq!(false, trie.contains("POUŠŽ"));
         assert_eq!(false, trie.contains("KOŘEN"));
         assert_eq!(false, trie.contains("PROROCTV"));
         assert_eq!(false, trie.contains("MELANŽA"));
@@ -404,12 +380,12 @@ mod tests {
         assert_eq!(false, trie.contains("PÍSEČNI"));
         assert_eq!(false, trie.contains("PÍSECNÍ"));
         assert_eq!(false, trie.contains("PISEČNÍ"));
+        assert_eq!(false, trie.contains(""));
 
     }
 
     #[test]
     fn test_correct_len() {
-        println!("This test...");
         let mut trie = TrieNode::new();
 
         trie.insert("POUŠŤ");
@@ -447,7 +423,7 @@ mod tests {
     #[test]
     fn test_index_to_char() {
         for (index, &letter) in LETTERS.iter().enumerate() {
-            // Test that index_to_char and char_to_index are consistent
+            // Test that index_to_char and char_to_index are consistently the same if reversed
             assert_eq!(
                 TrieNode::index_to_char(index),
                 TrieNode::index_to_char(TrieNode::char_to_index(letter))
@@ -489,5 +465,25 @@ mod tests {
         assert_eq!(TrieNode::char_to_index('X'), 21);
         assert_eq!(TrieNode::char_to_index('Y'), 22);
         assert_eq!(TrieNode::char_to_index('Z'), 23);
+    }
+
+    #[test]
+    fn test_minimize() {
+        let mut trie = TrieNode::new();
+        trie.insert("POUŠŤ");
+        trie.insert("POUŠTI");
+        trie.insert("SOUŠŤ");
+
+        let original_len = trie.len();
+        let minimized = trie.minimize();
+
+        assert!(minimized.contains("POUŠŤ"));
+        assert!(minimized.contains("POUŠTI"));
+        assert!(minimized.contains("SOUŠŤ"));
+        assert!(!minimized.contains("POUŠ"));
+        
+        let minimized_len = minimized.len();
+        println!("Original nodes: {}, Minimized nodes: {}", original_len, minimized_len);
+        assert!(minimized_len < original_len); // Should have fewer nodes
     }
 }
