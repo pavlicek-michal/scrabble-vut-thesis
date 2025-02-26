@@ -13,4 +13,9 @@
 	:global(body) {
 		overflow-y: hidden;
 	}
+
+	main {
+		background-color: var(--bg-color);
+		height: 100%;
+	}
 </style>

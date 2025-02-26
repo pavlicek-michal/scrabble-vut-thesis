@@ -102,7 +102,8 @@
 		justify-content: center;
 		gap: 5px;
 
-		margin: 15px auto;
+		margin: 0 auto;
+		padding: 5px 0;
 	}
 
 	#player-letters {
