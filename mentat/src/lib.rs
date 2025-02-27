@@ -1,13 +1,15 @@
 pub mod trie;
+pub mod gaddag;
 
 use std::error::Error;
 use std::fs;
 
 use trie::TrieNode;
+use gaddag::GADDAGNode;
 
 pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
     let dict_file = fs::read_to_string(config.dict_path)?;
-    let mut trie_root = TrieNode::new();
+    let mut trie_root = GADDAGNode::new();
 
     for word in dict_file.lines() {
         // word to uppercase
@@ -18,12 +20,6 @@ pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
 
     println!("The trie has {} nodes", trie_root.len());
     trie_root.print_trie_visual(0);
-
-    trie_root = trie_root.minimize();
-    
-    println!("The minimized trie has {} nodes", trie_root.len());
-    trie_root.print_trie_visual(0);
-
 
     Ok(())
 }
