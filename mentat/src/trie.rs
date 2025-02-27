@@ -92,8 +92,6 @@ impl TrieNode {
                     let new_vec: Vec<TrieNode> = vec![current_state];
                     new_partitions.push(new_vec);
                 }
-
-                cu
             }
 
             break;
