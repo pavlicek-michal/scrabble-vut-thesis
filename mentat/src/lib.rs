@@ -1,15 +1,17 @@
 pub mod trie;
 pub mod gaddag;
+pub mod char_utils;
+pub mod board;
 
 use std::error::Error;
 use std::fs;
 
+// use gaddag::GADDAGNode;
 use trie::TrieNode;
-use gaddag::GADDAGNode;
 
 pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
     let dict_file = fs::read_to_string(config.dict_path)?;
-    let mut trie_root = GADDAGNode::new();
+    let mut trie_root = TrieNode::new();
 
     for word in dict_file.lines() {
         // word to uppercase
@@ -20,6 +22,8 @@ pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
 
     println!("The trie has {} nodes", trie_root.len());
     trie_root.print_trie_visual(0);
+
+    board::board_test(&trie_root);
 
     Ok(())
 }

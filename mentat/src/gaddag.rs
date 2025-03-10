@@ -2,6 +2,8 @@
 //!     Each node has 39 children, one for each letter tile.
 //!     The children are stored as a constant length array, which is faster than using a HashMap.
 
+use crate::char_utils;
+
 /* There is 39 distinct letters in Czech version of Scrabble */
 pub const NUM_LETTERS: usize = 40;
 
@@ -80,7 +82,7 @@ impl GADDAGNode {
         let mut curr_node: &mut GADDAGNode = self;
 
         for chr in word.chars() {
-            let index = GADDAGNode::char_to_index(chr);
+            let index = char_utils::char_to_index(chr);
             if curr_node.children[index].is_none() {
                 curr_node.children[index] = Some(Box::new(GADDAGNode::new()));
                 curr_node.unused_pointers -= 1;
@@ -102,7 +104,7 @@ impl GADDAGNode {
 
         while word_index < word.chars().count() {
             let chr: char = word.chars().nth(word_index).unwrap();
-            let index: usize = GADDAGNode::char_to_index(chr);
+            let index: usize = char_utils::char_to_index(chr);
 
             if curr_node.children[index].is_none() {
                 return false;
@@ -126,101 +128,13 @@ impl GADDAGNode {
 
         len + 1
     }
-
-    fn index_to_char(index: usize) -> char {
-        if index < 16 {
-            return (index as u8 + 'A' as u8) as char;
-        } else if index >= 16 && index < 21 {
-            return (index as u8 + 'A' as u8 + 1) as char;
-        } else if index >= 21 && index < 24 {
-            return (index as u8 + 'A' as u8 + 2) as char;
-        } else if index == 24 {
-            return 'Á';
-        } else if index == 25 {
-            return 'Č';
-        } else if index == 26 {
-            return 'Ď';
-        } else if index == 27 {
-            return 'É';
-        } else if index == 28 {
-            return 'Ě';
-        } else if index == 29 {
-            return 'Í';
-        } else if index == 30 {
-            return 'Ň';
-        } else if index == 31 {
-            return 'Ó';
-        } else if index == 32 {
-            return 'Ř';
-        } else if index == 33 {
-            return 'Š';
-        } else if index == 34 {
-            return 'Ť';
-        } else if index == 35 {
-            return 'Ů';
-        } else if index == 36 {
-            return 'Ú';
-        } else if index == 37 {
-            return 'Ý';
-        } else if index == 38 {
-            return 'Ž';
-        } else if index == 39 {
-            return '*';
-        } else {
-            panic!("Invalid index: {}", index);
-        }
-    }
-
-    fn char_to_index(chr: char) -> usize {
-        if chr >= 'A' && chr <= 'P' {
-            return chr as usize - 'A' as usize;
-        } else if chr >= 'Q' && chr <= 'V' {
-            return chr as usize - 'A' as usize - 1;
-        } else if chr >= 'W' && chr <= 'Z' {
-            return chr as usize - 'A' as usize - 2;
-        } else if chr == 'Á' {
-            return 24;
-        } else if chr == 'Č' {
-            return 25;
-        } else if chr == 'Ď' {
-            return 26;
-        } else if chr == 'É' {
-            return 27;
-        } else if chr == 'Ě' {
-            return 28;
-        } else if chr == 'Í' {
-            return 29;
-        } else if chr == 'Ň' {
-            return 30;
-        } else if chr == 'Ó' {
-            return 31;
-        } else if chr == 'Ř' {
-            return 32;
-        } else if chr == 'Š' {
-            return 33;
-        } else if chr == 'Ť' {
-            return 34;
-        } else if chr == 'Ů' {
-            return 35;
-        } else if chr == 'Ú' {
-            return 36;
-        } else if chr == 'Ý' {
-            return 37;
-        } else if chr == 'Ž' {
-            return 38;
-        } else if chr == '*' {
-            return 39;
-        } else {
-            panic!("Invalid character: {}", chr);
-        }
-    }
     
     pub fn print_all_words(self: &GADDAGNode, word: String, depth: usize) {
         let mut word = word.clone();
 
         for (index, child) in self.children.iter().enumerate() {
             if let Some(child) = child {
-                word.push_str(&GADDAGNode::index_to_char(index).to_string());
+                word.push_str(&char_utils::index_to_char(index).to_string());
                 if child.is_word {
                     println!("{}", word);
                 }
@@ -233,7 +147,7 @@ impl GADDAGNode {
     pub fn print_trie_visual(&self, level: usize) {
         for (index, child) in self.children.iter().enumerate() {
             if let Some(child) = child {
-                let chr = GADDAGNode::index_to_char(index);
+                let chr = char_utils::index_to_char(index);
                 let indentation = "  ".repeat(level);
                 
                 if child.is_word {
