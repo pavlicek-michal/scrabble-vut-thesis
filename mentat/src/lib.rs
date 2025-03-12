@@ -23,7 +23,7 @@ pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
     println!("The trie has {} nodes", trie_root.len());
     trie_root.print_trie_visual(0);
 
-    board::board_test(&trie_root);
+    board::demo_scrabble_board(&trie_root);
 
     Ok(())
 }
