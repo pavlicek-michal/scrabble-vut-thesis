@@ -1,0 +1,57 @@
+use crate::board::ScrabbleBoard;
+use crate::trie::TrieNode;
+use crate::dawg::DAWGNode;
+use crate::gaddag::GADDAGNode;
+use crate::board::BoardPosition;
+
+pub enum Dictionary {
+    Trie(TrieNode),
+    DAWG(DAWGNode),
+    GADDAG(GADDAGNode),
+}
+
+impl Dictionary {
+    pub fn trie() -> Self {
+        Dictionary::Trie(TrieNode::new())
+    }
+
+    pub fn dawg() -> Self {
+        todo!()
+    }
+
+    pub fn gaddag() -> Self {
+        Dictionary::GADDAG(GADDAGNode::new())
+    }
+
+    pub fn insert(&mut self, word: &str) {
+        match self {
+            Dictionary::Trie(t) => t.insert(word),
+            Dictionary::DAWG(d) => {},
+            Dictionary::GADDAG(g) => g.insert(word),
+        }
+    }
+
+    pub fn contains(&self, word: &str) -> bool {
+        match self {
+            Dictionary::Trie(t) => t.contains(word),
+            Dictionary::DAWG(d) => todo!("When finishing DAWG"),
+            Dictionary::GADDAG(g) => g.contains(word),
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        match self {
+            Dictionary::Trie(t) => t.len(),
+            Dictionary::DAWG(d) => 0,
+            Dictionary::GADDAG(g) => g.len(),
+        }
+    }
+
+    pub fn find_plays(&self, board: &ScrabbleBoard, anchor: &BoardPosition, rack: &Vec<char>) {
+        match self {
+            Dictionary::Trie(t) => todo!("When finishing Trie"),
+            Dictionary::DAWG(d) => todo!("When finishing DAWG"),
+            Dictionary::GADDAG(g) => g.find_plays(board, anchor, rack),
+        }
+    }
+}
