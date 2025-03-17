@@ -7,8 +7,13 @@
 	import person from '$lib/images/icons/person.png';
 	import flag from '$lib/images/icons/flag.png';
 	import chat from '$lib/images/icons/chat.png';
+	import { tilesStore } from '$lib/stores/tilesStore.svelte';
+	import { isPlacementValid } from '$lib/game/tilePlacement';
 
 	const { enemyPlayer } = $props();
+
+	let letters = $state(['A', 'B', 'C', 'D', 'E', 'F', 'G']);
+	let tiles = tilesStore.existingTiles;
 </script>
 
 <div id="player-section">
@@ -54,29 +59,14 @@
 			<div class="player-letter-wrapper">
 				<Tile letter="" />
 			</div>
-		</div>{:else}
+		</div>
+	{:else}
 		<div id="player-letters">
-			<div class="player-letter-wrapper">
-				<Tile letter="A" />
-			</div>
-			<div class="player-letter-wrapper">
-				<Tile letter="B" />
-			</div>
-			<div class="player-letter-wrapper">
-				<Tile letter="C" />
-			</div>
-			<div class="player-letter-wrapper">
-				<Tile letter="D" />
-			</div>
-			<div class="player-letter-wrapper">
-				<Tile letter="E" />
-			</div>
-			<div class="player-letter-wrapper">
-				<Tile letter="F" />
-			</div>
-			<div class="player-letter-wrapper">
-				<Tile letter="G" />
-			</div>
+			{#each letters as letter, index}
+				<div class="player-letter-wrapper">
+					<Tile {letter} bind:this={tiles[index]} />
+				</div>
+			{/each}
 		</div>
 	{/if}
 	{#if enemyPlayer}
@@ -84,13 +74,28 @@
 			<img src={flag} alt="" />
 		</button>
 	{:else}
-		<button id="confirm">
+		<button
+			id="confirm"
+			onclick={() => {
+				if (isPlacementValid(tilesStore.toBePlaced)) {
+					console.log('Placement is valid');
+					for (const tile of tilesStore.toBePlaced) {
+						tile.placeTile();
+					}
+					tilesStore.toBePlaced = [];
+				}
+			}}
+		>
 			<img src={tick} alt="" />
 		</button>
 	{/if}
 </div>
 
 <style>
+	.player-letter-wrapper:hover :global(.letter) {
+		margin-top: -20px !important;
+	}
+
 	#player-section {
 		/* size of gameboard */
 		width: calc(15 * var(--letter-size) + 14 * 3px);
