@@ -2,18 +2,7 @@
 //!     Each node has 39 children, one for each letter tile.
 //!     The children are stored as a constant length array, which is faster than using a HashMap.
 
-use crate::char_utils;
-
-/* There is 39 distinct letters in Czech version of Scrabble */
-pub const NUM_LETTERS: usize = 40;
-
-/* these are the letters */
-pub const LETTERS: [char; NUM_LETTERS] = [
-    'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J',
-    'K', 'L', 'M', 'N', 'O', 'P', 'R', 'S', 'T', 'U',
-    'V', 'X', 'Y', 'Z', 'Á', 'Č', 'Ď', 'É', 'Ě', 'Í',
-    'Ň', 'Ó', 'Ř', 'Š', 'Ť', 'Ů', 'Ú', 'Ý', 'Ž', '*' // * is for GADDAG middle of word distinction
-];
+use crate::{board::{BoardPosition, ScrabbleBoard}, char_utils};
 
 /* Inspiration: https://dev.to/timclicks/two-trie-implementations-in-rust-ones-super-fast-2f3m */
 #[derive(Debug, Clone)]
@@ -23,10 +12,10 @@ pub struct GADDAGNode {
         24 of them corresponds to English alphabet (without W and Q),
         and 15 is from the Czech alphabet.
     */
-    children: [Option<Box<GADDAGNode>>; NUM_LETTERS],
-    is_word: bool,
-    has_children: bool,
-    unused_pointers: usize,
+    pub children: [Option<Box<GADDAGNode>>; char_utils::NUM_LETTERS],
+    pub is_word: bool,
+    pub has_children: bool,
+    pub unused_pointers: usize,
 }
 
 impl GADDAGNode {
@@ -44,7 +33,7 @@ impl GADDAGNode {
             ],
             is_word: false,
             has_children: false,
-            unused_pointers: NUM_LETTERS,
+            unused_pointers: char_utils::NUM_LETTERS,
         }
     }
 
@@ -72,10 +61,12 @@ impl GADDAGNode {
                     second_half.push(chr);
                 }
             }
-            
             let final_word = format!("{}*{}", first_half.chars().rev().collect::<String>(), second_half);
             self._insert(&final_word);
         }
+        
+        // for contains test, star first will never be found by word generation algorithm
+        self._insert(format!("*{}", word).as_str());
     }
 
     fn _insert(&mut self, word: &str) {
@@ -101,9 +92,14 @@ impl GADDAGNode {
 
         let mut word_index: usize = 0;
         let mut curr_node: &GADDAGNode = self;
+        if !word.contains("*") {
+            curr_node = self.children[char_utils::char_to_index('*')].as_ref().unwrap()
+        }
+
 
         while word_index < word.chars().count() {
             let chr: char = word.chars().nth(word_index).unwrap();
+            println!("chr: {}", chr);
             let index: usize = char_utils::char_to_index(chr);
 
             if curr_node.children[index].is_none() {
@@ -158,6 +154,42 @@ impl GADDAGNode {
                 
                 child.print_trie_visual(level + 1);
             }
+        }
+    }
+
+    pub fn find_plays(&self, board: &ScrabbleBoard, anchor: &BoardPosition, rack: &Vec<char>) {
+        self.gerenate_words(board, rack, anchor, "", &Vec::new());
+    }
+
+    pub fn gerenate_words(&self, board: &ScrabbleBoard, rack: &Vec<char>, anchor: &BoardPosition, word_so_far: &str, used_rack: &Vec<char>) {
+        println!("Word so far: {}, Used rack: {:?}", word_so_far, used_rack);
+        let mut curr = self;
+        for letter in rack.iter() {
+            let used_rack_letter_count = used_rack.iter().filter(|&x| x == letter).count();
+            let rack_letter_count = rack.iter().filter(|&x| x == letter).count();
+            if rack_letter_count > used_rack_letter_count {
+                println!("Letter: {}", letter);
+                let index = char_utils::char_to_index(*letter);
+                if curr.children[index].is_none() {
+                    continue;
+                }
+                let next = curr.children[index].as_ref().unwrap();
+
+                let mut new_rack = used_rack.clone();
+                new_rack.push(*letter);
+                let mut new_word = String::from(word_so_far);
+                new_word.push(*letter);
+                next.gerenate_words(board, rack, anchor, new_word.as_str(), &new_rack);
+
+                if next.is_word {
+                    println!("WORD FOUND: \"{}\"", new_word);
+                }
+            }
+        }
+
+        if curr.children[char_utils::char_to_index('*')].is_some() && word_so_far.len() >= 1 {
+            let next = curr.children[char_utils::char_to_index('*')].as_ref().unwrap();
+            next.gerenate_words(board, rack, anchor, word_so_far, used_rack);
         }
     }
 }

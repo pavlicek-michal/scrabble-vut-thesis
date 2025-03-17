@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use crate::{char_utils, trie::TrieNode};
+use crate::{char_utils, dictionary::Dictionary, notation::AnnotatedGame};
 
 pub const GRID_SIZE: usize = 15;
 
@@ -8,9 +8,10 @@ type Board<T> = [[Option<T>; GRID_SIZE]; GRID_SIZE];
 
 pub struct ScrabbleBoard<'a> {
     pub grid: Board<char>,
-    dict: &'a TrieNode,
-    //                row<col<allowed list>
-    pub cross_checks: Vec<Vec<Vec<char>>>,
+    dict: &'a Dictionary,
+    //                row<col<       allowed chars>
+    pub cross_checks: Vec<Vec<Option<Vec<char>>>>,
+    pub anchors: HashSet<BoardPosition>,
 }
 
 pub enum Direction {
@@ -18,26 +19,28 @@ pub enum Direction {
     Vertical,
 }
 
-//                  row  , col
-type BoardCoords = (usize, usize);
+//                        row  , col
+pub type BoardPosition = (usize, usize);
 
-// In Scrabble, if the first coord is a letter, the play is horizontal
-// If the first coord is a number, the play is vertical
-pub enum BoardMove {
-    HorizontalPlay((char, usize), String),
-    VerticalPlay((usize, char), String)
+// In Scrabble, if the first coord is a letter, the play is vertical
+// If the first coord is a number, the play is horizontal
+#[derive(Debug)]
+pub enum WordPlacement {
+    HorizontalPlacement((usize, char), String),
+    VerticalPlacement((char, usize), String)
 }
 
 impl<'a> ScrabbleBoard<'a> {
-    pub fn new(dict: &'a TrieNode) -> Self {
+    pub fn new(dict: &'a Dictionary) -> Self {
         ScrabbleBoard {
             grid: [[None; GRID_SIZE]; GRID_SIZE],
             dict: dict,
-            cross_checks: vec![vec![vec![]; GRID_SIZE]; GRID_SIZE],
+            cross_checks: vec![vec![None; GRID_SIZE]; GRID_SIZE],
+            anchors: HashSet::new(),
         }
     }
 
-    pub fn place_tile(&mut self, (row, col): BoardCoords, tile: char) -> Result<(), String> {
+    pub fn place_tile(&mut self, (row, col): BoardPosition, tile: char) -> Result<(), String> {
         if row >= GRID_SIZE || col >= GRID_SIZE {
             return Err("Position out of bounds".to_string());
         }
@@ -48,7 +51,7 @@ impl<'a> ScrabbleBoard<'a> {
         Ok(())
     }
 
-    pub fn place_word(&mut self, (mut row, mut col): BoardCoords, word: &str, direction: Direction) -> Result<(), String> {
+    pub fn place_word(&mut self, (mut row, mut col): BoardPosition, word: &str, direction: Direction) -> Result<(), String> {
         if row >= GRID_SIZE || col >= GRID_SIZE {
             return Err("Position out of bounds".to_string());
         }
@@ -56,21 +59,25 @@ impl<'a> ScrabbleBoard<'a> {
         match direction {
             Direction::Horizontal => {
                 if col + word.chars().count() > GRID_SIZE {
-                    return Err(format!("Word too long for position: {}", word));
+                    return Err(format!("Word too long for position [{}, {}]: {}, horizontally.", row, col, word));
                 }
             }
             Direction::Vertical => {
                 if row + word.chars().count() > GRID_SIZE {
-                    return Err(format!("Word too long for position: {}", word));
+                    return Err(format!("Word too long for position [{}, {}]: {}, vertically.", row, col, word));
                 }
             }
         }
 
         for c in word.chars() {
-            if self.grid[row][col].is_some() && self.grid[row][col].unwrap() != c {
+            if self.grid[row][col].is_some() && self.grid[row][col].unwrap() != c && c != '.' {
                 return Err(format!("Square [{}, {}] already occupied by tile {}, can't place {} from word {}.", row, col, self.grid[row][col].unwrap(), c, word));
             }
-            self.place_tile((row, col), c).unwrap();
+
+            // . means there is something on the board at these coords, so skip
+            if !(c == '.') {
+                self.place_tile((row, col), c).unwrap();
+            }
 
             match direction {
                 Direction::Horizontal => {
@@ -85,23 +92,23 @@ impl<'a> ScrabbleBoard<'a> {
         Ok(())
     }
 
-    fn convert_move_to_coords(&self, play: &BoardMove) -> BoardCoords {
+    fn convert_move_to_coords(&self, play: &WordPlacement) -> BoardPosition {
         match play {
-            BoardMove::HorizontalPlay((letter, col), _) => {
-                if *col >= GRID_SIZE {
-                    panic!("Row out of bounds");
-                }
-                if *letter as usize - 'A' as usize >= GRID_SIZE {
-                    panic!("Column out of bounds");
-                }
-                (*letter as usize - 'A' as usize, *col)
-            },
-            BoardMove::VerticalPlay((row, letter), _) => {
+            WordPlacement::HorizontalPlacement((row, letter), _) => {
                 if *row >= GRID_SIZE {
                     panic!("Column out of bounds");
                 }
                 if *letter as usize - 'A' as usize >= GRID_SIZE {
                     panic!("Row out of bounds");
+                }
+                (*row, *letter as usize - 'A' as usize)
+            },
+            WordPlacement::VerticalPlacement((letter, row), _) => {
+                if *row >= GRID_SIZE {
+                    panic!("Row out of bounds");
+                }
+                if *letter as usize - 'A' as usize >= GRID_SIZE {
+                    panic!("Column out of bounds");
                 }
                 (*row, *letter as usize - 'A' as usize)
             }
@@ -110,13 +117,13 @@ impl<'a> ScrabbleBoard<'a> {
 
     // function that takes a list of plays from a game and places words onto the board
     // the name of the function specifies this
-    pub fn load_moves_from_record(&mut self, moves: Vec<BoardMove>) {
+    pub fn load_moves_from_record(&mut self, moves: Vec<WordPlacement>) {
         for play in moves {
             let coords = self.convert_move_to_coords(&play);
 
-            if let BoardMove::HorizontalPlay((_, _), word) = play {
+            if let WordPlacement::HorizontalPlacement((_, _), word) = play {
                 self.place_word(coords, &word, Direction::Horizontal).unwrap();
-            } else if let BoardMove::VerticalPlay((_, _), word) = play {
+            } else if let WordPlacement::VerticalPlacement((_, _), word) = play {
                 self.place_word(coords, &word, Direction::Vertical).unwrap();
             }
         }
@@ -125,14 +132,14 @@ impl<'a> ScrabbleBoard<'a> {
     pub fn display(&self) {
         print!("   ");
         for row in 0..GRID_SIZE {
-            print!("{}  ", row % 10);
+            let row_char = (b'A' + row as u8) as char;
+            print!("{}  ", row_char);
         }
 
         for row in 0..GRID_SIZE {
             for col in 0..GRID_SIZE {
                 if col == 0 {
-                    let row_char = (b'A' + row as u8) as char;
-                    print!("\n{} ", row_char);
+                    print!("\n{} ", row % 10);
                 }
                 match self.grid[row][col] {
                     Some(tile) => print!(" {} ", tile),
@@ -157,7 +164,7 @@ impl<'a> ScrabbleBoard<'a> {
 
     /// Finds all words in dictionary that can be made from the given rack
     /// TODO: Finish
-    pub fn find_words(&self, rack: &str, dict: &TrieNode) -> Vec<String> {
+    pub fn find_words(&self, rack: &str, dict: &Dictionary) -> Vec<String> {
         let mut words = vec![];
 
         for a in rack.chars() {
@@ -172,11 +179,11 @@ impl<'a> ScrabbleBoard<'a> {
         words        
     }
 
-    pub fn is_occupied(&self, coords: BoardCoords) -> bool {
+    pub fn is_occupied(&self, coords: BoardPosition) -> bool {
         self.get_tile(coords).is_some()
     }
 
-    pub fn get_tile(&self, (row, col): BoardCoords) -> Option<char> {
+    pub fn get_tile(&self, (row, col): BoardPosition) -> Option<char> {
         if row >= GRID_SIZE || col >= GRID_SIZE {
             return None;
         }
@@ -186,12 +193,12 @@ impl<'a> ScrabbleBoard<'a> {
 
     /// Finds all anchors (tiles adjacent to placed open squares) on the board
     /// TODO: Could be optimized by having a board field "anchors" that is only updated on tile addition
-    pub fn get_anchors(&mut self) -> HashSet<BoardCoords> {
-        let mut anchors: HashSet<BoardCoords> = HashSet::new();
+    pub fn get_anchors(&mut self) -> HashSet<BoardPosition> {
+        let mut anchors: HashSet<BoardPosition> = HashSet::new();
 
         for row in 0..GRID_SIZE {
             for col in 0..GRID_SIZE {
-                let coords: BoardCoords = (row, col);
+                let coords: BoardPosition = (row, col);
                 if self.is_occupied(coords) {
                     continue;
                 }
@@ -226,10 +233,13 @@ impl<'a> ScrabbleBoard<'a> {
             }
         }
 
+        // TODO: Maybe not required to return anchors, just store them in self
+        self.anchors = anchors.clone();
+
         anchors
     }
 
-    fn get_prefix(&self, (row, col): BoardCoords) -> String {
+    fn get_prefix(&self, (row, col): BoardPosition) -> String {
         let mut prefix = String::new();
         let mut index = 1;
         loop {
@@ -244,7 +254,7 @@ impl<'a> ScrabbleBoard<'a> {
         prefix
     }
 
-    fn get_suffix(&self, (row, col): BoardCoords) -> String {
+    fn get_suffix(&self, (row, col): BoardPosition) -> String {
         let mut suffix = String::new();
         let mut index = 1;
         loop {
@@ -260,7 +270,7 @@ impl<'a> ScrabbleBoard<'a> {
     }
 
     // TODO: Find suitable name (no "find")
-    pub fn update_cross_checks(&mut self, tile: BoardCoords) {
+    pub fn update_cross_checks(&mut self, tile: BoardPosition) {
         let mut possible_chars: Vec<char> = vec![];
 
         let prefix = self.get_prefix(tile);
@@ -276,9 +286,7 @@ impl<'a> ScrabbleBoard<'a> {
             }
         }
 
-        println!("Cross checks for square [{}, {}]: {:?}", tile.0, tile.1, possible_chars);
-
-        self.cross_checks[tile.0][tile.1] = possible_chars;
+        self.cross_checks[tile.0][tile.1] = Some(possible_chars);
     }
 
     pub fn transpose(&self) -> Self {
@@ -293,10 +301,20 @@ impl<'a> ScrabbleBoard<'a> {
         new_board
     }
 
-    // TODO: function is_occupied(Coords)
+    pub fn load_annotated_game(&mut self, annotated_game: &AnnotatedGame) {
+        for play in annotated_game.get_moves() {
+            if let Some(WordPlacement::HorizontalPlacement((_, _), word)) = &play.board_move {
+                let coords = self.convert_move_to_coords(&play.board_move.as_ref().unwrap());
+                self.place_word(coords, word, Direction::Horizontal).unwrap();
+            } else if let Some(WordPlacement::VerticalPlacement((_, _), word)) = &play.board_move {
+                let coords = self.convert_move_to_coords(&play.board_move.as_ref().unwrap());
+                self.place_word(coords, word, Direction::Vertical).unwrap();
+            }
+        }
+    }
 }
 
-pub fn demo_scrabble_board(dict: &TrieNode) {
+pub fn demo_scrabble_board(dict: &Dictionary) {
     let mut board = ScrabbleBoard::new(dict);
 
     board.place_word((4, 1), "HA", Direction::Horizontal).unwrap();
@@ -323,9 +341,9 @@ pub fn demo_scrabble_board(dict: &TrieNode) {
     let anchors = board.get_anchors();
     println!("Anchors: {:?}", anchors);
 
-    let game_record: Vec<BoardMove> = vec![
-        BoardMove::HorizontalPlay(('E', 0), "DUNE".to_string()),
-        BoardMove::VerticalPlay((0, 'A'), "SAND".to_string()),
+    let game_record: Vec<WordPlacement> = vec![
+        WordPlacement::HorizontalPlacement((0, 'E'), "DUNE".to_string()),
+        WordPlacement::VerticalPlacement(('A', 0), "SAND".to_string()),
     ];
     board = ScrabbleBoard::new(dict);
     board.load_moves_from_record(game_record);
@@ -339,8 +357,9 @@ mod tests {
 
     #[test]
     fn test_get_prefix() {
-        let dict = TrieNode::new();
+        let dict = Dictionary::trie();
         let mut board = ScrabbleBoard::new(&dict);
+
         board.grid[4][1] = Some('H');
         board.grid[5][1] = Some('A');
 
@@ -369,8 +388,9 @@ mod tests {
 
     #[test]
     fn test_get_suffix() {
-        let dict = TrieNode::new();
+        let dict = Dictionary::trie();
         let mut board = ScrabbleBoard::new(&dict);
+
         board.grid[4][1] = Some('H');
         board.grid[5][1] = Some('A');
 
@@ -408,7 +428,7 @@ mod tests {
 
     #[test]
     fn test_get_tile() {
-        let dict = TrieNode::new();
+        let dict = Dictionary::trie();
         let board = ScrabbleBoard::new(&dict);
 
         assert_eq!(board.get_tile((0, 0)), None);
@@ -438,7 +458,7 @@ mod tests {
 
     #[test]
     fn test_is_occupied() {
-        let dict = TrieNode::new();
+        let dict = Dictionary::trie();
         let board = ScrabbleBoard::new(&dict);
 
         assert_eq!(board.is_occupied((usize::MAX, usize::MAX)), false);
@@ -469,43 +489,43 @@ mod tests {
 
     #[test]
     fn test_move_to_coors() {
-        let dict = TrieNode::new();
+        let dict = Dictionary::trie();
         let board = ScrabbleBoard::new(&dict);
 
-        let move_ = BoardMove::HorizontalPlay(('E', 0), "DUNE".to_string());
-        assert_eq!(board.convert_move_to_coords(&move_), (4, 0));
-
-        let move_ = BoardMove::VerticalPlay((0, 'A'), "SAND".to_string());
-        assert_eq!(board.convert_move_to_coords(&move_), (0, 0));
-
-        let move_ = BoardMove::HorizontalPlay(('A', 0), "DUNE".to_string());
-        assert_eq!(board.convert_move_to_coords(&move_), (0, 0));
-
-        let move_ = BoardMove::VerticalPlay((0, 'E'), "SAND".to_string());
+        let move_ = WordPlacement::HorizontalPlacement((0, 'E'), "DUNE".to_string());
         assert_eq!(board.convert_move_to_coords(&move_), (0, 4));
 
-        let move_ = BoardMove::HorizontalPlay(('O', 0), "DUNE".to_string());
-        assert_eq!(board.convert_move_to_coords(&move_), (14, 0));
+        let move_ = WordPlacement::VerticalPlacement(('A', 0), "SAND".to_string());
+        assert_eq!(board.convert_move_to_coords(&move_), (0, 0));
 
-        let move_ = BoardMove::VerticalPlay((0, 'O'), "SAND".to_string());
+        let move_ = WordPlacement::HorizontalPlacement((0, 'A'), "DUNE".to_string());
+        assert_eq!(board.convert_move_to_coords(&move_), (0, 0));
+
+        let move_ = WordPlacement::VerticalPlacement(('E', 0), "SAND".to_string());
+        assert_eq!(board.convert_move_to_coords(&move_), (0, 4));
+
+        let move_ = WordPlacement::HorizontalPlacement((0, 'O'), "DUNE".to_string());
         assert_eq!(board.convert_move_to_coords(&move_), (0, 14));
 
-        let move_ = BoardMove::HorizontalPlay(('G', 0), "DUNE".to_string());
-        assert_eq!(board.convert_move_to_coords(&move_), (6, 0));
+        let move_ = WordPlacement::VerticalPlacement(('O', 0), "SAND".to_string());
+        assert_eq!(board.convert_move_to_coords(&move_), (0, 14));
 
-        let move_ = BoardMove::VerticalPlay((0, 'G'), "SAND".to_string());
+        let move_ = WordPlacement::HorizontalPlacement((0, 'G'), "DUNE".to_string());
         assert_eq!(board.convert_move_to_coords(&move_), (0, 6));
 
-        let move_ = BoardMove::HorizontalPlay(('O', 14), "DUNE".to_string());
+        let move_ = WordPlacement::VerticalPlacement(('G', 0), "SAND".to_string());
+        assert_eq!(board.convert_move_to_coords(&move_), (0, 6));
+
+        let move_ = WordPlacement::HorizontalPlacement((14, 'O'), "DUNE".to_string());
         assert_eq!(board.convert_move_to_coords(&move_), (14, 14));
 
-        let move_ = BoardMove::VerticalPlay((14, 'O'), "SAND".to_string());
+        let move_ = WordPlacement::VerticalPlacement(('O', 14), "SAND".to_string());
         assert_eq!(board.convert_move_to_coords(&move_), (14, 14));
     }
 
     #[test]
     fn test_place_tile() {
-        let dict = TrieNode::new();
+        let dict = Dictionary::trie();
         let mut board = ScrabbleBoard::new(&dict);
 
         assert_eq!(board.place_tile((0, 0), 'A'), Ok(()));
@@ -526,7 +546,7 @@ mod tests {
 
     #[test]
     fn test_place_word_correct() {
-        let dict = TrieNode::new();
+        let dict = Dictionary::trie();
         let mut board = ScrabbleBoard::new(&dict);
 
         assert_eq!(board.place_word((0, 0), "DEAR", Direction::Horizontal), Ok(()));
@@ -561,8 +581,22 @@ mod tests {
     }
     
     #[test]
+    fn test_place_word_dot() {
+        let dict = Dictionary::trie();
+        let mut board = ScrabbleBoard::new(&dict);
+
+        assert_eq!(board.place_word((5, 5), "ATREIDES", Direction::Horizontal), Ok(()));
+        // SPICE
+        assert_eq!(board.place_word((5, 12), ".PICE", Direction::Vertical), Ok(()));
+        // SAND
+        assert_eq!(board.place_word((4, 5), "S.ND", Direction::Vertical), Ok(()));
+        // MUAD
+        assert_eq!(board.place_word((1, 7), "MUA.", Direction::Vertical), Ok(()));
+    }
+
+    #[test]
     fn test_place_word_occupied() {
-        let dict = TrieNode::new();
+        let dict = Dictionary::trie();
         let mut board = ScrabbleBoard::new(&dict);
     
         assert_eq!(board.place_word((0, 0), "DUNE", Direction::Horizontal), Ok(()));
@@ -576,26 +610,26 @@ mod tests {
 
     #[test]
     fn test_place_word_overflow() {
-        let dict = TrieNode::new();
+        let dict = Dictionary::trie();
         let mut board = ScrabbleBoard::new(&dict);
 
         // Assuming GRID_SIZE is 15 (common Scrabble board size)
         // Test horizontal overflow
-        assert_eq!(board.place_word((0, 14), "DOG", Direction::Horizontal), 
-            Err("Word too long for position: DOG".to_string()));
-        assert_eq!(board.place_word((0, 12), "HELLO", Direction::Horizontal), 
-            Err("Word too long for position: HELLO".to_string()));
+        assert_eq!(board.place_word((0, 14), "DOG", Direction::Horizontal),
+            Err("Word too long for position [0, 14]: DOG, horizontally.".to_string()));
+        assert_eq!(board.place_word((0, 12), "HELLO", Direction::Horizontal),
+            Err("Word too long for position [0, 12]: HELLO, horizontally.".to_string()));
 
         // Test vertical overflow
-        assert_eq!(board.place_word((14, 0), "CAT", Direction::Vertical), 
-            Err("Word too long for position: CAT".to_string()));
-        assert_eq!(board.place_word((12, 0), "HELLO", Direction::Vertical), 
-            Err("Word too long for position: HELLO".to_string()));
+        assert_eq!(board.place_word((14, 0), "CAT", Direction::Vertical),
+            Err("Word too long for position [14, 0]: CAT, vertically.".to_string()));
+        assert_eq!(board.place_word((12, 0), "HELLO", Direction::Vertical),
+            Err("Word too long for position [12, 0]: HELLO, vertically.".to_string()));
     }
 
     #[test]
     fn test_place_word_bounds() {
-        let dict = TrieNode::new();
+        let dict = Dictionary::trie();
         let mut board = ScrabbleBoard::new(&dict);
 
         // Test out of bounds starting positions
@@ -609,7 +643,7 @@ mod tests {
 
     #[test]
     fn test_place_word_edge_cases() {
-        let dict = TrieNode::new();
+        let dict = Dictionary::trie();
         let mut board = ScrabbleBoard::new(&dict);
 
         // Test empty word
@@ -627,6 +661,6 @@ mod tests {
         // Test one position beyond maximum
         let too_long_word = "ABCDEFGHIJKLMNOP"; // 16 letters
         assert_eq!(board.place_word((0, 0), too_long_word, Direction::Horizontal), 
-            Err("Word too long for position: ABCDEFGHIJKLMNOP".to_string()));
+            Err("Word too long for position [0, 0]: ABCDEFGHIJKLMNOP, horizontally.".to_string()));
     }
 }
