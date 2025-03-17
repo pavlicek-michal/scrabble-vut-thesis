@@ -1,6 +1,12 @@
 <script>
 	import GameBoard from '$lib/components/GameBoard.svelte';
 	import Rack from '$lib/components/Rack.svelte';
+	import { isPlacementValid } from '$lib/game/tilePlacement';
+
+	import { tilesStore } from '$lib/stores/tilesStore.svelte';
+
+	const VERTICAL = true;
+	const HORIZONTAL = false;
 </script>
 
 <main>

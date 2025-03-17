@@ -1,7 +1,13 @@
 <script>
 	import { spring } from 'svelte/motion';
 	import { draggingStore } from '$lib/stores/draggingStore.svelte.js';
+	import { tilesStore } from '$lib/stores/tilesStore.svelte';
 	import { onMount } from 'svelte';
+
+	export const placeTile = () => {
+		console.log('Placing tile: ', letter);
+		isPlaced = true;
+	};
 
 	let { letter = '', placed = false } = $props();
 	let letterDOM = null;
@@ -9,6 +15,8 @@
 	let stiffness = 0.4;
 	let damping = 0.9;
 	let wasPlacedBeforeLifting = false;
+
+	let isPlaced = $state(false);
 
 	let originalParent = null;
 	onMount(() => {
@@ -25,6 +33,8 @@
 	let startX, startY, originalX, originalY;
 
 	function handleMouseDown(e) {
+		if (isPlaced) return;
+
 		dragging = true;
 		draggingStore.dragging = true;
 		startX = e.clientX;
@@ -44,10 +54,14 @@
 		const mouseY = e.clientY;
 
 		wasPlacedBeforeLifting = placed;
+
+		tilesStore.toBePlaced = tilesStore.toBePlaced.filter((tile) => tile.letterDOM !== letterDOM);
 		placed = false;
 	}
 
 	function handleMouseMove(e) {
+		if (isPlaced) return;
+
 		if (dragging) {
 			const dx = e.clientX - startX;
 			const dy = e.clientY - startY;
@@ -56,6 +70,8 @@
 	}
 
 	function handleMouseUp() {
+		if (isPlaced) return;
+
 		if (dragging) {
 			draggingStore.dragging = false;
 			dragging = false;
@@ -65,7 +81,12 @@
 			letterDOM.blur();
 
 			// where to place the tile?
-			if (draggingStore.hoveredTile !== null) {
+			if (
+				draggingStore.hoveredTile !== null &&
+				// TODO: If placing over another not yet placed tile, it could replace it
+				(draggingStore.hoveredTile.letterDOM.innerHTML === '' ||
+					draggingStore.hoveredTile.letterDOM.children[0] == letterDOM)
+			) {
 				draggingStore.hoveredTile.letterDOM.appendChild(letterDOM);
 
 				position = spring(
@@ -79,6 +100,13 @@
 					}
 				);
 
+				let letterDOMCoords = draggingStore.hoveredTile.letterDOM.id.split(':');
+				let coords = [
+					parseInt(letterDOMCoords[0].split('-')[1]),
+					parseInt(letterDOMCoords[1].split('-')[1])
+				];
+
+				tilesStore.toBePlaced.push({ letter, letterDOM, coords, placeTile });
 				placed = true;
 			} else {
 				originalParent.appendChild(letterDOM);
@@ -111,22 +139,14 @@
 	aria-grabbed={dragging}
 	role="button"
 	tabindex="0"
-	style="transform: translate({$position.x}px, {$position.y}px);"
+	style="transform: translate({$position.x}px, {$position.y}px); background-color: {isPlaced
+		? 'red !important'
+		: ''}"
 	onmouseover={() => {
 		if (placed) return;
-
-		letterDOM.style.marginTop = '-26px';
-	}}
-	onmouseout={() => {
-		letterDOM.style.marginTop = '0px';
 	}}
 	onfocus={() => {
 		if (placed) return;
-
-		letterDOM.style.marginTop = '-26px';
-	}}
-	onblur={() => {
-		letterDOM.style.marginTop = '0px';
 	}}
 >
 	{letter}
