@@ -178,6 +178,12 @@
 		transition: margin 0.2s;
 
 		position: absolute;
+
+		transition:
+			width 0.075s,
+			height 0.075s,
+			font-size 0.075s,
+			margin 0.1s;
 	}
 	.dragging {
 		outline: none !important;
