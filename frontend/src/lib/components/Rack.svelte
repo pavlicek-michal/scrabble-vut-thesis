@@ -31,8 +31,12 @@
 		<button
 			id="confirm-play"
 			onclick={() => {
-				if (isPlacementValid(tiles)) {
-					placeWord(tiles);
+				if (isPlacementValid(tilesStore.toBePlaced)) {
+					console.log('Placement is valid');
+					for (const tile of tilesStore.toBePlaced) {
+						tile.placeTile();
+					}
+					tilesStore.toBePlaced = [];
 				}
 			}}>Odeslat</button
 		>
