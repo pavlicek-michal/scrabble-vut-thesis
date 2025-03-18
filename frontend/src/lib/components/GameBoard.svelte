@@ -154,9 +154,10 @@
 	#gameboard-wrapper {
 		display: flex;
 		flex-direction: column;
-		align-items: center;
+		align-items: flex-start;
 		gap: 30px;
-		margin: 30px 0;
+
+		padding-bottom: 20px;
 	}
 	#gameboard {
 		display: grid;

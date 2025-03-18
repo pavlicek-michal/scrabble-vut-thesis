@@ -1,94 +1,35 @@
 <script>
 	import Tile from './Tile.svelte';
 
-	import tick from '$lib/images/icons/tick.png';
 	import cancel from '$lib/images/icons/cancel.png';
 	import random from '$lib/images/icons/random.png';
-	import person from '$lib/images/icons/person.png';
-	import flag from '$lib/images/icons/flag.png';
-	import chat from '$lib/images/icons/chat.png';
 	import { tilesStore } from '$lib/stores/tilesStore.svelte';
 	import { isPlacementValid } from '$lib/game/tilePlacement';
-
-	const { enemyPlayer } = $props();
 
 	let letters = $state(['A', 'B', 'C', 'D', 'E', 'F', 'G']);
 	let tiles = tilesStore.existingTiles;
 </script>
 
 <div id="player-section">
-	<div id="time">7:12</div>
-	{#if enemyPlayer}
-		<button id="chat">
-			<img src={chat} alt="" />
-		</button>
-	{:else}
-		<button id="cancel">
-			<img src={cancel} alt="" />
-		</button>
-	{/if}
-	{#if enemyPlayer}
-		<button id="person">
-			<img src={person} alt="" />
-		</button>
-	{:else}
-		<button id="random">
+	<div id="player-letters">
+		<button id="shuffle-letters">
 			<img src={random} alt="" />
 		</button>
-	{/if}
-	{#if enemyPlayer}
-		<div id="player-letters">
+		{#each letters as letter, index}
 			<div class="player-letter-wrapper">
-				<Tile letter="" />
+				<Tile {letter} bind:this={tiles[index]} />
 			</div>
-			<div class="player-letter-wrapper">
-				<Tile letter="" />
-			</div>
-			<div class="player-letter-wrapper">
-				<Tile letter="" />
-			</div>
-			<div class="player-letter-wrapper">
-				<Tile letter="" />
-			</div>
-			<div class="player-letter-wrapper">
-				<Tile letter="" />
-			</div>
-			<div class="player-letter-wrapper">
-				<Tile letter="" />
-			</div>
-			<div class="player-letter-wrapper">
-				<Tile letter="" />
-			</div>
-		</div>
-	{:else}
-		<div id="player-letters">
-			{#each letters as letter, index}
-				<div class="player-letter-wrapper">
-					<Tile {letter} bind:this={tiles[index]} />
-				</div>
-			{/each}
-		</div>
-	{/if}
-	{#if enemyPlayer}
-		<button id="confirm">
-			<img src={flag} alt="" />
+		{/each}
+		<button id="cancel-play">
+			<img src={cancel} alt="" />
 		</button>
-	{:else}
-		<button
-			id="confirm"
-			onclick={() => {
-				if (isPlacementValid(tilesStore.toBePlaced)) {
-					console.log('Placement is valid');
-					for (const tile of tilesStore.toBePlaced) {
-						tile.placeTile();
-					}
-					tilesStore.toBePlaced = [];
-				}
-			}}
-		>
-			<img src={tick} alt="" />
-		</button>
-	{/if}
+	</div>
+	<div id="game-options">
+		<button id="resign-game">Rezignovat</button>
+		<button id="skip-turn">Přeskočit</button>
+		<button id="exchange-letters">Výměna</button>
+		<button id="confirm-play">Odeslat</button>
+	</div>
 </div>
 
 <style>
@@ -103,21 +44,21 @@
 		max-width: calc(15 * var(--letter-size) + 14 * 3px);
 
 		display: flex;
+		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 5px;
+		gap: 10px;
 
 		margin: 0 auto;
-		padding: 5px 0;
 	}
 
 	#player-letters {
 		display: flex;
 		justify-content: space-around;
 		align-items: center;
-		gap: 5px;
-		width: fit-content;
 
+		max-width: calc((var(--letter-size) * 15) + var(--tile-gap) * 14);
+		width: 100%;
 		box-sizing: border-box;
 		border-radius: var(--border-radius);
 
@@ -125,6 +66,53 @@
 
 		user-select: none;
 		z-index: 20;
+
+		background-color: var(--brownish);
+
+		padding: 10px;
+	}
+
+	#game-options {
+		display: flex;
+		gap: 10px;
+
+		width: 100%;
+	}
+
+	#game-options button {
+		padding: 15px;
+		border: none;
+		border-radius: var(--border-radius);
+		box-sizing: border-box;
+
+		width: 100%;
+
+		font-size: 1.2rem;
+		font-weight: 500;
+
+		background-color: var(--primary);
+
+		cursor: pointer;
+		transition: background-color 0.2s ease;
+	}
+	#game-options button:hover {
+		/* darker orange */
+		background-color: #ffcb2f;
+	}
+	#game-options #confirm-play {
+		background-color: var(--p3);
+		color: white;
+
+		font-weight: bold;
+
+		transition: background-color 0.2s ease;
+
+		border: 2px solid white;
+		/* box shadow as another border */
+		box-shadow: 0 0 0 1px var(--p3);
+	}
+	#game-options #confirm-play:hover {
+		background-color: #ff2828f0;
 	}
 
 	.player-letter-wrapper {
@@ -136,33 +124,66 @@
 		height: var(--enlarged-letter-size);
 	}
 
-	button {
-		min-width: calc(var(--enlarged-letter-size));
-		min-height: calc(var(--enlarged-letter-size));
+	#shuffle-letters {
+		width: var(--enlarged-letter-size);
+		height: var(--enlarged-letter-size);
+
+		border: 3px solid var(--primary);
+		border-radius: var(--border-radius);
+
+		text-align: center;
+		background-color: var(--primary);
+
+		font-size: 2.5rem;
 
 		display: flex;
-		justify-content: center;
 		align-items: center;
-
-		border: none;
-		border-radius: var(--border-radius);
-		background-color: var(--primary);
+		justify-content: center;
+		flex-direction: column;
 
 		cursor: pointer;
+		transition:
+			background-color 0.2s ease,
+			border-color 0.2s ease;
+	}
+	#shuffle-letters:hover {
+		/* darker orange */
+		background-color: #ffcb2f;
+	}
+	#shuffle-letters:disabled {
+		background-color: var(--brownish);
+		border-color: var(--bg-orange);
+
+		cursor: not-allowed;
 	}
 
-	#time {
-		font-size: 34px;
-		font-weight: 500;
+	#cancel-play {
+		width: var(--enlarged-letter-size);
+		height: var(--enlarged-letter-size);
 
-		background-color: var(--primary);
+		border: 3px solid var(--primary);
 		border-radius: var(--border-radius);
-
-		width: 100%;
-		min-height: calc(var(--enlarged-letter-size));
 
 		display: flex;
 		justify-content: center;
 		align-items: center;
+
+		color: white;
+		background-color: var(--primary);
+
+		font-size: var(--enlarged-letter-size);
+		line-height: var(--enlarged-letter-size);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex-direction: column;
+
+		vertical-align: middle;
+
+		cursor: pointer;
+		transition: background-color 0.2s ease;
+	}
+	#cancel-play:hover {
+		background-color: #ffcb2f;
 	}
 </style>
