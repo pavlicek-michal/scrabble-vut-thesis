@@ -4,7 +4,7 @@
 	import cancel from '$lib/images/icons/cancel.png';
 	import random from '$lib/images/icons/random.png';
 	import { tilesStore } from '$lib/stores/tilesStore.svelte';
-	import { isPlacementValid } from '$lib/game/tilePlacement';
+	import { isPlacementValid, placeWord } from '$lib/game/tilePlacement';
 
 	let letters = $state(['A', 'B', 'C', 'D', 'E', 'F', 'G']);
 	let tiles = tilesStore.existingTiles;
@@ -28,7 +28,14 @@
 		<button id="resign-game">Rezignovat</button>
 		<button id="skip-turn">Přeskočit</button>
 		<button id="exchange-letters">Výměna</button>
-		<button id="confirm-play">Odeslat</button>
+		<button
+			id="confirm-play"
+			onclick={() => {
+				if (isPlacementValid(tiles)) {
+					placeWord(tiles);
+				}
+			}}>Odeslat</button
+		>
 	</div>
 </div>
 

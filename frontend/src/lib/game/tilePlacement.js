@@ -52,6 +52,7 @@ function checkIfBoardEmpty(word, row, col, isVertical) {
 function areTilesAligned(tiles) {
 	if (tiles.length <= 1) return true;
 
+	console.log(tiles);
 	const rows = tiles.map((tile) => tile.coords[0]);
 	const cols = tiles.map((tile) => tile.coords[1]);
 
