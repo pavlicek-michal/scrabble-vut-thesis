@@ -1,0 +1,222 @@
+<section class="game-sidebar">
+	<div class="player-list">
+		<div class="player-card player-one active">
+			<div class="player-details">
+				<img src="" alt="" width="40" />
+				<div>
+					<span class="player-name">Hráč 1</span>
+					<span class="player-rating">Elo: 1313</span>
+				</div>
+			</div>
+			<hr />
+			<div class="player-stats">
+				<div class="score-display">
+					<span class="score-value player-one-score">0</span>
+					<span class="score-bonus player-one-bonus"></span>
+				</div>
+				<span class="timer player-one-time">15:23</span>
+			</div>
+		</div>
+		<div class="player-card player-two">
+			<div class="player-details">
+				<img src="" alt="" width="40" />
+				<div>
+					<span class="player-name">Hráč 2</span>
+					<span class="player-rating">Elo: 1321</span>
+				</div>
+			</div>
+			<hr />
+			<div class="player-stats">
+				<div class="score-display">
+					<span class="score-value player-two-score">0</span>
+					<span class="score-bonus player-two-bonus"></span>
+				</div>
+				<span class="timer player-two-time">42:38</span>
+			</div>
+		</div>
+	</div>
+	<div class="letter-bag">
+		<img
+			src="https://cdn-icons-png.flaticon.com/512/2662/2662503.png"
+			alt=""
+			class="icon"
+			width="24"
+		/>
+		<p class="bag-title">
+			Vak s písmeny (<span class="letters-remaining"></span>)
+		</p>
+		<hr />
+		<span class="remaining-letters">
+			Zbývající písmena (<span class="vowels-remaining"></span>
+			samohlásky,
+			<span class="consonants-remaining"></span> souhlásek):
+		</span>
+		<br />
+		<p class="letter-distribution"></p>
+	</div>
+	<div class="move-history">
+		<img
+			src="https://cdn-icons-png.flaticon.com/512/3503/3503786.png"
+			alt=""
+			class="icon"
+			width="24"
+		/>
+		<p class="history-title">Historie tahů</p>
+		<hr />
+	</div>
+	<div class="game-metadata">Kris Kros • Varianta PLUS • 20 minut</div>
+</section>
+
+<style>
+	.game-sidebar {
+		display: flex;
+		flex-direction: column;
+		gap: 20px;
+		background-color: #fff;
+		width: 500px;
+		min-height: 100%;
+		border-radius: var(--border-radius);
+		box-sizing: border-box;
+		padding: 20px;
+		user-select: text;
+	}
+	.player-list {
+		display: grid;
+		grid-template-columns: repeat(2, 1fr);
+		gap: 10px;
+	}
+	.player-card {
+		box-sizing: border-box;
+		padding: 15px;
+		border: 3px solid var(--grey-border);
+		border-radius: var(--border-radius);
+		background-color: #fff;
+	}
+	.player-card hr {
+		margin: 10px 0 5px 0;
+		border: none;
+		border-bottom: 2px solid var(--grey-border);
+	}
+	.player-details {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+	.active {
+		background-color: var(--orange);
+	}
+	.player-details img {
+		width: 40px;
+		height: 40px;
+		border-radius: var(--border-radius);
+		border: 3px solid var(--grey-border);
+	}
+	.player-details div {
+		display: flex;
+		flex-direction: column;
+	}
+	.player-name {
+		font-size: 1.1rem;
+		font-weight: 500;
+	}
+	.player-rating {
+		font-size: 0.95rem;
+		font-weight: 400;
+		color: #777;
+	}
+	.player-stats {
+		display: flex;
+		justify-content: space-between;
+		align-items: end;
+	}
+	.score-value {
+		font-size: 2.4rem;
+		font-weight: 600;
+		color: #333;
+	}
+	.score-display {
+		position: relative;
+	}
+	.score-bonus {
+		position: absolute;
+		top: 50%;
+		left: 100%;
+		transform: translateY(-50%);
+		font-size: 1.3rem;
+		font-weight: bold;
+		color: #ff4040;
+		animation: merge 0.5s ease-out;
+		opacity: 0;
+	}
+	@keyframes merge {
+		0% {
+			transform: translate(0%, -50%);
+			opacity: 1;
+		}
+		50% {
+			opacity: 0.1;
+		}
+		100% {
+			transform: translate(-100%, -50%);
+			opacity: 0;
+		}
+	}
+	.timer {
+		font-size: 1.5rem;
+		font-weight: 400;
+		color: #444;
+		float: right;
+	}
+
+	.letter-bag {
+		background-color: #fff;
+		border-radius: var(--border-radius);
+		border: 3px solid var(--grey-border);
+		padding: 10px;
+	}
+	.bag-title {
+		display: inline;
+		margin: 0;
+		font-size: 1.1rem;
+		font-weight: 500;
+		color: #333;
+		vertical-align: middle;
+	}
+	.remaining-letters {
+		font-size: 1rem;
+		font-weight: 400;
+		color: #777;
+	}
+	.letter-distribution {
+		display: flex;
+		row-gap: 5px;
+		column-gap: 15px;
+		flex-wrap: wrap;
+		font-size: 1.1rem;
+		font-weight: 500;
+		color: #444;
+		margin: 0;
+		margin-top: 10px;
+	}
+	.move-history {
+		background-color: #fff;
+		border-radius: var(--border-radius);
+		border: 3px solid var(--grey-border);
+		padding: 10px;
+		flex-grow: 1;
+	}
+	.history-title {
+		display: inline;
+		margin: 0;
+		font-size: 1.1rem;
+		font-weight: 500;
+		color: #333;
+	}
+	.game-metadata {
+		margin-top: auto;
+		align-self: flex-end;
+		font-size: 0.9rem;
+		font-weight: 400;
+		color: #333;
+	}
+</style>

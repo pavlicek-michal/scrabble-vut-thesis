@@ -5,7 +5,6 @@
 	import { onMount } from 'svelte';
 
 	export const placeTile = () => {
-		console.log('Placing tile: ', letter);
 		isPlaced = true;
 	};
 
