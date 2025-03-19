@@ -7,6 +7,28 @@
 
 	let { data } = $props();
 
+	var dictionary = $state(null);
+	onMount(() => {
+		const before = performance.memory.usedJSHeapSize / 1024 / 1024;
+		const timeStart = performance.now();
+		fetch('slovnik.dic')
+			.then((response) => {
+				if (!response.ok) {
+					throw new Error('Network response was not ok ' + response.statusText);
+				}
+				return response.text();
+			})
+			.then((fileContent) => {
+				dictionary = new Set(fileContent.split('\r\n').map((word) => word.trim().toUpperCase()));
+				const timeEnd = performance.now();
+				const after = performance.memory.usedJSHeapSize / 1024 / 1024;
+				console.log('Memory used before:', before, 'MB');
+				console.log('Memory used after:', after, 'MB');
+				console.log('Time taken to load dictionary:', timeEnd - timeStart, 'ms');
+			})
+			.catch((error) => console.error('There was a problem with the fetch operation:', error));
+	});
+
 	class Tile {
 		static idCounter = 0;
 		static IN_RACK = 0;
@@ -94,6 +116,7 @@
 				tiles={tiles.filter((tile) => tile.isInRack() || tile.isOnBoard())}
 				{addNewTile}
 				{shuffleRackTiles}
+				{dictionary}
 			/>
 		</section>
 

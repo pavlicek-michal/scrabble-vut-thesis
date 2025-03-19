@@ -134,10 +134,8 @@
 			cleanupDragging();
 
 			if (canPlaceTile()) {
-				console.log('Tile placed');
 				placeTileOnHovered();
 			} else {
-				console.log('Tile not placed');
 				resetTilePosition();
 			}
 		}
