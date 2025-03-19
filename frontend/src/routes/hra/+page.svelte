@@ -2,6 +2,7 @@
 	import GameBoard from '$lib/components/GameBoard.svelte';
 	import GameInfo from '$lib/components/GameInfo.svelte';
 	import Rack from '$lib/components/Rack.svelte';
+	import { LETTER_VALUES } from '$lib/game/scoreCalculation.js';
 	import { onMount } from 'svelte';
 
 	let { data } = $props();
@@ -60,11 +61,13 @@
 
 	for (let i = 0; i < 7; i++) {
 		// random letter
-		tiles.push(new Tile(data.randomLetters[i], Math.floor(Math.random() * 10)));
+		tiles.push(new Tile(data.randomLetters[i], LETTER_VALUES[data.randomLetters[i]]));
 	}
 
 	function addNewTile() {
-		tiles.push(new Tile('A', 0));
+		// generate random letter A-Z
+		let randomLetter = String.fromCharCode(Math.floor(Math.random() * 26) + 65);
+		tiles.push(new Tile(randomLetter, LETTER_VALUES[randomLetter]));
 	}
 
 	// Shuffle tiles array ()
