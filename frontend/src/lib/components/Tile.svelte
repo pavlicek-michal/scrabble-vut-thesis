@@ -233,4 +233,8 @@
 		border: 1px solid var(--letter-green);
 		border-bottom: 8px solid var(--letter-green);
 	}
+
+	.placed {
+		outline: none !important;
+	}
 </style>

@@ -1,6 +1,7 @@
 import { getWordFromTiles } from '$lib/game/dictionary';
+import { findAllWords } from './scoreCalculation';
 
-const BOARD_SIZE = 15;
+export const BOARD_SIZE = 15;
 
 var scrabbleBoard;
 createBoard();
@@ -19,6 +20,16 @@ export function setTile(row, col, value) {
 
 	scrabbleBoard[row][col] = value;
 	return true;
+}
+export function printBoard() {
+	for (let i = 0; i < scrabbleBoard.length; i++) {
+		let row = '';
+		for (let j = 0; j < scrabbleBoard[i].length; j++) {
+			row += scrabbleBoard[i][j] + ' ';
+		}
+		console.log(row);
+	}
+	console.log('------------------');
 }
 
 export function placeWord(word, row, col, isVertical) {
@@ -163,13 +174,11 @@ export function doTilesConnect(tiles) {
 export function isPlacementValid(tiles) {
 	if (tiles.length === 0) return false;
 
+	findAllWords(scrabbleBoard, tiles);
+
 	const { direction, sortedTiles, coords } = getDirectionCoordsAndSort(tiles);
 
-	console.log('coords', coords);
-	console.log('direction', direction);
-
 	const word = getWordFromTiles(tiles);
-	console.log('word', word);
 	if (!word) return false;
 
 	const empty = checkIfBoardEmpty(tiles);
@@ -181,8 +190,6 @@ export function isPlacementValid(tiles) {
 	if (!empty || !aligned || !continuous || !connects) return false;
 
 	placeWord(word, coords.row, coords.col, direction == 'vertical');
-
-	console.log('Board: ', JSON.stringify(scrabbleBoard));
 
 	return true;
 }

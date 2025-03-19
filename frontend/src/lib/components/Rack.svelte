@@ -5,6 +5,7 @@
 	import { isPlacementValid, placeWord } from '$lib/game/tilePlacement';
 	import { spring } from 'svelte/motion';
 	import { onMount } from 'svelte';
+	import { findAllWords } from '$lib/game/scoreCalculation';
 
 	let { tiles, addNewTile, shuffleRackTiles } = $props();
 
@@ -100,7 +101,7 @@
 
 <style>
 	.player-letter-wrapper:hover :global(.letter) {
-		margin-top: -20px !important;
+		margin-top: -8px !important;
 	}
 
 	#player-section {
