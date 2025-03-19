@@ -60,7 +60,14 @@ export function findAllWords(board, tileObjects) {
 		return a.row - b.row;
 	});
 
-	const direction = tiles[0].col === tiles[1]?.col ? 'vertical' : 'horizontal';
+	let direction = null;
+	if (tiles.length == 1) {
+		const row = tiles[0].row;
+		const col = tiles[0].col;
+		direction = board[row - 1][col] !== 0 || board[row + 1][col] !== 0 ? 'vertical' : 'horizontal';
+	} else {
+		direction = tiles[0].col === tiles[1].col ? 'vertical' : 'horizontal';
+	}
 
 	let boardCopy = board.map((row) => [...row]);
 
@@ -73,6 +80,7 @@ export function findAllWords(board, tileObjects) {
 	}
 
 	// boardCopy is same as board + the new word
+	let words = [];
 
 	if (direction == 'horizontal') {
 		const originalStart = tiles[0].col;
@@ -91,22 +99,21 @@ export function findAllWords(board, tileObjects) {
 			currCol++;
 		}
 		// horizontal word is finished
-		console.log('horizontalWord', horizontalWord);
 
 		// find all vertical words the new word intersects with
 		let verticalWords = [];
-		for (let i = originalStart; i <= originalEnd; i++) {
-			let currRow = tiles[0].row;
+		for (let tile of tiles) {
+			let currRow = tile.row;
 			let verticalWord = '';
 
 			// look up
-			while (currRow - 1 >= 0 && boardCopy[currRow - 1][i] !== 0) {
+			while (currRow - 1 >= 0 && boardCopy[currRow - 1][tile.col] !== 0) {
 				currRow--;
 			}
 
 			// look down
-			while (currRow < BOARD_SIZE && boardCopy[currRow][i]) {
-				verticalWord += boardCopy[currRow][i];
+			while (currRow < BOARD_SIZE && boardCopy[currRow][tile.col]) {
+				verticalWord += boardCopy[currRow][tile.col];
 				currRow++;
 			}
 			if (verticalWord.length > 1) {
@@ -114,6 +121,45 @@ export function findAllWords(board, tileObjects) {
 			}
 		}
 
-		console.log('verticalWords', verticalWords);
+		words = [horizontalWord, ...verticalWords];
+	} else if (direction == 'vertical') {
+		const originalStart = tiles[0].row;
+		const originalEnd = tiles[tiles.length - 1].row;
+		const col = tiles[0].col;
+		let wordStart = originalStart;
+
+		while (boardCopy[wordStart - 1][col] !== 0) {
+			wordStart--;
+		}
+
+		let verticalWord = '';
+		let currRow = wordStart;
+		while (boardCopy[currRow][col] !== 0) {
+			verticalWord += boardCopy[currRow][col];
+			currRow++;
+		}
+
+		let horizontalWords = [];
+		for (let tile of tiles) {
+			let currCol = tile.col;
+			let horizontalWord = '';
+
+			while (currCol - 1 >= 0 && boardCopy[tile.row][currCol - 1] !== 0) {
+				currCol--;
+			}
+
+			while (currCol < BOARD_SIZE && boardCopy[tile.row][currCol]) {
+				horizontalWord += boardCopy[tile.row][currCol];
+				currCol++;
+			}
+			if (horizontalWord.length > 1) {
+				horizontalWords.push(horizontalWord);
+			}
+		}
+
+		words = [verticalWord, ...horizontalWords];
 	}
+
+	console.log('Words found:', words);
+	return words;
 }

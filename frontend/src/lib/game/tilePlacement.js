@@ -171,10 +171,19 @@ export function doTilesConnect(tiles) {
 	return connects;
 }
 
-export function isPlacementValid(tiles) {
+export function isPlacementValid(tiles, dictionary) {
 	if (tiles.length === 0) return false;
 
-	findAllWords(scrabbleBoard, tiles);
+	let words = findAllWords(scrabbleBoard, tiles);
+
+	for (let word of words) {
+		if (!dictionary.has(word)) {
+			console.log(word + ' NOT in the dictionary');
+			// return false;
+		} else {
+			console.log(word + ' IS in the dictionary');
+		}
+	}
 
 	const { direction, sortedTiles, coords } = getDirectionCoordsAndSort(tiles);
 

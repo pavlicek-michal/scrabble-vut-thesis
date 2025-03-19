@@ -7,7 +7,7 @@
 	import { onMount } from 'svelte';
 	import { findAllWords } from '$lib/game/scoreCalculation';
 
-	let { tiles, addNewTile, shuffleRackTiles } = $props();
+	let { tiles, addNewTile, shuffleRackTiles, dictionary } = $props();
 
 	// Store tile instances
 	let possibleLetters = [
@@ -84,7 +84,12 @@
 		<button
 			id="confirm-play"
 			onclick={() => {
-				if (isPlacementValid(tiles.filter((tile) => tile.isOnBoard()))) {
+				if (
+					isPlacementValid(
+						tiles.filter((tile) => tile.isOnBoard()),
+						dictionary
+					)
+				) {
 					for (const tile of tiles.filter((tile) => tile.isOnBoard())) {
 						let id = 'x-' + tile.getPosition().row + ':y-' + tile.getPosition().col;
 						document.getElementById(id).children[0].remove();
