@@ -38,23 +38,24 @@ export function placeWord(word, row, col, isVertical) {
 	return true;
 }
 
-function checkIfBoardEmpty(word, row, col, isVertical) {
-	for (let i = 0; i < word.length; i++) {
-		const r = isVertical ? row + i : row;
-		const c = isVertical ? col : col + i;
-		if (getTile(r, c)) {
+function checkIfBoardEmpty(tiles) {
+	for (let i = 0; i < tiles.length; i++) {
+		const row = tiles[i].getPosition().row;
+		const col = tiles[i].getPosition().col;
+
+		if (scrabbleBoard[row][col] !== 0) {
 			return false;
 		}
 	}
+
 	return true;
 }
 
 function areTilesAligned(tiles) {
 	if (tiles.length <= 1) return true;
 
-	console.log(tiles);
-	const rows = tiles.map((tile) => tile.coords[0]);
-	const cols = tiles.map((tile) => tile.coords[1]);
+	const rows = tiles.map((tile) => tile.getPosition().row);
+	const cols = tiles.map((tile) => tile.getPosition().col);
 
 	const rowsAreEqual = rows.every((row) => row === rows[0]);
 	const colsAreEqual = cols.every((col) => col === cols[0]);
@@ -65,15 +66,17 @@ function areTilesAligned(tiles) {
 export function getDirectionCoordsAndSort(tiles) {
 	if (!areTilesAligned(tiles)) return { direction: null, sortedTiles: null };
 
-	const isHorizontal = tiles.every((tile) => tile.coords[0] === tiles[0].coords[0]);
+	const isHorizontal = tiles.every((tile) => tile.getPosition().row === tiles[0].getPosition().row);
 	const sortedTiles = [...tiles].sort((a, b) =>
-		isHorizontal ? a.coords[1] - b.coords[1] : a.coords[0] - b.coords[0]
+		isHorizontal
+			? a.getPosition().col - b.getPosition().col
+			: a.getPosition().row - b.getPosition().row
 	);
 
 	return {
 		direction: isHorizontal ? 'horizontal' : 'vertical',
 		sortedTiles,
-		coords: tiles[0].coords
+		coords: sortedTiles[0].getPosition()
 	};
 }
 
@@ -87,19 +90,22 @@ export function areTilesContinuous(tiles) {
 
 	// check if new tiles + already placed tiles form a continuous line
 	mainloop: for (
-		let i = direction == 'horizontal' ? sortedTiles[0].coords[1] : sortedTiles[0].coords[0];
+		let i =
+			direction == 'horizontal'
+				? sortedTiles[0].getPosition().col
+				: sortedTiles[0].getPosition().row;
 		i <=
 		(direction == 'horizontal'
-			? sortedTiles[sortedTiles.length - 1].coords[1]
-			: sortedTiles[sortedTiles.length - 1].coords[0]);
+			? sortedTiles[sortedTiles.length - 1].getPosition().col
+			: sortedTiles[sortedTiles.length - 1].getPosition().row);
 		i++
 	) {
 		if (direction == 'horizontal') {
 			// means there is not yet a letter placed on this tile => must be one of played tiles
-			if (!scrabbleBoard[sortedTiles[0].coords[0]][i]) {
+			if (!scrabbleBoard[sortedTiles[0].getPosition().row][i]) {
 				// one of sortedTiles must have these coords
 				for (let j = 0; j < sortedTiles.length; j++) {
-					if (sortedTiles[j].coords[1] == i) {
+					if (sortedTiles[j].getPosition().col == i) {
 						continue mainloop;
 					}
 				}
@@ -107,10 +113,10 @@ export function areTilesContinuous(tiles) {
 			}
 		} else {
 			// means there is not yet a letter placed on this tile => must be one of played tiles
-			if (!scrabbleBoard[i][sortedTiles[0].coords[1]]) {
+			if (!scrabbleBoard[i][sortedTiles[0].getPosition().col]) {
 				// one of sortedTiles must have these coords
 				for (let j = 0; j < sortedTiles.length; j++) {
-					if (sortedTiles[j].coords[0] == i) {
+					if (sortedTiles[j].getPosition().row == i) {
 						continue mainloop;
 					}
 				}
@@ -136,13 +142,12 @@ export function doTilesConnect(tiles) {
 	}
 
 	if (boardEmpty) {
-		return tiles.some((tile) => tile.coords[0] === 7 && tile.coords[1] === 7);
+		return tiles.some((tile) => tile.getPosition().row === 7 && tile.getPosition().col === 7);
 	}
 
-	console.log(scrabbleBoard);
-
 	const connects = tiles.some((tile) => {
-		const [row, col] = tile.coords;
+		const row = tile.getPosition().row;
+		const col = tile.getPosition().col;
 		// Check adjacent cells (up, down, left, right)
 		return (
 			(row > 0 && scrabbleBoard[row - 1][col] !== 0) || // Up
@@ -160,11 +165,14 @@ export function isPlacementValid(tiles) {
 
 	const { direction, sortedTiles, coords } = getDirectionCoordsAndSort(tiles);
 
+	console.log('coords', coords);
+	console.log('direction', direction);
+
 	const word = getWordFromTiles(tiles);
 	console.log('word', word);
 	if (!word) return false;
 
-	const empty = checkIfBoardEmpty(word, coords[0], coords[1], direction);
+	const empty = checkIfBoardEmpty(tiles);
 	const aligned = areTilesAligned(tiles);
 	const continuous = areTilesContinuous(sortedTiles);
 	const connects = doTilesConnect(tiles);
@@ -172,7 +180,9 @@ export function isPlacementValid(tiles) {
 	console.log(empty, aligned, continuous, connects);
 	if (!empty || !aligned || !continuous || !connects) return false;
 
-	placeWord(word, coords[0], coords[1], direction == 'vertical');
+	placeWord(word, coords.row, coords.col, direction == 'vertical');
+
+	console.log('Board: ', JSON.stringify(scrabbleBoard));
 
 	return true;
 }

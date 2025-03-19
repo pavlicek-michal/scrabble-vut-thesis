@@ -2,13 +2,96 @@
 	import GameBoard from '$lib/components/GameBoard.svelte';
 	import GameInfo from '$lib/components/GameInfo.svelte';
 	import Rack from '$lib/components/Rack.svelte';
+	import { onMount } from 'svelte';
+
+	let { data } = $props();
+
+	class Tile {
+		static idCounter = 0;
+		static IN_RACK = 0;
+		static ON_BOARD = 1;
+		static PLACED = 2;
+
+		constructor(letter, value) {
+			this.id = Tile.idCounter++;
+			this.letter = letter;
+			this.value = value;
+			this.row = null;
+			this.col = null;
+			this.status = Tile.IN_RACK;
+		}
+
+		place() {
+			this.status = Tile.PLACED;
+			tiles = [...tiles];
+		}
+		putOnBoard(row, col) {
+			this.row = row;
+			this.col = col;
+			this.status = Tile.ON_BOARD;
+			tiles = [...tiles];
+		}
+		putInRack() {
+			this.row = null;
+			this.col = null;
+			this.status = Tile.IN_RACK;
+			tiles = [...tiles];
+		}
+
+		isInRack() {
+			return this.status === Tile.IN_RACK;
+		}
+		isOnBoard() {
+			return this.status === Tile.ON_BOARD;
+		}
+		isPlaced() {
+			return this.status === Tile.PLACED;
+		}
+
+		getPosition() {
+			return { row: this.row, col: this.col };
+		}
+		getLetter() {
+			return this.letter;
+		}
+	}
+
+	let tiles = $state([]);
+
+	for (let i = 0; i < 7; i++) {
+		// random letter
+		tiles.push(new Tile(data.randomLetters[i], Math.floor(Math.random() * 10)));
+	}
+
+	function addNewTile() {
+		tiles.push(new Tile('A', 0));
+	}
+
+	// Shuffle tiles array ()
+	function shuffleRackTiles() {
+		// Create a copy of the tiles array to avoid direct mutation
+		const shuffledTiles = [...tiles];
+
+		// Fisher-Yates shuffle algorithm
+		for (let i = shuffledTiles.length - 1; i > 0; i--) {
+			const j = Math.floor(Math.random() * (i + 1));
+			[shuffledTiles[i], shuffledTiles[j]] = [shuffledTiles[j], shuffledTiles[i]];
+		}
+
+		// Update the tiles array with shuffled order
+		tiles = shuffledTiles;
+	}
 </script>
 
 <main>
 	<div class="game-container">
 		<section class="gameplay-area">
-			<GameBoard />
-			<Rack />
+			<GameBoard tiles={tiles.filter((tile) => tile.isPlaced())} />
+			<Rack
+				tiles={tiles.filter((tile) => tile.isInRack() || tile.isOnBoard())}
+				{addNewTile}
+				{shuffleRackTiles}
+			/>
 		</section>
 
 		<GameInfo />
