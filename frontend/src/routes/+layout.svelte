@@ -1,4 +1,4 @@
-<aside class="sidebar">
+<!-- <aside class="sidebar">
 	<div class="nav-item">
 		<span class="icon">🏠</span>
 		<span class="text">Domů</span>
@@ -12,7 +12,7 @@
 		<span class="text">Nastavko</span>
 	</div>
 </aside>
-
+ -->
 <slot />
 
 <style>

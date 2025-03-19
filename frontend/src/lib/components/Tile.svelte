@@ -1,129 +1,144 @@
 <script>
 	import { spring } from 'svelte/motion';
 	import { draggingStore } from '$lib/stores/draggingStore.svelte.js';
-	import { tilesStore } from '$lib/stores/tilesStore.svelte';
 	import { onMount } from 'svelte';
 
-	export const placeTile = () => {
-		isPlaced = true;
-	};
-
-	let { letter = '', placed = false } = $props();
-	let letterDOM = null;
-	let dragging = $state(false);
-	let stiffness = 0.4;
-	let damping = 0.9;
-	let wasPlacedBeforeLifting = false;
-
-	let isPlaced = $state(false);
-
-	let originalParent = null;
+	let { letter = '', tile, placed = false } = $props();
+	// for canceling play
 	onMount(() => {
-		originalParent = letterDOM.parentElement;
+		if (tile) {
+			tile.resetTilePosition = resetTilePosition;
+		}
 	});
 
-	let position = spring(
+	let onBoard = $state(false);
+	let isDragging = $state(false);
+
+	let tileElement = $state(null);
+
+	const springStiffness = 0.4;
+	const springDamping = 0.9;
+
+	let wasPlacedBeforeDrag = false;
+	let originalContainer = null;
+	onMount(() => {
+		originalContainer = tileElement?.parentElement;
+	});
+
+	let tilePosition = spring(
 		{ x: 0, y: 0 },
 		{
-			stiffness: stiffness,
-			damping: damping
+			stiffness: springStiffness,
+			damping: springDamping
 		}
 	);
-	let startX, startY, originalX, originalY;
+	let dragStartX, dragStartY, initialX, initialY;
 
-	function handleMouseDown(e) {
-		if (isPlaced) return;
+	function startDrag(event) {
+		if (placed) return;
 
-		dragging = true;
+		isDragging = true;
 		draggingStore.dragging = true;
-		startX = e.clientX;
-		startY = e.clientY;
-		originalX = $position.x;
-		originalY = $position.y;
+		dragStartX = event.clientX;
+		dragStartY = event.clientY;
+		initialX = $tilePosition.x;
+		initialY = $tilePosition.y;
 
-		// Add global listeners for drag
-		window.addEventListener('mousemove', handleMouseMove);
-		window.addEventListener('mouseup', handleMouseUp);
+		window.addEventListener('mousemove', updateDrag);
+		window.addEventListener('mouseup', endDrag);
 
-		// cursor
 		document.body.style.cursor = 'grabbing';
 
-		// get mouse pos
-		const mouseX = e.clientX;
-		const mouseY = e.clientY;
+		const mouseX = event.clientX;
+		const mouseY = event.clientY;
 
-		wasPlacedBeforeLifting = placed;
+		wasPlacedBeforeDrag = onBoard;
 
-		tilesStore.toBePlaced = tilesStore.toBePlaced.filter((tile) => tile.letterDOM !== letterDOM);
-		placed = false;
+		onBoard = false;
 	}
 
-	function handleMouseMove(e) {
-		if (isPlaced) return;
+	function updateDrag(event) {
+		if (placed) return;
 
-		if (dragging) {
-			const dx = e.clientX - startX;
-			const dy = e.clientY - startY;
-			position.set({ x: originalX + dx, y: originalY + dy });
+		if (isDragging) {
+			const deltaX = event.clientX - dragStartX;
+			const deltaY = event.clientY - dragStartY;
+			tilePosition.set({ x: initialX + deltaX, y: initialY + deltaY });
 		}
 	}
 
-	function handleMouseUp() {
-		if (isPlaced) return;
+	function cleanupDragging() {
+		draggingStore.dragging = false;
+		isDragging = false;
+		window.removeEventListener('mousemove', updateDrag);
+		window.removeEventListener('mouseup', endDrag);
+		tileElement.blur();
+	}
 
-		if (dragging) {
-			draggingStore.dragging = false;
-			dragging = false;
-			window.removeEventListener('mousemove', handleMouseMove);
-			window.removeEventListener('mouseup', handleMouseUp);
-			// remove focus on the tile
-			letterDOM.blur();
+	// Check if tile can be placed on the hovered tile
+	function canPlaceTile() {
+		return (
+			draggingStore.hoveredTile !== null &&
+			(draggingStore.hoveredTile.letterElement.children.length === 0 ||
+				draggingStore.hoveredTile.letterElement.children[0] === tileElement)
+		);
+	}
 
-			// where to place the tile?
-			if (
-				draggingStore.hoveredTile !== null &&
-				// TODO: If placing over another not yet placed tile, it could replace it
-				(draggingStore.hoveredTile.letterDOM.innerHTML === '' ||
-					draggingStore.hoveredTile.letterDOM.children[0] == letterDOM)
-			) {
-				draggingStore.hoveredTile.letterDOM.appendChild(letterDOM);
+	// Place tile on the hovered tile
+	function placeTileOnHovered() {
+		draggingStore.hoveredTile.letterElement.appendChild(tileElement);
 
-				position = spring(
-					{
-						x: 0,
-						y: 0
-					},
-					{
-						stiffness: stiffness,
-						damping: damping
-					}
-				);
+		tilePosition = spring(
+			{ x: 0, y: 0 },
+			{
+				stiffness: springStiffness,
+				damping: springDamping
+			}
+		);
 
-				let letterDOMCoords = draggingStore.hoveredTile.letterDOM.id.split(':');
-				let coords = [
-					parseInt(letterDOMCoords[0].split('-')[1]),
-					parseInt(letterDOMCoords[1].split('-')[1])
-				];
+		const tileCoords = draggingStore.hoveredTile.letterElement.id.split(':');
+		const coordinates = [
+			parseInt(tileCoords[0].split('-')[1]),
+			parseInt(tileCoords[1].split('-')[1])
+		];
 
-				tilesStore.toBePlaced.push({ letter, letterDOM, coords, placeTile });
-				placed = true;
-			} else {
-				originalParent.appendChild(letterDOM);
+		onBoard = true;
+		tile.putOnBoard(coordinates[0], coordinates[1]);
+	}
 
-				if (wasPlacedBeforeLifting) {
-					position = spring(
-						{
-							x: originalX,
-							y: originalY
-						},
-						{
-							stiffness: stiffness,
-							damping: damping
-						}
-					);
-				} else {
-					position.set({ x: 0, y: 0 });
+	// Reset tile to its original position
+	function resetTilePosition() {
+		onBoard = false;
+		originalContainer.appendChild(tileElement);
+
+		tile.putInRack();
+
+		if (wasPlacedBeforeDrag) {
+			tilePosition = spring(
+				{ x: initialX, y: initialY },
+				{
+					stiffness: springStiffness,
+					damping: springDamping
 				}
+			);
+		} else {
+			tilePosition.set({ x: 0, y: 0 });
+		}
+	}
+
+	// Main endDrag function composed of subfunctions
+	function endDrag() {
+		if (placed) return;
+
+		if (isDragging) {
+			cleanupDragging();
+
+			if (canPlaceTile()) {
+				console.log('Tile placed');
+				placeTileOnHovered();
+			} else {
+				console.log('Tile not placed');
+				resetTilePosition();
 			}
 		}
 
@@ -132,15 +147,15 @@
 </script>
 
 <div
-	bind:this={letterDOM}
-	class={`letter ${dragging ? 'dragging' : placed ? 'placed' : ''}`}
-	onmousedown={handleMouseDown}
-	aria-grabbed={dragging}
+	bind:this={tileElement}
+	class={`letter ${isDragging ? 'dragging' : onBoard ? 'on-board' : placed ? 'placed' : ''}`}
+	onmousedown={startDrag}
+	aria-grabbed={isDragging}
 	role="button"
 	tabindex="0"
-	style="transform: translate({$position.x}px, {$position.y}px); background-color: {isPlaced
-		? 'red !important'
-		: ''}"
+	style="transform: translate({$tilePosition.x}px, {$tilePosition.y}px); background-color: {placed
+		? 'orange'
+		: ''};"
 	onmouseover={() => {
 		if (placed) return;
 	}}
@@ -149,9 +164,11 @@
 	}}
 >
 	{letter}
+	<!-- Kept prop name -->
 </div>
 
 <style>
+	/* Kept styles unchanged since they might be referenced elsewhere */
 	.letter {
 		width: var(--enlarged-letter-size);
 		height: var(--enlarged-letter-size);
@@ -204,6 +221,7 @@
 		cursor: grab;
 	}
 
+	.on-board,
 	.placed {
 		width: var(--letter-size);
 		height: var(--letter-size);

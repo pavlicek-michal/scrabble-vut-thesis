@@ -1,6 +1,8 @@
 <script>
 	import { draggingStore } from '$lib/stores/draggingStore.svelte.js';
+	import Tile from './Tile.svelte';
 
+	let { tiles } = $props();
 	// Define tile configurations in a single object
 	const TILE_CONFIG = {
 		doubleWord: [
@@ -75,11 +77,11 @@
 
 	// Initialize board grid
 	const boardGrid = Array.from({ length: 15 }, (_, x) =>
-		Array.from({ length: 15 }, () => ({ letterDOM: null }))
+		Array.from({ length: 15 }, () => ({ letterElement: null }))
 	);
 
 	// Helper function for tile classes
-	const getTileClasses = (x, y, isDragging) => {
+	const getTileClasses = (x, y) => {
 		const classes = ['tile'];
 		if (x === 7 && y === 7) classes.push('center');
 		if (TILE_CONFIG.doubleWord.some(([a, b]) => a === x && b === y)) classes.push('double-word');
@@ -88,7 +90,6 @@
 			classes.push('double-letter');
 		if (TILE_CONFIG.tripleLetter.some(([a, b]) => a === x && b === y))
 			classes.push('triple-letter');
-		if (isDragging) classes.push('draggable');
 		return classes.join(' ');
 	};
 
@@ -116,9 +117,9 @@
 		{#each { length: BOARD_SIZE } as _, x}
 			{#each { length: BOARD_SIZE } as _, y}
 				<div
-					class={getTileClasses(x, y, draggingState.dragging)}
+					class={getTileClasses(x, y) + (draggingStore.dragging ? ' hoverable' : '')}
 					id={`x-${x}:y-${y}`}
-					bind:this={boardGrid[x][y].letterDOM}
+					bind:this={boardGrid[x][y].letterElement}
 					onmouseover={() => {
 						draggingStore.hoveredTile = boardGrid[x][y];
 					}}
@@ -134,7 +135,13 @@
 					aria-grabbed={draggingState.dragging}
 					role="button"
 					tabindex="0"
-				></div>
+				>
+					{#each tiles as tile}
+						{#if tile.getPosition().row === x && tile.getPosition().col === y}
+							<Tile letter={tile.getLetter()} placed={true} />
+						{/if}
+					{/each}
+				</div>
 			{/each}
 		{/each}
 	</div>
@@ -158,7 +165,7 @@
 		z-index: 1;
 	}
 
-	.draggable:hover {
+	.hoverable:hover {
 		transition: background-color 0.2s ease;
 		background-color: #c7a346;
 	}
