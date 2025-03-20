@@ -1,4 +1,4 @@
-import { getDirectionCoordsAndSort, getTile } from '$lib/game/tilePlacement';
+import { BOARD_SIZE, getDirectionCoordsAndSort, getTile } from '$lib/game/tilePlacement';
 
 export function getWordFromTiles(tiles) {
 	const { direction, sortedTiles } = getDirectionCoordsAndSort(tiles);
@@ -27,4 +27,143 @@ export function getWordFromTiles(tiles) {
 	}
 
 	return word;
+}
+
+export function findAllWords(board, tileObjects) {
+	/* convert tileObjects to tiles, that are { row, col, letter } */
+	const tiles = tileObjects.map((tile) => {
+		const row = tile.getPosition().row;
+		const col = tile.getPosition().col;
+		const letter = tile.getLetter();
+		return { row, col, letter };
+	});
+
+	// sort tiles
+	tiles.sort((a, b) => {
+		if (a.row === b.row) {
+			return a.col - b.col;
+		}
+		return a.row - b.row;
+	});
+
+	let direction = null;
+	if (tiles.length == 1) {
+		const row = tiles[0].row;
+		const col = tiles[0].col;
+		direction =
+			(row > 0 && board[row - 1][col] !== 0) || (row < BOARD_SIZE - 1 && board[row + 1][col] !== 0)
+				? 'vertical'
+				: 'horizontal';
+	} else {
+		direction = tiles[0].col === tiles[1].col ? 'vertical' : 'horizontal';
+	}
+
+	let boardCopy = board.map((row) => [...row]);
+
+	for (let i = 0; i < tiles.length; i++) {
+		const tile = tiles[i];
+		const row = tile.row;
+		const col = tile.col;
+		const letter = tile.letter;
+		boardCopy[row][col] = letter.toLowerCase();
+	}
+
+	// boardCopy is same as board + the new word
+	let words = [];
+	let wordsCoords = [];
+
+	if (direction == 'horizontal') {
+		const originalStart = tiles[0].col;
+		const originalEnd = tiles[tiles.length - 1].col;
+		const row = tiles[0].row;
+		let wordStart = originalStart;
+
+		while (wordStart > 0 && boardCopy[row][wordStart - 1] !== 0) {
+			wordStart--;
+		}
+
+		let horizontalWord = '';
+		let horizontalWordCoords = [];
+		let currCol = wordStart;
+		while (currCol < BOARD_SIZE && boardCopy[row][currCol] !== 0) {
+			horizontalWord += boardCopy[row][currCol];
+			horizontalWordCoords.push({ row, col: currCol });
+			currCol++;
+		}
+		// horizontal word is finished
+
+		// find all vertical words the new word intersects with
+		let verticalWords = [];
+		let verticalWordsCoords = [];
+		for (let tile of tiles) {
+			let currRow = tile.row;
+			let verticalWord = '';
+			let verticalWordCoords = [];
+
+			// look up
+			while (currRow > 0 && boardCopy[currRow - 1][tile.col] !== 0) {
+				currRow--;
+			}
+
+			// look down
+			while (currRow < BOARD_SIZE && boardCopy[currRow][tile.col]) {
+				verticalWord += boardCopy[currRow][tile.col];
+				verticalWordCoords.push({ row: currRow, col: tile.col });
+				currRow++;
+			}
+			if (verticalWord.length > 1) {
+				verticalWords.push(verticalWord);
+				verticalWordsCoords.push(verticalWordCoords);
+			}
+		}
+
+		words = [horizontalWord, ...verticalWords];
+		wordsCoords = [horizontalWordCoords, ...verticalWordsCoords];
+	} else if (direction == 'vertical') {
+		const originalStart = tiles[0].row;
+		const originalEnd = tiles[tiles.length - 1].row;
+		const col = tiles[0].col;
+		let wordStart = originalStart;
+
+		while (wordStart > 0 && boardCopy[wordStart - 1][col] !== 0) {
+			wordStart--;
+		}
+
+		let verticalWord = '';
+		let verticalWordCoords = [];
+		let currRow = wordStart;
+		while (currRow < BOARD_SIZE && boardCopy[currRow][col] !== 0) {
+			verticalWord += boardCopy[currRow][col];
+			verticalWordCoords.push({ row: currRow, col });
+			currRow++;
+		}
+
+		let horizontalWords = [];
+		let horizontalWordsCoords = [];
+		for (let tile of tiles) {
+			let currCol = tile.col;
+			let horizontalWord = '';
+			let horizontalWordCoords = [];
+
+			while (currCol > 0 && boardCopy[tile.row][currCol - 1] !== 0) {
+				currCol--;
+			}
+
+			while (currCol < BOARD_SIZE && boardCopy[tile.row][currCol]) {
+				horizontalWord += boardCopy[tile.row][currCol];
+				horizontalWordCoords.push({ row: tile.row, col: currCol });
+				currCol++;
+			}
+			if (horizontalWord.length > 1) {
+				horizontalWords.push(horizontalWord);
+				horizontalWordsCoords.push(horizontalWordCoords);
+			}
+		}
+
+		words = [verticalWord, ...horizontalWords];
+		wordsCoords = [verticalWordCoords, ...horizontalWordsCoords];
+	}
+
+	console.log('Words found:', words);
+	return { words, wordsCoords };
 }

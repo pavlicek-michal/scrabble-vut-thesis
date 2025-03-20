@@ -1,4 +1,5 @@
-import { BOARD_SIZE, getTile, printBoard } from './tilePlacement';
+import { findAllWords } from './dictionary';
+import { BOARD_SIZE, isPlacementValid, scrabbleBoard } from './tilePlacement';
 
 export const LETTER_VALUES = {
 	A: 1,
@@ -42,124 +43,130 @@ export const LETTER_VALUES = {
 	Ž: 4,
 	'*': 0
 };
+export const TILE_CONFIG = {
+	doubleWord: [
+		[1, 1],
+		[2, 2],
+		[3, 3],
+		[4, 4],
+		[1, 13],
+		[2, 12],
+		[3, 11],
+		[4, 10],
+		[13, 1],
+		[12, 2],
+		[11, 3],
+		[10, 4],
+		[13, 13],
+		[12, 12],
+		[11, 11],
+		[10, 10]
+	],
+	tripleWord: [
+		[0, 0],
+		[0, 7],
+		[0, 14],
+		[7, 0],
+		[7, 14],
+		[14, 0],
+		[14, 7],
+		[14, 14]
+	],
+	doubleLetter: [
+		[6, 2],
+		[8, 2],
+		[2, 6],
+		[6, 6],
+		[8, 6],
+		[12, 6],
+		[2, 8],
+		[6, 8],
+		[8, 8],
+		[12, 8],
+		[6, 12],
+		[8, 12],
+		[0, 3],
+		[0, 11],
+		[3, 0],
+		[3, 14],
+		[11, 0],
+		[11, 14],
+		[14, 3],
+		[14, 11],
+		[3, 7],
+		[11, 7],
+		[7, 3],
+		[7, 11]
+	],
+	tripleLetter: [
+		[5, 1],
+		[9, 1],
+		[1, 5],
+		[5, 5],
+		[9, 5],
+		[13, 5],
+		[1, 9],
+		[5, 9],
+		[9, 9],
+		[13, 9],
+		[5, 13],
+		[9, 13]
+	]
+};
 
-export function findAllWords(board, tileObjects) {
-	/* convert tileObjects to tiles, that are { row, col, letter } */
-	const tiles = tileObjects.map((tile) => {
-		const row = tile.getPosition().row;
-		const col = tile.getPosition().col;
-		const letter = tile.getLetter();
-		return { row, col, letter };
-	});
+function isLowerCase(str) {
+	return str === str.toLowerCase() && str !== str.toUpperCase();
+}
 
-	// sort tiles
-	tiles.sort((a, b) => {
-		if (a.row === b.row) {
-			return a.col - b.col;
+// Find if playedTiles is on top of some multiplier
+// Add all words' letters together
+export function calculateScore(wordsCoords, words) {
+	let totalScore = 0;
+
+	for (let i = 0; i < words.length; i++) {
+		let wordMultiplier = 1;
+		const word = words[i];
+		const coords = wordsCoords[i];
+		let wordScore = 0;
+
+		for (let j = 0; j < word.length; j++) {
+			const letter = word[j];
+			const row = coords[j].row;
+			const col = coords[j].col;
+
+			let letterScore = LETTER_VALUES[letter.toUpperCase()];
+
+			if (isLowerCase(letter)) {
+				if (TILE_CONFIG.doubleLetter.some(([r, c]) => r === row && c === col)) {
+					wordScore += letterScore;
+				} else if (TILE_CONFIG.tripleLetter.some(([r, c]) => r === row && c === col)) {
+					wordScore += letterScore * 2;
+				} else if (TILE_CONFIG.doubleWord.some(([r, c]) => r === row && c === col)) {
+					wordMultiplier *= 2;
+				} else if (TILE_CONFIG.tripleWord.some(([r, c]) => r === row && c === col)) {
+					wordMultiplier *= 3;
+				}
+			}
+
+			wordScore += letterScore;
 		}
-		return a.row - b.row;
-	});
 
-	let direction = null;
-	if (tiles.length == 1) {
-		const row = tiles[0].row;
-		const col = tiles[0].col;
-		direction = board[row - 1][col] !== 0 || board[row + 1][col] !== 0 ? 'vertical' : 'horizontal';
-	} else {
-		direction = tiles[0].col === tiles[1].col ? 'vertical' : 'horizontal';
+		totalScore += wordScore * wordMultiplier;
 	}
 
-	let boardCopy = board.map((row) => [...row]);
+	return totalScore;
+}
 
-	for (let i = 0; i < tiles.length; i++) {
-		const tile = tiles[i];
-		const row = tile.row;
-		const col = tile.col;
-		const letter = tile.letter;
-		boardCopy[row][col] = letter;
+export function getScoreForPlay(tiles) {
+	if (tiles.length === 0) return 0;
+
+	if (!isPlacementValid(tiles)) {
+		console.log('Tiles are not placed correctly');
+		return 0;
 	}
 
-	// boardCopy is same as board + the new word
-	let words = [];
+	let { words, wordsCoords } = findAllWords(scrabbleBoard, tiles);
+	let score = calculateScore(wordsCoords, words);
 
-	if (direction == 'horizontal') {
-		const originalStart = tiles[0].col;
-		const originalEnd = tiles[tiles.length - 1].col;
-		const row = tiles[0].row;
-		let wordStart = originalStart;
-
-		while (boardCopy[row][wordStart - 1] !== 0) {
-			wordStart--;
-		}
-
-		let horizontalWord = '';
-		let currCol = wordStart;
-		while (boardCopy[row][currCol] !== 0) {
-			horizontalWord += boardCopy[row][currCol];
-			currCol++;
-		}
-		// horizontal word is finished
-
-		// find all vertical words the new word intersects with
-		let verticalWords = [];
-		for (let tile of tiles) {
-			let currRow = tile.row;
-			let verticalWord = '';
-
-			// look up
-			while (currRow - 1 >= 0 && boardCopy[currRow - 1][tile.col] !== 0) {
-				currRow--;
-			}
-
-			// look down
-			while (currRow < BOARD_SIZE && boardCopy[currRow][tile.col]) {
-				verticalWord += boardCopy[currRow][tile.col];
-				currRow++;
-			}
-			if (verticalWord.length > 1) {
-				verticalWords.push(verticalWord);
-			}
-		}
-
-		words = [horizontalWord, ...verticalWords];
-	} else if (direction == 'vertical') {
-		const originalStart = tiles[0].row;
-		const originalEnd = tiles[tiles.length - 1].row;
-		const col = tiles[0].col;
-		let wordStart = originalStart;
-
-		while (boardCopy[wordStart - 1][col] !== 0) {
-			wordStart--;
-		}
-
-		let verticalWord = '';
-		let currRow = wordStart;
-		while (boardCopy[currRow][col] !== 0) {
-			verticalWord += boardCopy[currRow][col];
-			currRow++;
-		}
-
-		let horizontalWords = [];
-		for (let tile of tiles) {
-			let currCol = tile.col;
-			let horizontalWord = '';
-
-			while (currCol - 1 >= 0 && boardCopy[tile.row][currCol - 1] !== 0) {
-				currCol--;
-			}
-
-			while (currCol < BOARD_SIZE && boardCopy[tile.row][currCol]) {
-				horizontalWord += boardCopy[tile.row][currCol];
-				currCol++;
-			}
-			if (horizontalWord.length > 1) {
-				horizontalWords.push(horizontalWord);
-			}
-		}
-
-		words = [verticalWord, ...horizontalWords];
-	}
-
-	console.log('Words found:', words);
-	return words;
+	return score;
 }

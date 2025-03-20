@@ -1,79 +1,9 @@
 <script>
+	import { TILE_CONFIG } from '$lib/game/scoreCalculation';
 	import { draggingStore } from '$lib/stores/draggingStore.svelte.js';
 	import Tile from './Tile.svelte';
 
 	let { tiles } = $props();
-	// Define tile configurations in a single object
-	const TILE_CONFIG = {
-		doubleWord: [
-			[1, 1],
-			[2, 2],
-			[3, 3],
-			[4, 4],
-			[1, 13],
-			[2, 12],
-			[3, 11],
-			[4, 10],
-			[13, 1],
-			[12, 2],
-			[11, 3],
-			[10, 4],
-			[13, 13],
-			[12, 12],
-			[11, 11],
-			[10, 10]
-		],
-		tripleWord: [
-			[0, 0],
-			[0, 7],
-			[0, 14],
-			[7, 0],
-			[7, 14],
-			[14, 0],
-			[14, 7],
-			[14, 14]
-		],
-		doubleLetter: [
-			[6, 2],
-			[8, 2],
-			[2, 6],
-			[6, 6],
-			[8, 6],
-			[12, 6],
-			[2, 8],
-			[6, 8],
-			[8, 8],
-			[12, 8],
-			[6, 12],
-			[8, 12],
-			[0, 3],
-			[0, 11],
-			[3, 0],
-			[3, 14],
-			[11, 0],
-			[11, 14],
-			[14, 3],
-			[14, 11],
-			[3, 7],
-			[11, 7],
-			[7, 3],
-			[7, 11]
-		],
-		tripleLetter: [
-			[5, 1],
-			[9, 1],
-			[1, 5],
-			[5, 5],
-			[9, 5],
-			[13, 5],
-			[1, 9],
-			[5, 9],
-			[9, 9],
-			[13, 9],
-			[5, 13],
-			[9, 13]
-		]
-	};
 
 	// Initialize board grid
 	const boardGrid = Array.from({ length: 15 }, (_, x) =>
@@ -138,7 +68,7 @@
 				>
 					{#each tiles as tile}
 						{#if tile.getPosition().row === x && tile.getPosition().col === y}
-							<Tile letter={tile.getLetter()} placed={true} />
+							<Tile letter={tile.getLetter()} placed={true} {tile} />
 						{/if}
 					{/each}
 				</div>
@@ -162,7 +92,6 @@
 		align-content: center;
 		width: fit-content;
 		position: relative;
-		z-index: 1;
 	}
 
 	.hoverable:hover {

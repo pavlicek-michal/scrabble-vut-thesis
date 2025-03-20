@@ -3,7 +3,7 @@
 	import { draggingStore } from '$lib/stores/draggingStore.svelte.js';
 	import { onMount } from 'svelte';
 
-	let { letter = '', tile, placed = false } = $props();
+	let { letter = '', tile, placed = false, calcScoreWrapper } = $props();
 	// for canceling play
 	onMount(() => {
 		if (tile) {
@@ -138,6 +138,7 @@
 			} else {
 				resetTilePosition();
 			}
+			calcScoreWrapper();
 		}
 
 		document.body.style.cursor = 'auto';
@@ -161,8 +162,8 @@
 		if (placed) return;
 	}}
 >
+	<div class="letter-score">{tile?.getValue()}</div>
 	{letter}
-	<!-- Kept prop name -->
 </div>
 
 <style>
@@ -199,6 +200,25 @@
 			font-size 0.075s,
 			margin 0.1s;
 	}
+	.letter-score {
+		display: block;
+		width: 30px;
+		height: 25px;
+		background-color: red;
+		position: absolute;
+		top: 95%;
+		left: 50%;
+		transform: translateX(-50%);
+		font-size: 18px;
+		font-weight: 700;
+		text-align: center;
+		border-radius: 3px;
+		opacity: 1;
+
+		z-index: 1000;
+		transition: opacity 0.15s ease;
+	}
+
 	.dragging {
 		outline: none !important;
 		pointer-events: none !important;
@@ -210,6 +230,20 @@
 
 		z-index: 101;
 	}
+	.placed .letter-score,
+	.dragging .letter-score {
+		opacity: 0;
+		width: 20px;
+		height: 23px;
+
+		top: 85%;
+
+		font-size: 18px;
+		font-weight: 500;
+	}
+	.placed:hover .letter-score {
+		opacity: 1;
+	}
 	.letter:focus {
 		outline: 6px solid orangered;
 		outline-offset: 2px;
@@ -217,6 +251,9 @@
 	}
 	.letter:hover {
 		cursor: grab;
+	}
+	.letter:focus {
+		margin-top: -8px !important;
 	}
 
 	.on-board,

@@ -2,12 +2,13 @@
 	import Tile from './Tile.svelte';
 	import cancel from '$lib/images/icons/cancel.png';
 	import random from '$lib/images/icons/random.png';
-	import { isPlacementValid, placeWord } from '$lib/game/tilePlacement';
+	import { isPlacementValid, playTiles } from '$lib/game/tilePlacement';
 	import { spring } from 'svelte/motion';
 	import { onMount } from 'svelte';
-	import { findAllWords } from '$lib/game/scoreCalculation';
+	import { getScoreForPlay } from '$lib/game/scoreCalculation';
 
-	let { tiles, addNewTile, shuffleRackTiles, dictionary } = $props();
+	let { tiles, addNewTile, shuffleRackTiles, dictionary, updatePlayerOneScoreRound, openDialog } =
+		$props();
 
 	// Store tile instances
 	let possibleLetters = [
@@ -54,6 +55,20 @@
 
 	function initializeTileInstances() {}
 	initializeTileInstances();
+
+	function calcScoreWrapper() {
+		const score = getScoreForPlay(tiles.filter((tile) => tile.isOnBoard()));
+		updatePlayerOneScoreRound(score);
+	}
+
+	function moveTileOwnership() {
+		for (const tile of tiles.filter((tile) => tile.isOnBoard())) {
+			let id = 'x-' + tile.getPosition().row + ':y-' + tile.getPosition().col;
+			document.getElementById(id).children[0].remove();
+			tile.place();
+			addNewTile();
+		}
+	}
 </script>
 
 <div id="player-section">
@@ -63,7 +78,7 @@
 		</button>
 		{#each tiles as tile (tile.id)}
 			<div class="player-letter-wrapper">
-				<Tile letter={tile.getLetter()} {tile} />
+				<Tile letter={tile.getLetter()} {tile} {calcScoreWrapper} />
 			</div>
 		{/each}
 		<button
@@ -72,30 +87,41 @@
 				for (const tile of tiles.filter((tile) => tile.isOnBoard())) {
 					tile.resetTilePosition();
 				}
+				updatePlayerOneScoreRound(0);
 			}}
 		>
 			<img src={cancel} alt="Cancel" />
 		</button>
 	</div>
 	<div id="game-options">
-		<button id="resign-game">Rezignovat</button>
-		<button id="skip-turn">Přeskočit</button>
-		<button id="exchange-letters">Výměna</button>
+		<button
+			id="resign-game"
+			onclick={() => {
+				openDialog('resign');
+			}}>Rezignovat</button
+		>
+		<button
+			id="skip-turn"
+			onclick={() => {
+				openDialog('skip');
+			}}>Přeskočit</button
+		>
+		<button
+			id="exchange-letters"
+			onclick={() => {
+				openDialog('exchange');
+			}}>Výměna</button
+		>
 		<button
 			id="confirm-play"
 			onclick={() => {
 				if (
-					isPlacementValid(
+					playTiles(
 						tiles.filter((tile) => tile.isOnBoard()),
 						dictionary
 					)
 				) {
-					for (const tile of tiles.filter((tile) => tile.isOnBoard())) {
-						let id = 'x-' + tile.getPosition().row + ':y-' + tile.getPosition().col;
-						document.getElementById(id).children[0].remove();
-						tile.place();
-						addNewTile();
-					}
+					moveTileOwnership();
 				}
 			}}
 		>
@@ -131,7 +157,6 @@
 		border-radius: var(--border-radius);
 		position: relative;
 		user-select: none;
-		z-index: 20;
 		background-color: var(--brownish);
 		padding: 10px;
 	}

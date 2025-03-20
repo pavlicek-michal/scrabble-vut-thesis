@@ -1,4 +1,8 @@
 <script>
+	import Dialog from '$lib/components/dialogs/Dialog.svelte';
+	import ExchangeDialog from '$lib/components/dialogs/ExchangeDialog.svelte';
+	import ResignDialog from '$lib/components/dialogs/ResignDialog.svelte';
+	import SkipDialog from '$lib/components/dialogs/SkipDialog.svelte';
 	import GameBoard from '$lib/components/GameBoard.svelte';
 	import GameInfo from '$lib/components/GameInfo.svelte';
 	import Rack from '$lib/components/Rack.svelte';
@@ -9,6 +13,7 @@
 
 	var dictionary = $state(null);
 	onMount(() => {
+		// TODO: Do this loading sometime when the user can't notice it
 		const before = performance.memory.usedJSHeapSize / 1024 / 1024;
 		const timeStart = performance.now();
 		fetch('slovnik.dic')
@@ -77,6 +82,9 @@
 		getLetter() {
 			return this.letter;
 		}
+		getValue() {
+			return this.value;
+		}
 	}
 
 	let tiles = $state([]);
@@ -106,7 +114,68 @@
 		// Update the tiles array with shuffled order
 		tiles = shuffledTiles;
 	}
+
+	let gameInfo = $state({
+		playerOne: {
+			name: 'VUT FIT',
+			elo: 1234,
+			score: 49,
+			scoreRound: 0,
+			timeRemaining: '42:38',
+			profilePicture: 'https://www.designportal.cz/wp-content/uploads/2015/10/vut_brno_00.jpg'
+		},
+		playerTwo: {
+			name: 'MUNI',
+			elo: 1321,
+			score: 10,
+			scoreRound: 1,
+			timeRemaining: '18:47',
+			profilePicture:
+				'https://muni.brandcloud.pro/storage/10488/previews/500x500/adb2bbe0228e8de4ad08e986bfdce8ed.webp'
+		},
+		letters: {
+			remaining: 60,
+			vowels: 20,
+			consonants: 18
+		},
+		moveHistory: []
+	});
+
+	function updatePlayerOneScoreRound(scoreRound) {
+		gameInfo.playerOne.scoreRound = scoreRound;
+	}
+
+	let openDialogs = $state({
+		resign: false,
+		skip: false,
+		exchange: false
+	});
+
+	function openDialog(dialogName) {
+		for (const dialog in openDialogs) {
+			openDialogs[dialog] = false;
+		}
+		openDialogs[dialogName] = true;
+	}
 </script>
+
+{#if Object.values(openDialogs).some((dialog) => dialog)}
+	<aside
+		id="dialogs"
+		onclick={(e) => {
+			if (e.target.id !== 'dialogs') {
+				return;
+			}
+			for (const dialog in openDialogs) {
+				openDialogs[dialog] = false;
+			}
+		}}
+	>
+		<ResignDialog bind:isOpen={openDialogs.resign} />
+		<SkipDialog bind:isOpen={openDialogs.skip} />
+		<ExchangeDialog bind:isOpen={openDialogs.exchange} />
+	</aside>
+{/if}
 
 <main>
 	<div class="game-container">
@@ -117,16 +186,35 @@
 				{addNewTile}
 				{shuffleRackTiles}
 				{dictionary}
+				{updatePlayerOneScoreRound}
+				{openDialog}
 			/>
 		</section>
 
-		<GameInfo />
+		<GameInfo {gameInfo} />
 	</div>
 </main>
 
 <style>
 	:global(body) {
 		overflow-y: hidden;
+	}
+	#dialogs {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+
+		position: fixed;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+
+		background-color: rgba(0, 0, 0, 0.5);
+
+		z-index: 1000000;
+
+		cursor: pointer;
 	}
 
 	main {
