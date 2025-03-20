@@ -1,37 +1,49 @@
+<script>
+	const { gameInfo } = $props();
+</script>
+
 <section class="game-sidebar">
 	<div class="player-list">
 		<div class="player-card player-one active">
 			<div class="player-details">
-				<img src="" alt="" width="40" />
+				<img src={gameInfo?.playerOne?.profilePicture} alt="" width="40" />
 				<div>
-					<span class="player-name">Hráč 1</span>
-					<span class="player-rating">Elo: 1313</span>
+					<span class="player-name">{gameInfo?.playerOne?.name}</span>
+					<span class="player-rating">Elo: {gameInfo?.playerOne?.elo}</span>
 				</div>
 			</div>
 			<hr />
 			<div class="player-stats">
 				<div class="score-display">
-					<span class="score-value player-one-score">0</span>
-					<span class="score-bonus player-one-bonus"></span>
+					<span class="score-value player-one-score">{gameInfo?.playerOne?.score}</span>
+					<span class="score-bonus player-one-bonus">
+						+{gameInfo?.playerOne?.scoreRound}
+					</span>
 				</div>
-				<span class="timer player-one-time">15:23</span>
+				<span class="timer player-one-time">
+					{gameInfo?.playerOne?.timeRemaining}
+				</span>
 			</div>
 		</div>
 		<div class="player-card player-two">
 			<div class="player-details">
-				<img src="" alt="" width="40" />
+				<img src={gameInfo?.playerTwo?.profilePicture} alt="" width="40" />
 				<div>
-					<span class="player-name">Hráč 2</span>
-					<span class="player-rating">Elo: 1321</span>
+					<span class="player-name">{gameInfo?.playerTwo?.name}</span>
+					<span class="player-rating">{gameInfo?.playerTwo?.elo}</span>
 				</div>
 			</div>
 			<hr />
 			<div class="player-stats">
 				<div class="score-display">
-					<span class="score-value player-two-score">0</span>
-					<span class="score-bonus player-two-bonus"></span>
+					<span class="score-value player-two-score">{gameInfo?.playerTwo?.score}</span>
+					<span class="score-bonus player-two-bonus">
+						+{gameInfo?.playerTwo?.scoreRound}
+					</span>
 				</div>
-				<span class="timer player-two-time">42:38</span>
+				<span class="timer player-two-time">
+					{gameInfo?.playerTwo?.timeRemaining}
+				</span>
 			</div>
 		</div>
 	</div>
@@ -43,16 +55,18 @@
 			width="24"
 		/>
 		<p class="bag-title">
-			Vak s písmeny (<span class="letters-remaining"></span>)
+			Vak s písmeny (<span class="letters-remaining">{gameInfo?.letters?.remaining}</span>):
 		</p>
 		<hr />
 		<span class="remaining-letters">
-			Zbývající písmena (<span class="vowels-remaining"></span>
-			samohlásky,
-			<span class="consonants-remaining"></span> souhlásek):
+			Zbývající písmena (<span class="vowels-remaining">{gameInfo?.letters?.vowels}</span>
+			samohlásek,
+			<span class="consonants-remaining">
+				{gameInfo?.letters?.consonants}
+			</span> souhlásek):
 		</span>
 		<br />
-		<p class="letter-distribution"></p>
+		<p class="letter-distribution">AAA ÁÁ BBB CC Č D Ď EEE Ě É</p>
 	</div>
 	<div class="move-history">
 		<img
@@ -110,6 +124,8 @@
 		height: 40px;
 		border-radius: var(--border-radius);
 		border: 3px solid var(--grey-border);
+
+		object-fit: cover;
 	}
 	.player-details div {
 		display: flex;
@@ -140,13 +156,13 @@
 	.score-bonus {
 		position: absolute;
 		top: 50%;
-		left: 100%;
+		left: calc(100% + 8px);
 		transform: translateY(-50%);
 		font-size: 1.3rem;
 		font-weight: bold;
 		color: #ff4040;
-		animation: merge 0.5s ease-out;
-		opacity: 0;
+		/* animation: merge 0.5s ease-out;
+		opacity: 0; */
 	}
 	@keyframes merge {
 		0% {
