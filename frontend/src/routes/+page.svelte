@@ -1,72 +1,105 @@
 <script>
 	import { goto } from '$app/navigation';
+	import GameBoard from '$lib/components/GameBoard.svelte';
+	import UserHeader from '$lib/components/UserHeader.svelte';
+	import { Tile } from '$lib/game/tile';
 	import { userStore } from '$lib/stores/userStore.svelte';
 	import { onMount } from 'svelte';
 
-	var nickname = '';
-
-	function searchGame() {
-		fetch('http://127.0.0.1:8000/matchmake', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ id: nickname })
-		})
-			.then((response) => response.json())
-			.then((data) => {
-				console.log(data); // "waiting" or "matched"
-			});
-	}
+	let tiles = [
+		new Tile('H', 1, 7, 5),
+		new Tile('R', 1, 7, 6),
+		new Tile('Á', 1, 7, 7),
+		new Tile('T', 1, 7, 8),
+		new Tile('E', 1, 8, 8),
+		new Tile('Ď', 1, 9, 8)
+	];
 </script>
 
-<main>
-	<h1>Skrebl.cz</h1>
-	<p>Zahrej si Scrabble na naší stránce!</p>
+<div class="main-content">
+	<UserHeader />
 
-	<label for="nickname">Tvoje přezívka</label>
-	<input type="text" id="nickname" bind:value={nickname} placeholder="Zadej přezdívku" />
+	<section class="game-section">
+		<div class="gameboard-wrapper">
+			<GameBoard {tiles} />
+		</div>
 
-	<button
-		onclick={() => {
-			if (nickname === '') {
-				alert('Zadej přezdívku');
-				return;
-			}
-			userStore.nickname = nickname;
-			searchGame();
-			// navigate to /hledani-hry
-			goto('/hledani-hry');
-		}}>Hrát online</button
-	>
-</main>
+		<div class="quick-actions">
+			<h1>Zahrej si</h1>
+			<img src="skrebl.png" alt="" />
+			<p>Nejnovější platforma pro online hraní a analýzu Scrabble v České republice.</p>
+			<a href="/hledani-hry">Hrát jako host</a>
+			<a href="">Analyzovat hru</a>
+			<a href="">Zaregistrovat se</a>
+			<a href="">Přihlásit se</a>
+		</div>
+	</section>
+</div>
 
 <style>
-	main {
+	/* Main Content */
+	.main-content {
+		flex: 1;
+		padding: 20px;
+		display: flex;
+		flex-direction: column;
+		gap: 20px;
+	}
+
+	.game-section {
+		display: flex;
+		gap: 20px;
+	}
+
+	.gameboard-wrapper {
+		background-color: var(--bg-color);
+
+		width: fit-content;
+
+		padding: 24px;
+		border-radius: var(--border-radius);
+	}
+
+	.quick-actions {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		justify-content: center;
-		height: 100vh;
-	}
-	h1 {
-		font-size: 2rem;
-		margin-bottom: 20px;
-	}
-	p {
-		font-size: 1.2rem;
-		margin-bottom: 20px;
-	}
-	button {
-		font-size: 1.5rem;
-		text-decoration: none;
-		color: #0070f3;
-		padding: 10px 20px;
-		border-radius: 5px;
-		background-color: #f0f0f0;
-		transition: background-color 0.3s ease;
+		width: 100%;
 
-		cursor: pointer;
+		padding: 0 calc((100% - 85rem) / 2);
 	}
-	button:hover {
-		background-color: #e0e0e0;
+	.quick-actions h1 {
+		font-size: 3rem;
+		margin-top: 0;
+		margin-bottom: 10px;
+		color: var(--text-color);
+	}
+	.quick-actions img {
+		width: 100%;
+		max-width: 320px;
+	}
+	.quick-actions p {
+		font-size: 1.5rem;
+		text-align: center;
+		color: var(--text-color);
+	}
+	.quick-actions a {
+		font-size: 1.5rem;
+		font-weight: 700;
+
+		text-decoration: none;
+		padding: 15px 20px;
+		margin-top: 10px;
+		border-radius: var(--border-radius);
+		border: 4px solid var(--primary);
+		background-color: var(--letter-green);
+		color: white;
+
+		width: 100%;
+
+		transition: all 0.3s ease;
+	}
+	.quick-actions a:hover {
+		background-color: #167b13cc;
 	}
 </style>

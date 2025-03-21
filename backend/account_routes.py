@@ -4,7 +4,6 @@ from sqlalchemy.future import select
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
-from db import SessionLocal, Base
 from auth import (
     get_password_hash,
     verify_password,

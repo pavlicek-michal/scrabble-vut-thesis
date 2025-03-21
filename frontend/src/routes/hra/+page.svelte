@@ -8,6 +8,7 @@
 	import Rack from '$lib/components/Rack.svelte';
 	import { LETTER_VALUES } from '$lib/game/scoreCalculation.js';
 	import { onMount } from 'svelte';
+	import { Tile } from '$lib/game/tile';
 
 	let { data } = $props();
 
@@ -33,59 +34,6 @@
 			})
 			.catch((error) => console.error('There was a problem with the fetch operation:', error));
 	});
-
-	class Tile {
-		static idCounter = 0;
-		static IN_RACK = 0;
-		static ON_BOARD = 1;
-		static PLACED = 2;
-
-		constructor(letter, value) {
-			this.id = Tile.idCounter++;
-			this.letter = letter;
-			this.value = value;
-			this.row = null;
-			this.col = null;
-			this.status = Tile.IN_RACK;
-		}
-
-		place() {
-			this.status = Tile.PLACED;
-			tiles = [...tiles];
-		}
-		putOnBoard(row, col) {
-			this.row = row;
-			this.col = col;
-			this.status = Tile.ON_BOARD;
-			tiles = [...tiles];
-		}
-		putInRack() {
-			this.row = null;
-			this.col = null;
-			this.status = Tile.IN_RACK;
-			tiles = [...tiles];
-		}
-
-		isInRack() {
-			return this.status === Tile.IN_RACK;
-		}
-		isOnBoard() {
-			return this.status === Tile.ON_BOARD;
-		}
-		isPlaced() {
-			return this.status === Tile.PLACED;
-		}
-
-		getPosition() {
-			return { row: this.row, col: this.col };
-		}
-		getLetter() {
-			return this.letter;
-		}
-		getValue() {
-			return this.value;
-		}
-	}
 
 	let tiles = $state([]);
 
@@ -220,7 +168,7 @@
 	main {
 		background-color: var(--bg-color);
 		padding-top: 5px;
-		height: 100%;
+		height: 100vh;
 		width: 100%;
 
 		display: flex;
@@ -239,5 +187,9 @@
 
 	.gameplay-area {
 		align-self: flex-start;
+
+		display: flex;
+		flex-direction: column;
+		gap: 20px;
 	}
 </style>

@@ -3,7 +3,7 @@
 	import { draggingStore } from '$lib/stores/draggingStore.svelte.js';
 	import { onMount } from 'svelte';
 
-	let { letter = '', tile, placed = false, calcScoreWrapper } = $props();
+	let { letter = '', tile, placed = false, onBoard = false, calcScoreWrapper } = $props();
 	// for canceling play
 	onMount(() => {
 		if (tile) {
@@ -11,7 +11,6 @@
 		}
 	});
 
-	let onBoard = $state(false);
 	let isDragging = $state(false);
 
 	let tileElement = $state(null);
