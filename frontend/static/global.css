@@ -24,6 +24,8 @@
 	--s2-text: #e1f9e3;
 
 	--grey-border: #f0ece5;
+
+	--text-color: #333; /* Text color */
 }
 
 html,
@@ -42,5 +44,4 @@ body {
 	color: #333;
 
 	box-sizing: border-box;
-	user-select: none !important;
 }

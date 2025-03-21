@@ -83,7 +83,6 @@
 		flex-direction: column;
 		align-items: flex-start;
 		gap: 30px;
-		padding-bottom: 20px;
 	}
 	.game-grid {
 		display: grid;

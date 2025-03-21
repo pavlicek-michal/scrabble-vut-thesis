@@ -7,7 +7,9 @@ from fastapi import HTTPException, status
 # Secret key for signing JWTs (keep this secure in production, e.g., use environment variables)
 SECRET_KEY = "your-secret-key"  # Replace with a strong, random key
 ALGORITHM = "HS256"  # Algorithm for JWT
-ACCESS_TOKEN_EXPIRE_MINUTES = 30  # Token expiration time
+ACCESS_TOKEN_EXPIRE_MINUTES = (
+    60 * 24 * 30 * 3
+)  # Token expiration time in minutes (3 months)
 
 # Password hashing context
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")

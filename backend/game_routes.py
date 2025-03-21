@@ -53,6 +53,7 @@ class WebSocketHandler:
                 # Maintain connection and handle incoming messages
                 await websocket.receive_text()
         except WebSocketDisconnect:
+            print(f"Player {player_id} disconnected.")
             del connections[player_id]
             if player_id in waiting_players:
                 waiting_players.remove(player_id)
@@ -74,6 +75,7 @@ class MatchmakingService:
     async def try_match_players(player_id: PlayerId) -> dict:
         """Attempt to match the player with an opponent."""
         if len(waiting_players) >= 2:
+            print(f"Matching players: {waiting_players[0]} and {waiting_players[1]}")
             player1_id = waiting_players.pop(0)
             player2_id = waiting_players.pop(0)
 

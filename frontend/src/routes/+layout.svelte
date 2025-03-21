@@ -1,80 +1,76 @@
-<!-- <aside class="sidebar">
-	<div class="nav-item">
-		<span class="icon">🏠</span>
-		<span class="text">Domů</span>
+<main>
+	<div class="sidebar">
+		<a href="/">
+			<img src="skrebl.png" alt="Logo Skrebl.cz" class="logo" />
+		</a>
+
+		<a href="/">Domů</a>
+
+		<div class="down-section">
+			<a href="/profil">Profil</a>
+			<a href="/nastaveni">Nastavení</a>
+			<a href="/logout">Odhlásit se</a>
+		</div>
 	</div>
-	<div class="nav-item">
-		<span class="icon"> 🎮 </span>
-		<span class="text">Hrát</span>
-	</div>
-	<div class="nav-item">
-		<span class="icon">⚙️</span>
-		<span class="text">Nastavko</span>
-	</div>
-</aside>
- -->
-<slot />
+
+	<slot />
+</main>
 
 <style>
-	.sidebar {
-		width: 90px;
-		height: 100vh;
-		background: var(--bg-color);
-
-		transition: width 0.3s ease;
-		overflow: hidden;
-		position: fixed;
-		left: 0;
-		top: 0;
+	main {
 		display: flex;
+		min-height: 100vh;
+		background: linear-gradient(to bottom, #ffffff 0%, #e8f1f5 100%);
+		color: white;
+	}
+	/* Sidebar */
+	.sidebar {
+		min-width: 150px;
+		max-width: 150px;
+		padding: 20px 10px;
+		box-sizing: border-box;
+		display: flex;
+		justify-content: space-between;
 		flex-direction: column;
 		align-items: center;
-		gap: 50px;
-
-		padding-top: 20px;
-		border-right: 2px solid var(--primary);
-	}
-
-	.nav-item {
-		padding: 5px;
-		display: flex;
-		align-items: center;
 		gap: 10px;
-		cursor: pointer;
-		transition: background 0.2s ease;
-
-		width: 50px;
-		height: 50px;
-
-		border-radius: var(--border-radius);
-		background-color: var(--primary);
-		position: relative;
+		border-right: 1px solid #ccc;
 	}
-
-	.nav-item:hover {
-		background: orange;
+	.sidebar img.logo {
+		width: 100%;
 	}
+	.sidebar a {
+		width: 100%;
 
-	.icon {
-		font-size: 30px;
-		transition: opacity 0.3s ease;
-
-		position: absolute;
-		top: 50%;
-		left: 50%;
-		transform: translate(-50%, -50%);
-	}
-
-	.text {
-		transition: opacity 0.3s ease;
-
-		position: absolute;
-		top: 100%;
-		left: 50%;
-		transform: translateX(-50%);
-
-		font-weight: 500;
-		font-size: 16px;
 		text-align: center;
+		font-size: 1.2rem;
+		text-decoration: none;
+		color: #333;
+		box-sizing: border-box;
+		border-radius: 5px;
+		transition:
+			background-color 0.3s,
+			color 0.3s;
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		gap: 5px;
+	}
+
+	.sidebar a:hover {
+		background-color: #f0f0f0;
+		color: black;
+	}
+
+	.sidebar a.active {
+		background-color: #007bff;
+		color: white;
+	}
+
+	.sidebar .down-section {
+		margin-top: auto;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
 	}
 </style>
