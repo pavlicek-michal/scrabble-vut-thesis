@@ -1,3 +1,6 @@
 export const userStore = $state({
-	nickname: ''
+	nickname: '',
+	email: '',
+	id: '',
+	avatar: ''
 });

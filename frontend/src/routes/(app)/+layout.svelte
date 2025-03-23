@@ -1,3 +1,17 @@
+<script>
+	// load user from local storage to store
+	import { userStore } from '$lib/stores/userStore.svelte';
+	import { onMount } from 'svelte';
+
+	let { data } = $props();
+
+	console.log(data.user);
+
+	userStore.nickname = data.user.nickname;
+	userStore.email = data.user.email;
+	userStore.id = data.user.id;
+</script>
+
 <main>
 	<div class="sidebar">
 		<a href="/">

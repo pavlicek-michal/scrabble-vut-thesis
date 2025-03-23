@@ -1,4 +1,57 @@
 <script>
+	import { goto } from '$app/navigation';
+	import { userStore } from '$lib/stores/userStore.svelte';
+	import { onMount } from 'svelte';
+
+	/* TODO: Show errors on wrong form submission */
+
+	function handleFormSubmit(event) {
+		event.preventDefault(); // Prevent the default form submission
+
+		const email = event.target.email.value;
+		const password = event.target.password.value;
+
+		// Perform validation and send data to the server
+		if (email && password) {
+			console.log('Form submitted:', { email, password });
+			// Here you can add your logic to send the data to the server
+			fetch(`http://localhost:8000/login/`, {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/x-www-form-urlencoded'
+				},
+				// OAUTH2
+				body: new URLSearchParams({
+					username: email,
+					password: password
+				}),
+				credentials: 'include'
+			})
+				.then((response) => {
+					console.log(response);
+					if (!response.ok) {
+						throw new Error('Network response was not ok');
+					}
+					return response.json();
+				})
+				.then((data) => {
+					console.log('Logged in:', data);
+					userStore.nickname = data.user.nickname;
+					userStore.email = data.user.email;
+					userStore.id = data.user.id;
+					localStorage.setItem('nickname', data.user.nickname);
+					localStorage.setItem('email', data.user.email);
+					localStorage.setItem('id', data.user.id);
+
+					goto('/');
+				})
+				.catch((error) => {
+					console.error('Error:', error);
+				});
+		} else {
+			alert('Prosím vyplňte všechna pole.');
+		}
+	}
 </script>
 
 <section>
@@ -7,7 +60,7 @@
 			<img src="skrebl.png" alt="Logo Skrebl.cz" class="logo" />
 		</a>
 		<h2>Přihlášení</h2>
-		<form>
+		<form onsubmit={handleFormSubmit}>
 			<label for="email">Email: <i>*</i></label>
 			<input type="email" id="email" name="email" required placeholder="jan@novak.cz" />
 
@@ -16,7 +69,7 @@
 
 			<button type="submit">Přihlásit se</button>
 			<p>
-				Nemáte účet? <a href="/register">Registrovat se</a>
+				Nemáte účet? <a href="/registrace">Registrovat se</a>
 			</p>
 		</form>
 	</div>
@@ -32,6 +85,7 @@
 		justify-content: space-between;
 		align-items: center;
 		height: 100vh;
+		width: 100%;
 	}
 
 	.left {
@@ -64,6 +118,7 @@
 		margin-bottom: 5px;
 		display: block;
 		text-align: left;
+		color: var(--text-color);
 	}
 	.left label i {
 		color: red;
@@ -103,6 +158,7 @@
 	.left p {
 		margin-top: 20px;
 		font-size: 1.2rem;
+		color: var(--text-color);
 	}
 	.left p a {
 		color: var(--letter-green);

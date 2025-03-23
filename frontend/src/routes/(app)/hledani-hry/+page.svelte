@@ -5,7 +5,7 @@
 	import { onDestroy, onMount } from 'svelte';
 
 	function searchGame(nickname) {
-		fetch('http://127.0.0.1:8000/matchmake', {
+		fetch('http://localhost:8000/matchmake', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ id: nickname })

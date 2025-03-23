@@ -15,8 +15,9 @@ from db import Base, engine, get_db
 from models import User
 
 """ routes """
-from game_routes import game_router
+from matchmaking_routes import matchmaking_router
 from account_routes import account_router
+from game_routes import game_router
 
 app = FastAPI(
     title="Skrebl Backend",
@@ -26,14 +27,15 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["http://localhost:5173"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-app.include_router(game_router)
+app.include_router(matchmaking_router)
 app.include_router(account_router)
+app.include_router(game_router)
 
 clients = []
 
@@ -69,4 +71,4 @@ if __name__ == "__main__":
 
     asyncio.run(init_db())
     # enable reload on change
-    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)
+    uvicorn.run("main:app", host="localhost", port=8000, reload=True)
