@@ -30,8 +30,8 @@
 			<p>Nejnovější platforma pro online hraní a analýzu Scrabble v České republice.</p>
 			<a href="/hledani-hry">Hrát jako host</a>
 			<a href="">Analyzovat hru</a>
-			<a href="">Zaregistrovat se</a>
-			<a href="">Přihlásit se</a>
+			<a href="/registrace">Zaregistrovat se</a>
+			<a href="/prihlaseni">Přihlásit se</a>
 		</div>
 	</section>
 </div>

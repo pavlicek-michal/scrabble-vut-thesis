@@ -1,9 +1,10 @@
 from datetime import timedelta
+import json
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from sqlalchemy.orm import Session
 from auth import (
     get_password_hash,
     verify_password,
@@ -19,17 +20,23 @@ from models import User
 account_router = APIRouter()
 
 # OAuth2 scheme for token handling
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
+
+
+class UserRegisterBody(BaseModel):
+    nickname: str
+    email: str
+    password: str
 
 
 # User registration
 @account_router.post("/register/")
-async def register(
-    email: str, nickname: str, password: str, db: AsyncSession = Depends(get_db)
-):
-    print(f"Registering user: {email}, {nickname}, {password}")
+async def register(user: UserRegisterBody, db: AsyncSession = Depends(get_db)):
+    print(f"Registering user: {user.email}, {user.nickname}, {user.password}")
     result = await db.execute(
-        select(User).where((User.email == email) | (User.nickname == nickname))
+        select(User).where(
+            (User.email == user.email) | (User.nickname == user.nickname)
+        )
     )
     db_user = result.scalars().first()
 
@@ -40,8 +47,10 @@ async def register(
             status_code=400, detail="Email or nickname already registered"
         )
 
-    hashed_password = get_password_hash(password)
-    new_user = User(email=email, hashed_password=hashed_password, nickname=nickname)
+    hashed_password = get_password_hash(user.password)
+    new_user = User(
+        email=user.email, hashed_password=hashed_password, nickname=user.nickname
+    )
     db.add(new_user)
     await db.commit()
     await db.refresh(new_user)
@@ -56,6 +65,7 @@ async def login(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     db: AsyncSession = Depends(get_db),
 ):
+    print(f"Logging in user: {form_data.username}, {form_data.password}")
     result = await db.execute(select(User).where(User.email == form_data.username))
     user = result.scalars().first()
     if not user or not verify_password(form_data.password, user.hashed_password):
@@ -69,31 +79,75 @@ async def login(
     access_token = create_access_token(
         data={"sub": user.email}, expires_delta=access_token_expires
     )
-    return {"access_token": access_token, "token_type": "bearer"}
+
+    response = Response(
+        content=json.dumps(
+            {
+                "user": {
+                    "id": user.id,
+                    "email": user.email,
+                    "nickname": user.nickname,
+                },
+            }
+        ),
+        media_type="application/json",
+    )
+    response.set_cookie(
+        key="access_token",
+        value=access_token,
+        httponly=True,
+        samesite="Strict",
+        secure=True,
+        path="/",
+        domain="localhost",
+        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+    )
+    return response
 
 
 # Dependency to get the current user from the token
+from fastapi import Request
+
+
 async def get_current_user(
-    token: Annotated[str, Depends(oauth2_scheme)], db: AsyncSession = Depends(get_db)
+    request: Request,  # Accepts HTTP request to read cookies
+    db: AsyncSession = Depends(get_db),
 ):
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
-    payload = decode_access_token(token)
-    email: str = payload.get("sub")
-    if email is None:
-        raise credentials_exception
 
+    # Try to get token from cookies
+    token = request.cookies.get("access_token")  # Look for the token in cookies
+    if token is None:
+        raise credentials_exception  # No token found, reject request
+
+    # Decode and verify JWT token
+    try:
+        payload = decode_access_token(token)  # Add your decoding function
+        email: str = payload.get("sub")
+    except Exception as e:
+        raise credentials_exception  # Token decoding failed
+
+    if email is None:
+        raise credentials_exception  # No email in payload, token is invalid
+
+    # Get user from database
     result = await db.execute(select(User).where(User.email == email))
     user = result.scalars().first()
     if user is None:
-        raise credentials_exception
+        raise credentials_exception  # User does not exist in the database
+
     return user
 
 
 # Protected endpoint example
 @account_router.get("/me/")
 async def read_users_me(current_user: User = Depends(get_current_user)):
-    return {"id": current_user.id, "email": current_user.email}
+    return {
+        "id": current_user.id,
+        "email": current_user.email,
+        "nickname": current_user.nickname,
+    }

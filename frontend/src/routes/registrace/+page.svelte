@@ -1,4 +1,41 @@
 <script>
+	/* TODO: Show errors on wrong form submission */
+
+	function handleFormSubmit(event) {
+		event.preventDefault(); // Prevent the default form submission
+
+		const nickname = event.target.nickname.value;
+		const email = event.target.email.value;
+		const password = event.target.password.value;
+
+		// Perform validation and send data to the server
+		if (nickname && email && password) {
+			console.log('Form submitted:', { nickname, email, password });
+			// Here you can add your logic to send the data to the server
+			fetch(`http://localhost:8000/register`, {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({ nickname, email, password })
+			})
+				.then((response) => {
+					if (!response.ok) {
+						throw new Error('Network response was not ok');
+					}
+					return response.json();
+				})
+				.then((data) => {
+					window.location.href = '/prihlaseni';
+				})
+				.catch((error) => {
+					console.error('Error:', error);
+					alert('Nastala chyba při registraci.');
+				});
+		} else {
+			alert('Prosím vyplňte všechna pole.');
+		}
+	}
 </script>
 
 <!-- Two sided register form. On the left there are the input fields (Přezdívka, Email, Heslo), on the right is some text -->
@@ -8,7 +45,7 @@
 			<img src="skrebl.png" alt="Logo Skrebl.cz" class="logo" />
 		</a>
 		<h2>Hrej Skrebl s námi!</h2>
-		<form>
+		<form onsubmit={handleFormSubmit}>
 			<label for="nickname">Jakou chceš mít <b>přezdívku</b>? <i>*</i></label>
 			<input type="text" id="nickname" name="nickname" required placeholder="např. Švejk123" />
 
@@ -20,7 +57,7 @@
 
 			<button type="submit">Registrovat</button>
 			<p>
-				Již máte účet? <a href="/login">Přihlásit se</a>
+				Již máte účet? <a href="/prihlaseni">Přihlásit se</a>
 			</p>
 		</form>
 	</div>
@@ -49,6 +86,7 @@
 		justify-content: space-between;
 		align-items: center;
 		height: 100vh;
+		width: 100%;
 	}
 
 	.left {
@@ -84,6 +122,7 @@
 		margin-bottom: 5px;
 		display: block;
 		text-align: left;
+		color: var(--text-color);
 	}
 	.left label i {
 		color: red;
@@ -124,6 +163,7 @@
 	.left p {
 		margin-top: 20px;
 		font-size: 1.2rem;
+		color: var(--text-color);
 	}
 	.left p a {
 		color: var(--letter-green);

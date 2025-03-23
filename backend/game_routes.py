@@ -1,17 +1,14 @@
 import asyncio
 from typing import Dict, List, Tuple
-from fastapi import (
-    APIRouter,
-    WebSocket,
-    WebSocketDisconnect,
-)
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends
 from pydantic import BaseModel
-
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.future import select
 
 import uuid
 
 from db import get_db
-from models import User
+from models import Game, User
 
 game_router = APIRouter()
 
@@ -31,6 +28,7 @@ class GameManager:
         """Create a new game instance between two players."""
         game_id = str(uuid.uuid4())
         active_games[game_id] = (player1_id, player2_id)
+
         return game_id
 
     @staticmethod
@@ -65,40 +63,6 @@ class WebSocketHandler:
             await connections[player_id].send_json(message)
 
 
-class MatchmakingService:
-    @staticmethod
-    def enqueue_player(player_id: PlayerId) -> None:
-        """Add player to the matchmaking queue."""
-        waiting_players.append(player_id)
-
-    @staticmethod
-    async def try_match_players(player_id: PlayerId) -> dict:
-        """Attempt to match the player with an opponent."""
-        if len(waiting_players) >= 2:
-            print(f"Matching players: {waiting_players[0]} and {waiting_players[1]}")
-            player1_id = waiting_players.pop(0)
-            player2_id = waiting_players.pop(0)
-
-            # sleep 1 second to simulate matchmaking delay
-            await asyncio.sleep(1)
-
-            game_id = GameManager.start_new_game(player1_id, player2_id)
-
-            # Notify both players
-            await WebSocketHandler.notify_player(
-                player1_id,
-                {"status": "matched", "game_id": game_id, "opponent_id": player2_id},
-            )
-            await WebSocketHandler.notify_player(
-                player2_id,
-                {"status": "matched", "game_id": game_id, "opponent_id": player1_id},
-            )
-
-            return {"status": "matched", "game_id": game_id}
-
-        return {"status": "waiting"}
-
-
 # Routes
 @game_router.websocket("/ws/connect/{player_id}")
 async def player_websocket_endpoint(websocket: WebSocket, player_id: PlayerId):
@@ -106,19 +70,18 @@ async def player_websocket_endpoint(websocket: WebSocket, player_id: PlayerId):
     await WebSocketHandler.handle_connection(websocket, player_id)
 
 
-# Body model for matchmaking request
-class Player(BaseModel):
-    id: PlayerId
+@game_router.get("/get_game/{game_id}/{player_id}")
+async def matchmaking_endpoint(
+    game_id: str, player_id: str, db: AsyncSession = Depends(get_db)
+):
+    """API endpoint to get a game."""
+    return {"message": "Game retrieval endpoint hit."}
+    player1_id, player2_id = active_games.get(game_id, (None, None))
 
+    if player1_id and player2_id:
+        # Fetch game details from the database
+        result = await db.execute(select(Game).where(Game.id == game_id))
+        game_details = result.scalars().first()
+        return {"game": game_details}
 
-@game_router.post("/matchmake")
-async def matchmaking_endpoint(player: Player) -> dict:
-    """API endpoint to find or queue for a game."""
-    player_id = player.id
-    print(f"Matchmaking request for player: {player_id}")
-
-    if GameManager.is_player_busy(player_id):
-        return {"status": "error", "message": "Player already in queue or game"}
-
-    MatchmakingService.enqueue_player(player_id)
-    return await MatchmakingService.try_match_players(player_id)
+    return {"error": "Game not found"}

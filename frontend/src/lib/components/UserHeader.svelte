@@ -1,14 +1,18 @@
+<script>
+	import { userStore } from '$lib/stores/userStore.svelte';
+</script>
+
 <div class="header">
 	<div class="user-info">
 		<img src="profile1.jpg" alt="Guest Icon" />
-		<span id="nickname">PavlyuchenkoCZ</span>
+		<span id="nickname">{userStore.nickname}</span>
 		<span id="elo">ELO: 1500</span>
 	</div>
 	<div class="user-actions">
-		<button class="logout-btn" on:click={() => goto('/logout')}>
+		<button class="logout-btn" onclick={() => goto('/logout')}>
 			<img src="log-out.svg" alt="" />
 		</button>
-		<button class="settings-btn" on:click={() => goto('/settings')}>
+		<button class="settings-btn" onclick={() => goto('/settings')}>
 			<img src="settings.svg" alt="" />
 		</button>
 	</div>
