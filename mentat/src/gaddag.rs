@@ -2,7 +2,9 @@
 //!     Each node has 39 children, one for each letter tile.
 //!     The children are stored as a constant length array, which is faster than using a HashMap.
 
-use crate::{board::{BoardPosition, ScrabbleBoard}, char_utils};
+use std::collections::HashMap;
+
+use crate::{board::{BoardPosition, Direction, ScrabbleBoard}, char_utils};
 
 /* Inspiration: https://dev.to/timclicks/two-trie-implementations-in-rust-ones-super-fast-2f3m */
 #[derive(Debug, Clone)]
@@ -86,7 +88,7 @@ impl GADDAGNode {
     }
 
     pub fn contains(self: &GADDAGNode, word: &str) -> bool {
-        if word.chars().count() == 0 {
+        if word.chars().count() <= 1 {
             return false;
         }
 
@@ -157,39 +159,83 @@ impl GADDAGNode {
         }
     }
 
-    pub fn find_plays(&self, board: &ScrabbleBoard, anchor: &BoardPosition, rack: &Vec<char>) {
-        self.gerenate_words(board, rack, anchor, "", &Vec::new());
+    pub fn find_plays(&self, board: &ScrabbleBoard, anchor: &BoardPosition, rack: &HashMap<char, u8>) {
+        // read and traverse left of anchor
+        // look left for the placed letter
+        let letter = board.grid[anchor.0][anchor.1 - 1].unwrap();
+        let index = char_utils::char_to_index(letter);
+        let mut curr_node = self;
+        let mut word_prefix = String::new();
+        if curr_node.children[index].is_some() {
+            let child = curr_node.children[index].as_ref().unwrap(); // TODO: Error handling
+            word_prefix.push(letter);
+            curr_node = child;
+
+            println!("Letter: {}, word_prefix: {}", letter, word_prefix);
+        } 
+
+        // Divider read * from GADDAG
+        curr_node = curr_node.children[char_utils::char_to_index('*')].as_ref().unwrap();
+
+
+        // Generating right side of words
+        curr_node.generate_words(self, board, rack, anchor, anchor, &mut word_prefix, &Vec::new(), "right");
     }
 
-    pub fn gerenate_words(&self, board: &ScrabbleBoard, rack: &Vec<char>, anchor: &BoardPosition, word_so_far: &str, used_rack: &Vec<char>) {
+    pub fn generate_words(&self, root: &GADDAGNode, board: &ScrabbleBoard, rack: &HashMap<char, u8>, anchor: &BoardPosition, current_pos: &BoardPosition, word_so_far: &mut String, used_rack: &Vec<char>, direction: &str) {
         println!("Word so far: {}, Used rack: {:?}", word_so_far, used_rack);
-        let mut curr = self;
-        for letter in rack.iter() {
-            let used_rack_letter_count = used_rack.iter().filter(|&x| x == letter).count();
-            let rack_letter_count = rack.iter().filter(|&x| x == letter).count();
-            if rack_letter_count > used_rack_letter_count {
-                println!("Letter: {}", letter);
-                let index = char_utils::char_to_index(*letter);
-                if curr.children[index].is_none() {
-                    continue;
+
+        if root.contains(word_so_far.as_str()) {
+            println!("-------------\nFound word: {}\n-------------", word_so_far);
+        }
+
+        let mut curr_node: &GADDAGNode = self;
+
+        // check what is on the current grid position
+        match board.grid[current_pos.0][current_pos.1] {
+            Some(letter) => {
+                // read the letter, update curr and call generate_words
+                let index = char_utils::char_to_index(letter);
+                if curr_node.children[index].is_some() {
+                    let child = curr_node.children[index].as_ref().unwrap();
+                    curr_node = child;
+                    word_so_far.push(letter);
+
+                    println!("USED LETTER {} from board", letter);
+
+                    child.generate_words(root, board, rack, anchor, &(current_pos.0, current_pos.1+1), word_so_far, used_rack, "right");
                 }
-                let next = curr.children[index].as_ref().unwrap();
 
-                let mut new_rack = used_rack.clone();
-                new_rack.push(*letter);
-                let mut new_word = String::from(word_so_far);
-                new_word.push(*letter);
-                next.gerenate_words(board, rack, anchor, new_word.as_str(), &new_rack);
+                return;
+            },
+            None => {
+                // check what can be placed at this position
+                for (letter, &count) in rack.iter() {
+                    let index = char_utils::char_to_index(*letter);
+                    if curr_node.children[index].is_some() {
+                        // Option<Box<GADDAGNode>>
+                        let child = curr_node.children[index].as_ref().unwrap();
+                        let mut new_word_so_far = word_so_far.clone();
+                        new_word_so_far.push(*letter);
 
-                if next.is_word {
-                    println!("WORD FOUND: \"{}\"", new_word);
+                        // reduce rack
+                        let mut new_used_rack = used_rack.clone();
+                        new_used_rack.push(*letter);
+                        let mut new_rack = rack.clone();
+                        let mut new_count = count.clone();
+                        new_count -= 1;
+                        if new_count == 0 {
+                            new_rack.remove(letter);
+                        } else {
+                            new_rack.insert(*letter, new_count);
+                        }
+        
+                        println!("Letter: {}, word_so_far: {}", letter, word_so_far);
+                        child.generate_words(root, board, &new_rack, anchor, &(current_pos.0, current_pos.1+1), &mut new_word_so_far, &new_used_rack, "left");
+                    }
                 }
             }
-        }
-
-        if curr.children[char_utils::char_to_index('*')].is_some() && word_so_far.len() >= 1 {
-            let next = curr.children[char_utils::char_to_index('*')].as_ref().unwrap();
-            next.gerenate_words(board, rack, anchor, word_so_far, used_rack);
-        }
+        };
     }
 }
+
