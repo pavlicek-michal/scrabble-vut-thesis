@@ -1,5 +1,6 @@
 <script>
 	import { userStore } from '$lib/stores/userStore.svelte';
+	import { goto } from '$app/navigation';
 </script>
 
 <div class="header">
@@ -9,7 +10,7 @@
 		<span id="elo">ELO: 1500</span>
 	</div>
 	<div class="user-actions">
-		<button class="logout-btn" onclick={() => goto('/logout')}>
+		<button class="logout-btn" onclick={() => goto('/odhlasit')}>
 			<img src="log-out.svg" alt="" />
 		</button>
 		<button class="settings-btn" onclick={() => goto('/settings')}>
@@ -30,6 +31,9 @@
 		color: black;
 
 		border: 1px solid #ccc;
+
+		width: 100%;
+		box-sizing: border-box;
 	}
 	.header .user-info {
 		display: flex;

@@ -2,6 +2,13 @@
 export async function load({ fetch, cookies }) {
 	const cookieHeader = cookies.get('access_token');
 
+	if (!cookieHeader) {
+		return {
+			user: null
+		};
+	}
+	console.log('Loading user data...');
+
 	const response = await fetch('http://localhost:8000/me/', {
 		method: 'GET',
 		headers: {

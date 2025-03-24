@@ -17,7 +17,9 @@
 </script>
 
 <div class="main-content">
-	<UserHeader />
+	{#if userStore.nickname}
+		<UserHeader />
+	{/if}
 
 	<section class="game-section">
 		<div class="gameboard-wrapper">
@@ -43,6 +45,7 @@
 		padding: 20px;
 		display: flex;
 		flex-direction: column;
+		justify-content: center;
 		gap: 20px;
 	}
 
@@ -67,6 +70,7 @@
 		width: 100%;
 
 		padding: 0 calc((100% - 85rem) / 2);
+		box-sizing: border-box;
 	}
 	.quick-actions h1 {
 		font-size: 3rem;
@@ -95,11 +99,40 @@
 		background-color: var(--letter-green);
 		color: white;
 
+		box-sizing: border-box;
+
 		width: 100%;
 
 		transition: all 0.3s ease;
 	}
 	.quick-actions a:hover {
 		background-color: #167b13cc;
+	}
+
+	@media (max-width: 1350px) {
+		.game-section {
+			flex-direction: column-reverse;
+		}
+		.quick-actions {
+			padding: 20px calc((100% - 50rem) / 2);
+		}
+		.quick-actions a {
+			width: fit-content;
+		}
+		.gameboard-wrapper {
+			align-self: center;
+		}
+	}
+
+	@media (max-width: 1000px) {
+		.quick-actions {
+			padding: 20px calc((100% - 40rem) / 2);
+		}
+		.quick-actions a {
+			width: fit-content;
+		}
+		.gameboard-wrapper {
+			display: none;
+		}
 	}
 </style>
