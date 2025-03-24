@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::board::ScrabbleBoard;
 use crate::trie::TrieNode;
 use crate::dawg::DAWGNode;
@@ -47,7 +49,7 @@ impl Dictionary {
         }
     }
 
-    pub fn find_plays(&self, board: &ScrabbleBoard, anchor: &BoardPosition, rack: &Vec<char>) {
+    pub fn find_plays(&self, board: &ScrabbleBoard, anchor: &BoardPosition, rack: &HashMap<char, u8>) {
         match self {
             Dictionary::Trie(t) => todo!("When finishing Trie"),
             Dictionary::DAWG(d) => todo!("When finishing DAWG"),

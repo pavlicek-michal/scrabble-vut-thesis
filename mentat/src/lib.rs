@@ -6,6 +6,7 @@ pub mod char_utils;
 pub mod board;
 pub mod notation;
 
+use std::collections::HashMap;
 use std::error::Error;
 use std::fs;
 
@@ -38,9 +39,20 @@ pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
 
     let mut dict = Dictionary::gaddag();
     dict.insert("HELLO");
+    dict.insert("HELLOOOO");
+    dict.insert("HELL");
+    dict.insert("HALO");
     let mut board = ScrabbleBoard::new(&dict);
-    let mut rack = vec!['H', 'E', 'L', 'L', 'O'];
-    let mut anchor: board::BoardPosition = (5, 5);
+    // HashMap with 1x E, 2x L, 1x O
+    let mut rack: HashMap<char, u8> = HashMap::new();
+    rack.insert('L', 2);
+    rack.insert('O', 1);
+    rack.insert('E', 1);
+    rack.insert('A', 1);
+    let mut anchor: board::BoardPosition = (5, 6);
+    board.place_tile((5, 5), 'H').unwrap();
+    board.place_tile((5, 8), 'L').unwrap();
+
     dict.find_plays(&board, &anchor, &rack);
 
     Ok(())
