@@ -5,14 +5,15 @@
 
 	let { data } = $props();
 
-	console.log(data.user);
-
-	userStore.nickname = data.user.nickname;
-	userStore.email = data.user.email;
-	userStore.id = data.user.id;
+	if (data.user) {
+		userStore.nickname = data.user.nickname;
+		userStore.email = data.user.email;
+		userStore.id = data.user.id;
+	}
 </script>
 
 <main>
+	<!-- TODO: Toggle .open -->
 	<div class="sidebar">
 		<a href="/">
 			<img src="skrebl.png" alt="Logo Skrebl.cz" class="logo" />
@@ -23,7 +24,7 @@
 		<div class="down-section">
 			<a href="/profil">Profil</a>
 			<a href="/nastaveni">Nastavení</a>
-			<a href="/logout">Odhlásit se</a>
+			<a href="/odhlasit">Odhlásit se</a>
 		</div>
 	</div>
 
@@ -76,15 +77,30 @@
 		color: black;
 	}
 
-	.sidebar a.active {
-		background-color: #007bff;
-		color: white;
-	}
-
 	.sidebar .down-section {
 		margin-top: auto;
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
+	}
+
+	/* logo is top center, rest is hidden behind hamburger menu */
+	@media (max-width: 768px) {
+		.sidebar {
+			position: absolute;
+			top: 0;
+			left: -100%;
+			width: 100%;
+			height: 100vh;
+			background-color: white;
+			transition: left 0.3s ease-in-out;
+		}
+		.sidebar.open {
+			left: 0;
+		}
+		.sidebar a {
+			font-size: 1.5rem;
+			padding: 10px;
+		}
 	}
 </style>

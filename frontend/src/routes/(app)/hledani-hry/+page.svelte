@@ -1,7 +1,9 @@
 <script>
+	import { goto } from '$app/navigation';
 	import GameBoard from '$lib/components/GameBoard.svelte';
 	import UserHeader from '$lib/components/UserHeader.svelte';
 	import { userStore } from '$lib/stores/userStore.svelte';
+	import { redirect } from '@sveltejs/kit';
 	import { onDestroy, onMount } from 'svelte';
 
 	function searchGame(nickname) {
@@ -25,7 +27,9 @@
 	let ws;
 	onMount(() => {
 		// randomly generate a nickname
-		userStore.nickname = Math.random().toString(36).substring(2, 8);
+		if (!userStore.nickname) {
+			userStore.nickname = 'Host-' + Math.random().toString(36).substring(2, 12);
+		}
 		ws = new WebSocket(`ws://127.0.0.1:8000/ws/connect/${userStore.nickname}`);
 		ws.onopen = () => {};
 		ws.onmessage = (event) => {
@@ -39,6 +43,8 @@
 				startGame(data.game_id);
 				// close the WebSocket connection
 				ws.close();
+
+				goto(`/hra?gameId=${data.game_id}`);
 			}
 		};
 		ws.onerror = (e) => {
@@ -104,7 +110,15 @@
 
 		<p id="time-waiting">{time} sekund</p>
 
-		<button id="cancel-search">Zrušit hledání</button>
+		<button
+			id="cancel-search"
+			onclick={() => {
+				if (ws) {
+					ws.close();
+				}
+				goto('/');
+			}}>Zrušit hledání</button
+		>
 	</div>
 </section>
 

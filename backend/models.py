@@ -15,7 +15,7 @@ class User(Base):
 class Game(Base):
     __tablename__ = "games"
 
-    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    id = Column(String, primary_key=True, index=True)
     player1_id = Column(Integer, ForeignKey("users.id"), index=True)
     player2_id = Column(Integer, ForeignKey("users.id"), index=True)
 
