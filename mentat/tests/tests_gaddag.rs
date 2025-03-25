@@ -1,24 +1,24 @@
-use mentat::gaddag::GADDAGNode;
 use mentat::char_utils;
+use mentat::gaddag::GADDAGNode;
 
 #[test]
 fn test_gaddag_insert_and_find() {
     let mut root = GADDAGNode::new();
-    
+
     // Test single word insertion
     root.insert("CAT");
-    
+
     // Test forward direction
     let mut states = Vec::new();
     root.find_states(&mut states, true);
-    
+
     // Should find: T*AC, AT*C, CAT*, *CAT
     assert_eq!(states.len(), 4);
-    
+
     // Test multiple words
     root.insert("CATS");
     root.insert("CAR");
-    
+
     states.clear();
     root.find_states(&mut states, true);
 
@@ -29,13 +29,13 @@ fn test_gaddag_insert_and_find() {
 #[test]
 fn test_gaddag_special_chars() {
     let mut root = GADDAGNode::new();
-    
+
     // Test Czech characters
     root.insert("ŽÁR");
-    
+
     let mut states = Vec::new();
     root.find_states(&mut states, true);
-    
+
     // Should find: R*ÁŽ, ÁR*Ž, ŽÁR*, *ŽÁR
     assert_eq!(states.len(), 4);
 }
@@ -43,10 +43,10 @@ fn test_gaddag_special_chars() {
 #[test]
 fn test_empty_gaddag() {
     let root = GADDAGNode::new();
-    
+
     let mut states = Vec::new();
     root.find_states(&mut states, true);
-    
+
     assert_eq!(states.len(), 0);
 }
 
@@ -180,18 +180,18 @@ fn test_correct_len() {
     // ŤŠUOP*
     gaddag.insert("POUŠŤ");
     let mut gaddag_len: usize = gaddag.len();
-    assert_eq!(gaddag_len, 1+(5+1)*6);
+    assert_eq!(gaddag_len, 1 + (5 + 1) * 6);
 
     // Insert "MELANŽ" (length 6), expect (6+1)*7-1 = 49 nodes individually
     // (no need for +1, as root is already accounted for)
     // -1 for *MELANŽ
     gaddag.insert("MELANŽ");
-    gaddag_len += 7*7 - 1;
+    gaddag_len += 7 * 7 - 1;
     assert_eq!(gaddag_len, gaddag.len());
 
     // Has overlaps at "E", "N" and "M" and "EM*", so 8 * 7 - 5
     gaddag.insert("FREMENI");
-    gaddag_len += (8*8)-5-1;
+    gaddag_len += (8 * 8) - 5 - 1;
     assert_eq!(gaddag_len, gaddag.len());
 
     // Has to be overlap with POUŠŤ.

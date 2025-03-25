@@ -23,11 +23,11 @@ impl TrieNode {
         TrieNode {
             children: [
                 // A,    B,    C,    D,    E,    F,    G,    H,    I,    J,
-                None, None, None, None, None, None, None, None, None, None, 
+                None, None, None, None, None, None, None, None, None, None,
                 // K,    L,    M,    N,    O,    P,    R,    S,    T,    U,
                 None, None, None, None, None, None, None, None, None, None,
-                // V,    X,    Y,    Z,    Á     Č     Ď     É,    Ě,    Í, 
-                None, None, None, None, None, None, None, None, None, None, 
+                // V,    X,    Y,    Z,    Á     Č     Ď     É,    Ě,    Í,
+                None, None, None, None, None, None, None, None, None, None,
                 // Ň,    Ó,    Ř,    Š,    Ť,    Ů,    Ú,    Ý,    Ž,    *
                 None, None, None, None, None, None, None, None, None, None,
             ],
@@ -61,7 +61,11 @@ impl TrieNode {
         self.find_states(&mut non_final_states, false);
 
         // test: print lengths
-        println!("Final states: {}, Non-final states: {}", final_states.len(), non_final_states.len());
+        println!(
+            "Final states: {}, Non-final states: {}",
+            final_states.len(),
+            non_final_states.len()
+        );
 
         partitions.push(final_states);
         partitions.push(non_final_states);
@@ -81,7 +85,6 @@ impl TrieNode {
 
             break;
         }
-                
 
         /* construct DAWG */
         let new_root = TrieNode::new();
@@ -158,7 +161,7 @@ impl TrieNode {
             }
 
             curr_node = curr_node.children[index].as_ref().unwrap();
-            
+
             word_index += 1;
         }
 
@@ -175,7 +178,7 @@ impl TrieNode {
 
         len + 1
     }
-   
+
     pub fn print_all_words(self: &TrieNode, word: String, depth: usize) {
         let mut word = word.clone();
 
@@ -196,13 +199,13 @@ impl TrieNode {
             if let Some(child) = child {
                 let chr = char_utils::index_to_char(index);
                 let indentation = "  ".repeat(level);
-                
+
                 if child.is_word {
                     println!("{}|-- {} (EOW)", indentation, chr);
                 } else {
                     println!("{}|-- {}", indentation, chr);
                 }
-                
+
                 child.print_trie_visual(level + 1);
             }
         }
