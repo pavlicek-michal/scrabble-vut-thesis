@@ -1,5 +1,5 @@
-use mentat::trie::TrieNode;
 use mentat::char_utils;
+use mentat::trie::TrieNode;
 
 /* tests */
 #[test]
@@ -15,7 +15,7 @@ fn test_insert_ascii() {
 
     trie.insert("PAUL");
     assert_eq!(true, trie.contains("PAUL"));
-    
+
     trie.insert("ATREIDES");
     trie.insert("MELANGE");
     trie.insert("FREMEN");
@@ -68,7 +68,6 @@ fn test_insert_unicode() {
     assert_eq!(false, trie.contains("PÍSECNÍ"));
     assert_eq!(false, trie.contains("PISEČNÍ"));
     assert_eq!(false, trie.contains(""));
-
 }
 
 #[test]
@@ -80,7 +79,6 @@ fn test_correct_len() {
     trie.insert("POUŠTNÍ");
     trie.insert("POUŠTĚ");
     trie.insert("POUŠTÍM");
-
 
     // trie should have 13 nodes:
     //      root, P, O, U, Š, Ť, T, I, N, Í, Ě, Í, M
@@ -94,7 +92,6 @@ fn test_correct_len() {
     trie_len += 4;
     assert_eq!(trie_len, trie.len());
 
-
     // ensure that adding "ČERV" then "ČERVI"
     // only appends "I" to the end of "V", therefore
     // increasing trie length by 1
@@ -106,7 +103,6 @@ fn test_correct_len() {
     trie_len += 1;
     assert_eq!(trie_len, trie.len());
 }
-
 
 #[test]
 fn test_minimize() {
@@ -122,7 +118,7 @@ fn test_minimize() {
     // assert!(minimized.contains("POUŠTI"));
     // assert!(minimized.contains("SOUŠŤ"));
     // assert!(!minimized.contains("POUŠ"));
-    
+
     // let minimized_len = minimized.len();
     // println!("Original nodes: {}, Minimized nodes: {}", original_len, minimized_len);
     // assert!(minimized_len < original_len); // Should have fewer nodes

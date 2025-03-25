@@ -1,9 +1,8 @@
+use crate::board;
 /// This file will be able to convert from various notations into my internal representation
 /// It will contain Finite automata for reading from files and checking that the format is right
-
 use std::collections::LinkedList;
 use std::fs;
-use crate::board;
 
 #[derive(Debug)]
 enum MoveType {
@@ -22,7 +21,7 @@ pub struct PlayerTurn {
     points: u8,
     rack_state: String,
     move_type: MoveType,
-    note: String
+    note: String,
 }
 
 enum Metadata {
@@ -80,10 +79,16 @@ impl AnnotatedGame {
                 MoveType::Pass => println!("{} passed", m.player),
                 MoveType::Play => match &m.board_move {
                     Some(board::WordPlacement::HorizontalPlacement((row, col), word)) => {
-                        println!("{} played {} at {}{} for {} points", m.player, word, row, col, m.points)
+                        println!(
+                            "{} played {} at {}{} for {} points",
+                            m.player, word, row, col, m.points
+                        )
                     }
                     Some(board::WordPlacement::VerticalPlacement((row, col), word)) => {
-                        println!("{} played {} at {}{} for {} points", m.player, word, row, col, m.points)
+                        println!(
+                            "{} played {} at {}{} for {} points",
+                            m.player, word, row, col, m.points
+                        )
                     }
                     None => println!("{} played something", m.player),
                 },
@@ -100,8 +105,7 @@ pub fn load_game_from_file(file: &str) -> AnnotatedGame {
     let mut notation = AnnotatedGame::new();
 
     // read file
-    let contents = fs::read_to_string(file)
-        .expect("Something went wrong reading the file");
+    let contents = fs::read_to_string(file).expect("Something went wrong reading the file");
 
     println!("------- Extracting ----------");
     parse_game_data(contents, &mut notation);
@@ -123,9 +127,15 @@ fn convert_notation_to_move(coords: &str, word: &str) -> Option<board::WordPlace
         let x = chars.next().unwrap();
         let y = chars.next().unwrap();
         if x.is_alphabetic() && y.is_numeric() {
-            return Some(board::WordPlacement::VerticalPlacement((x, y as usize - '0' as usize - 1), word.to_string()));
+            return Some(board::WordPlacement::VerticalPlacement(
+                (x, y as usize - '0' as usize - 1),
+                word.to_string(),
+            ));
         } else if x.is_numeric() && y.is_alphabetic() {
-            return Some(board::WordPlacement::HorizontalPlacement((x as usize - '0' as usize - 1, y), word.to_string()));
+            return Some(board::WordPlacement::HorizontalPlacement(
+                (x as usize - '0' as usize - 1, y),
+                word.to_string(),
+            ));
         }
     } else if count == 3 {
         let x = chars.next().unwrap();
@@ -137,13 +147,19 @@ fn convert_notation_to_move(coords: &str, word: &str) -> Option<board::WordPlace
             let tens = x.to_digit(10)? as usize * 10;
             let ones = y.to_digit(10)? as usize;
             let pos = tens + ones - 1;
-            return Some(board::WordPlacement::HorizontalPlacement((pos, z), word.to_string()));
+            return Some(board::WordPlacement::HorizontalPlacement(
+                (pos, z),
+                word.to_string(),
+            ));
         } else if x.is_alphabetic() && y.is_numeric() && z.is_numeric() {
             // e.g., "A12" - horizontal play with two-digit number
             let tens = y.to_digit(10)? as usize * 10;
             let ones = z.to_digit(10)? as usize;
             let pos = tens + ones - 1;
-            return Some(board::WordPlacement::VerticalPlacement((x, pos), word.to_string()));
+            return Some(board::WordPlacement::VerticalPlacement(
+                (x, pos),
+                word.to_string(),
+            ));
         }
     }
 
@@ -163,15 +179,23 @@ fn parse_game_data(contents: String, notation: &mut AnnotatedGame) {
                 println!("#: {}", rest);
 
                 if rest.starts_with('c') {
-                    notation.metadata.push_back(Metadata::CharacterEncoding(rest.to_string()));
+                    notation
+                        .metadata
+                        .push_back(Metadata::CharacterEncoding(rest.to_string()));
                 } else if rest.starts_with('d') {
-                    notation.metadata.push_back(Metadata::Description(rest.to_string()));
+                    notation
+                        .metadata
+                        .push_back(Metadata::Description(rest.to_string()));
                 } else if rest.starts_with('i') {
                     notation.metadata.push_back(Metadata::ID(rest.to_string()));
                 } else if rest.starts_with('l') {
-                    notation.metadata.push_back(Metadata::Lexicon(rest.to_string()));
+                    notation
+                        .metadata
+                        .push_back(Metadata::Lexicon(rest.to_string()));
                 } else if rest.starts_with('n') {
-                    notation.metadata.push_back(Metadata::Note(rest.to_string()));
+                    notation
+                        .metadata
+                        .push_back(Metadata::Note(rest.to_string()));
                 } else if rest.starts_with('p') {
                     if notation.player1.is_empty() {
                         notation.player1 = rest.to_string();
@@ -193,7 +217,7 @@ fn parse_game_data(contents: String, notation: &mut AnnotatedGame) {
 
                 name = parts[0];
                 // remove first and last char
-                name = &name[1..name.len()-1];
+                name = &name[1..name.len() - 1];
                 if len_parts == 6 {
                     rack = parts[1];
                     coords = parts[2];
@@ -203,14 +227,17 @@ fn parse_game_data(contents: String, notation: &mut AnnotatedGame) {
                     points_gained = &points_gained[1..];
                     let points_gained: u8 = points_gained.parse().unwrap();
                     points_cumulative = parts[5];
-                    println!("Move by {}: played {} at {} for {} points", name, word, coords, points_gained);
+                    println!(
+                        "Move by {}: played {} at {} for {} points",
+                        name, word, coords, points_gained
+                    );
                     notation.moves.push_back(PlayerTurn {
                         player: name.to_string(),
                         board_move: convert_notation_to_move(coords, word),
                         points: points_gained,
                         rack_state: rack.to_string(),
                         move_type: MoveType::Play,
-                        note: String::new()
+                        note: String::new(),
                     });
                 } else if len_parts == 5 {
                     rack = parts[1];
@@ -225,7 +252,7 @@ fn parse_game_data(contents: String, notation: &mut AnnotatedGame) {
                             points: 0,
                             rack_state: rack.to_string(),
                             move_type: MoveType::Pass, // Or exchange???
-                            note: String::new()
+                            note: String::new(),
                         });
                     } else if points_gained.starts_with("-") {
                         println!("CHALLENGE by {}", name);
@@ -235,7 +262,7 @@ fn parse_game_data(contents: String, notation: &mut AnnotatedGame) {
                             points: 0,
                             rack_state: rack.to_string(),
                             move_type: MoveType::Challenge,
-                            note: String::new()
+                            note: String::new(),
                         });
                     }
                 } else if len_parts == 4 {
@@ -249,12 +276,11 @@ fn parse_game_data(contents: String, notation: &mut AnnotatedGame) {
                         points: 0,
                         rack_state: rack.to_string(),
                         move_type: MoveType::EndGame,
-                        note: String::new()
+                        note: String::new(),
                     });
                 } else {
                     println!("Unknown: {}", trimmed);
                 }
-
             }
             Some(_) => {
                 let rest = &trimmed.trim();

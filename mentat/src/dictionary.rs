@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 
+use crate::board::BoardPosition;
 use crate::board::ScrabbleBoard;
-use crate::trie::TrieNode;
 use crate::dawg::DAWGNode;
 use crate::gaddag::GADDAGNode;
-use crate::board::BoardPosition;
+use crate::trie::TrieNode;
 
 pub enum Dictionary {
     Trie(TrieNode),
@@ -28,7 +28,7 @@ impl Dictionary {
     pub fn insert(&mut self, word: &str) {
         match self {
             Dictionary::Trie(t) => t.insert(word),
-            Dictionary::DAWG(d) => {},
+            Dictionary::DAWG(d) => {}
             Dictionary::GADDAG(g) => g.insert(word),
         }
     }
@@ -49,7 +49,12 @@ impl Dictionary {
         }
     }
 
-    pub fn find_plays(&self, board: &ScrabbleBoard, anchor: &BoardPosition, rack: &HashMap<char, u8>) {
+    pub fn find_plays(
+        &self,
+        board: &ScrabbleBoard,
+        anchor: &BoardPosition,
+        rack: &HashMap<char, u8>,
+    ) -> Vec<String> {
         match self {
             Dictionary::Trie(t) => todo!("When finishing Trie"),
             Dictionary::DAWG(d) => todo!("When finishing DAWG"),

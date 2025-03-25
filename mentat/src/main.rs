@@ -5,7 +5,6 @@ use std::process;
 
 use mentat::Config;
 
-
 fn main() {
     let config: Config = Config::build(env::args()).unwrap_or_else(|err| {
         println!("Problem parsing arguments: {}", err);
@@ -17,4 +16,3 @@ fn main() {
         process::exit(1);
     }
 }
-

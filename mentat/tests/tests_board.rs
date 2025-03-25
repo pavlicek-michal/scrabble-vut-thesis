@@ -1,4 +1,9 @@
-use mentat::{board::{self, GRID_SIZE}, char_utils::LETTERS, dictionary::Dictionary, notation};
+use mentat::{
+    board::{self, GRID_SIZE},
+    char_utils::LETTERS,
+    dictionary::Dictionary,
+    notation,
+};
 
 #[test]
 fn test_anchors_corners() {
@@ -61,7 +66,7 @@ fn test_anchors_corners_longer() {
 fn test_anchors_sides() {
     let dict = Dictionary::trie();
     let mut board = board::ScrabbleBoard::new(&dict);
-    
+
     board.place_tile((0, 2), 'C').unwrap();
     board.place_tile((0, 3), 'D').unwrap();
     board.place_tile((0, 4), 'E').unwrap();
@@ -83,7 +88,7 @@ fn test_anchors_sides() {
 fn test_anchors_middle() {
     let dict = Dictionary::trie();
     let mut board = board::ScrabbleBoard::new(&dict);
-    
+
     board.place_tile((2, 2), 'C').unwrap();
     board.place_tile((2, 3), 'D').unwrap();
     board.place_tile((3, 2), 'E').unwrap();
@@ -145,7 +150,12 @@ fn test_cross_check_empty() {
     for row in 0..15 {
         for col in 0..15 {
             board.update_cross_checks((row, col));
-            assert_eq!(board.cross_checks[row][col].as_ref().map_or(0, |cc| cc.len()), 0);
+            assert_eq!(
+                board.cross_checks[row][col]
+                    .as_ref()
+                    .map_or(0, |cc| cc.len()),
+                0
+            );
         }
     }
 }
@@ -155,14 +165,23 @@ fn test_cross_check_empty() {
 fn test_cross_check_empty_dict() {
     let dict = Dictionary::trie();
     let mut board = board::ScrabbleBoard::new(&dict);
-    board.place_word((5, 2), "ATREIDES", board::Direction::Horizontal).unwrap();
-    board.place_word((7, 2), "MUADDIBS", board::Direction::Horizontal).unwrap();
+    board
+        .place_word((5, 2), "ATREIDES", board::Direction::Horizontal)
+        .unwrap();
+    board
+        .place_word((7, 2), "MUADDIBS", board::Direction::Horizontal)
+        .unwrap();
 
     board.get_anchors();
     for row in 0..15 {
         for col in 0..15 {
             if col >= 2 && col <= 9 && (row == 4 || row == 6 || row == 8) {
-                assert_eq!(board.cross_checks[row][col].as_ref().map_or(0, |cc| cc.len()), 0);
+                assert_eq!(
+                    board.cross_checks[row][col]
+                        .as_ref()
+                        .map_or(0, |cc| cc.len()),
+                    0
+                );
             } else {
                 assert_eq!(board.cross_checks[row][col], None)
             }
@@ -182,8 +201,12 @@ fn test_cross_check_no_suitable_words() {
     dict.insert("IDS");
 
     let mut board = board::ScrabbleBoard::new(&dict);
-    board.place_word((5, 2), "ATREIDES", board::Direction::Horizontal).unwrap();
-    board.place_word((7, 2), "MUADDIB", board::Direction::Horizontal).unwrap();
+    board
+        .place_word((5, 2), "ATREIDES", board::Direction::Horizontal)
+        .unwrap();
+    board
+        .place_word((7, 2), "MUADDIB", board::Direction::Horizontal)
+        .unwrap();
 
     board.get_anchors();
     for row in 0..15 {
@@ -191,7 +214,12 @@ fn test_cross_check_no_suitable_words() {
             board.update_cross_checks((row, col));
 
             if col >= 2 && col <= 9 && (row == 4 || row == 6 || row == 8) {
-                assert_eq!(board.cross_checks[row][col].as_ref().map_or(0, |cc| cc.len()), 0);
+                assert_eq!(
+                    board.cross_checks[row][col]
+                        .as_ref()
+                        .map_or(0, |cc| cc.len()),
+                    0
+                );
             }
         }
     }
@@ -200,7 +228,7 @@ fn test_cross_check_no_suitable_words() {
 /*
     Ensures that cross checks correctly find suffix in the DOWN direction.
     This test calculates cross checks for [1, 2] with dict RUN, FUN, BUN.
-       0  1  2  3 
+       0  1  2  3
     0  .  .  .  .
     1  .  A  N  .
     2  .  A  B  .
@@ -214,14 +242,23 @@ fn test_cross_check_above() {
     dict.insert("NBA");
 
     let mut board = board::ScrabbleBoard::new(&dict);
-    board.place_word((1, 1), "AN", board::Direction::Horizontal).unwrap();
-    board.place_word((2, 1), "AB", board::Direction::Horizontal).unwrap();
-    board.place_word((3, 1), "A", board::Direction::Horizontal).unwrap();
+    board
+        .place_word((1, 1), "AN", board::Direction::Horizontal)
+        .unwrap();
+    board
+        .place_word((2, 1), "AB", board::Direction::Horizontal)
+        .unwrap();
+    board
+        .place_word((3, 1), "A", board::Direction::Horizontal)
+        .unwrap();
 
     let check_pos = (3, 2);
 
     board.update_cross_checks(check_pos);
-    assert!(board.cross_checks[check_pos.0][check_pos.1].as_ref().unwrap().contains(&'A'));
+    assert!(board.cross_checks[check_pos.0][check_pos.1]
+        .as_ref()
+        .unwrap()
+        .contains(&'A'));
 
     board.get_anchors();
     for row in 0..15 {
@@ -230,7 +267,12 @@ fn test_cross_check_above() {
                 continue;
             }
             if (row == 0 && (col == 1 || col == 2)) || (row == 4 && col == 1) {
-                assert_eq!(board.cross_checks[row][col].as_ref().map_or(0, |cc| cc.len()), 0);
+                assert_eq!(
+                    board.cross_checks[row][col]
+                        .as_ref()
+                        .map_or(0, |cc| cc.len()),
+                    0
+                );
             } else {
                 assert_eq!(board.cross_checks[row][col], None);
             }
@@ -239,16 +281,16 @@ fn test_cross_check_above() {
 }
 
 /*
-    Ensures that cross checks correctly find suffix in the DOWN direction.
-    This test calculates cross checks for [1, 2] with dict RUN, FUN, BUN.
+   Ensures that cross checks correctly find suffix in the DOWN direction.
+   This test calculates cross checks for [1, 2] with dict RUN, FUN, BUN.
 
-       0  1  2  3 
-    0  .  .  .  .
-    1  .  A  ?  .
-    2  .  A  U  .
-    3  .  A  N  .
-    4  .  .  .  .
- */
+      0  1  2  3
+   0  .  .  .  .
+   1  .  A  ?  .
+   2  .  A  U  .
+   3  .  A  N  .
+   4  .  .  .  .
+*/
 #[test]
 fn test_cross_check_below() {
     let mut dict = Dictionary::trie();
@@ -257,21 +299,39 @@ fn test_cross_check_below() {
     dict.insert("FUN");
 
     let mut board = board::ScrabbleBoard::new(&dict);
-    board.place_word((1, 1), "A", board::Direction::Horizontal).unwrap();
-    board.place_word((2, 1), "AU", board::Direction::Horizontal).unwrap();
-    board.place_word((3, 1), "AN", board::Direction::Horizontal).unwrap();
+    board
+        .place_word((1, 1), "A", board::Direction::Horizontal)
+        .unwrap();
+    board
+        .place_word((2, 1), "AU", board::Direction::Horizontal)
+        .unwrap();
+    board
+        .place_word((3, 1), "AN", board::Direction::Horizontal)
+        .unwrap();
 
     let check_pos = (1, 2);
 
     board.update_cross_checks(check_pos);
-    assert!(board.cross_checks[check_pos.0][check_pos.1].as_ref().unwrap().contains(&'R'));
-    assert!(board.cross_checks[check_pos.0][check_pos.1].as_ref().unwrap().contains(&'B'));
-    assert!(board.cross_checks[check_pos.0][check_pos.1].as_ref().unwrap().contains(&'F'));
+    assert!(board.cross_checks[check_pos.0][check_pos.1]
+        .as_ref()
+        .unwrap()
+        .contains(&'R'));
+    assert!(board.cross_checks[check_pos.0][check_pos.1]
+        .as_ref()
+        .unwrap()
+        .contains(&'B'));
+    assert!(board.cross_checks[check_pos.0][check_pos.1]
+        .as_ref()
+        .unwrap()
+        .contains(&'F'));
 
     // check that no other letters were found by the cross check
     for letter in LETTERS {
         if letter != 'R' && letter != 'B' && letter != 'F' {
-            assert!(!board.cross_checks[check_pos.0][check_pos.1].as_ref().unwrap().contains(&letter));
+            assert!(!board.cross_checks[check_pos.0][check_pos.1]
+                .as_ref()
+                .unwrap()
+                .contains(&letter));
         }
     }
 
@@ -283,7 +343,12 @@ fn test_cross_check_below() {
             }
 
             if (row == 0 && col == 1) || (row == 4 && col == 1) || (row == 4 && col == 2) {
-                assert_eq!(board.cross_checks[row][col].as_ref().map_or(0, |cc| cc.len()), 0);
+                assert_eq!(
+                    board.cross_checks[row][col]
+                        .as_ref()
+                        .map_or(0, |cc| cc.len()),
+                    0
+                );
             } else {
                 assert_eq!(board.cross_checks[row][col], None);
             }
@@ -303,11 +368,21 @@ fn test_cross_check_simple() {
     dict.insert("ZUG");
 
     let mut board = board::ScrabbleBoard::new(&dict);
-    board.place_word((5, 2), "ATREIDES", board::Direction::Horizontal).unwrap();
-    board.place_word((6, 7), "HOPED", board::Direction::Horizontal).unwrap();
-    board.place_word((5, 9), "SPICE", board::Direction::Vertical).unwrap();
-    board.place_word((7, 7), "KWISATZ", board::Direction::Horizontal).unwrap();
-    board.place_word((9, 8), "MELANGE", board::Direction::Horizontal).unwrap();
+    board
+        .place_word((5, 2), "ATREIDES", board::Direction::Horizontal)
+        .unwrap();
+    board
+        .place_word((6, 7), "HOPED", board::Direction::Horizontal)
+        .unwrap();
+    board
+        .place_word((5, 9), "SPICE", board::Direction::Vertical)
+        .unwrap();
+    board
+        .place_word((7, 7), "KWISATZ", board::Direction::Horizontal)
+        .unwrap();
+    board
+        .place_word((9, 8), "MELANGE", board::Direction::Horizontal)
+        .unwrap();
 
     board.get_anchors();
 
@@ -339,15 +414,92 @@ fn test_anchors_real_game() {
     let anchors = board.get_anchors();
 
     let expected_anchors = vec![
-        (0, 6), (0, 8), (0, 12), (1, 3), (1, 6), (1, 8), (1, 10), (1, 11), (2, 2), (2, 4),
-        (2, 6), (2, 8), (2, 9), (2, 11), (2, 14), (3, 2), (3, 4), (3, 5), (3, 6), (4, 2),
-        (4, 8), (4, 9), (4, 11), (5, 2), (5, 4), (5, 5), (5, 6), (5, 7), (5, 8), (5, 9),
-        (5, 11), (5, 13), (6, 2), (6, 4), (6, 5), (6, 9), (6, 11), (6, 13), (7, 2), (7, 4),
-        (7, 5), (7, 6), (7, 13), (8, 1), (8, 6), (8, 7), (8, 11), (8, 12), (8, 14), (9, 2),
-        (9, 4), (9, 12), (9, 13), (10, 2), (10, 4), (10, 5), (10, 6), (10, 7), (10, 11),
-        (10, 12), (10, 14), (11, 2), (11, 4), (11, 6), (11, 7), (11, 8), (11, 9), (11, 10),
-        (11, 12), (12, 1), (12, 2), (12, 4), (12, 5), (12, 11), (12, 12), (13, 0), (13, 8),
-        (14, 1), (14, 2), (14, 3), (14, 4), (14, 5), (14, 9), (14, 10), (14, 11), (14, 12)
+        (0, 6),
+        (0, 8),
+        (0, 12),
+        (1, 3),
+        (1, 6),
+        (1, 8),
+        (1, 10),
+        (1, 11),
+        (2, 2),
+        (2, 4),
+        (2, 6),
+        (2, 8),
+        (2, 9),
+        (2, 11),
+        (2, 14),
+        (3, 2),
+        (3, 4),
+        (3, 5),
+        (3, 6),
+        (4, 2),
+        (4, 8),
+        (4, 9),
+        (4, 11),
+        (5, 2),
+        (5, 4),
+        (5, 5),
+        (5, 6),
+        (5, 7),
+        (5, 8),
+        (5, 9),
+        (5, 11),
+        (5, 13),
+        (6, 2),
+        (6, 4),
+        (6, 5),
+        (6, 9),
+        (6, 11),
+        (6, 13),
+        (7, 2),
+        (7, 4),
+        (7, 5),
+        (7, 6),
+        (7, 13),
+        (8, 1),
+        (8, 6),
+        (8, 7),
+        (8, 11),
+        (8, 12),
+        (8, 14),
+        (9, 2),
+        (9, 4),
+        (9, 12),
+        (9, 13),
+        (10, 2),
+        (10, 4),
+        (10, 5),
+        (10, 6),
+        (10, 7),
+        (10, 11),
+        (10, 12),
+        (10, 14),
+        (11, 2),
+        (11, 4),
+        (11, 6),
+        (11, 7),
+        (11, 8),
+        (11, 9),
+        (11, 10),
+        (11, 12),
+        (12, 1),
+        (12, 2),
+        (12, 4),
+        (12, 5),
+        (12, 11),
+        (12, 12),
+        (13, 0),
+        (13, 8),
+        (14, 1),
+        (14, 2),
+        (14, 3),
+        (14, 4),
+        (14, 5),
+        (14, 9),
+        (14, 10),
+        (14, 11),
+        (14, 12),
     ];
 
     for anchor in &expected_anchors {
