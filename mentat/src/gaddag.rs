@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use crate::{
-    board::{BoardPosition, Direction, ScrabbleBoard},
+    board::{BoardPosition, Direction, ScrabbleBoard, GRID_SIZE},
     char_utils,
 };
 
@@ -188,8 +188,10 @@ impl GADDAGNode {
         let mut curr_node = self;
         let mut word_prefix = String::new();
 
+        println!("Anchor: {:?}", anchor);
+
         // Case 1: There is a letter to the left of the anchor.
-        if board.grid[anchor.0][anchor.1 - 1].is_some() {
+        if anchor.1 > 0 && board.grid[anchor.0][anchor.1 - 1].is_some() {
             let mut column = anchor.1;
             while column > 0 {
                 if let Some(letter) = board.grid[anchor.0][column - 1] {
@@ -204,10 +206,10 @@ impl GADDAGNode {
                 }
             }
         }
-        // Case 2: There is no prefix but a letter to the right.
+        // Case 2: There is a letter to the right.
         else if board.grid[anchor.0][anchor.1 + 1].is_some() {
             let mut curr_column = anchor.1;
-            let mut max_length = 1;
+            let mut max_length = 2;
             while curr_column > 0 && board.grid[anchor.0][curr_column - 1].is_none() {
                 curr_column -= 1;
                 max_length += 1;
@@ -225,17 +227,30 @@ impl GADDAGNode {
                 board,
                 anchor,
                 self,
+                anchor,
             ));
         }
         // Case 3: The anchor is isolated (a "loner").
         else {
-            let mut i = 1;
             for (letter, _) in rack.iter() {
-                println!("_________________\nCall#{}\n", i);
-                i += 1;
                 if let Some(child) =
                     curr_node.children[char_utils::char_to_index(*letter)].as_ref()
                 {
+                    // if there is cross check at this position on the board
+                    if let Some(cross_checks) = &board.cross_checks[anchor.0][anchor.1] {
+                        let mut letter_valid = false;
+                        for cross_check in cross_checks {
+                            if letter == cross_check {
+                                letter_valid = true;
+                                break;
+                            }
+                        }
+
+                        if !letter_valid {
+                            continue;
+                        }
+                    }
+                    
                     let initial_letter = letter.to_string();
                     let new_rack = Self::update_rack(rack, *letter);
                     let mut curr_column = anchor.1;
@@ -247,11 +262,12 @@ impl GADDAGNode {
 
                     generated_words.extend(child.generate_prefixes(
                         &new_rack,
-                        max_length, // TODO: Actually calculate max length instead of using a constant
+                        max_length,
                         &mut initial_letter.clone(),
                         board,
                         anchor,
                         self,
+                        anchor
                     ));
                 }
             }
@@ -259,19 +275,17 @@ impl GADDAGNode {
         }
 
         // Divider read '*' from the GADDAG.
-        curr_node = curr_node.children[char_utils::char_to_index('*')]
-            .as_ref()
-            .unwrap();
-
-        // Generate the right-hand side (suffixes).
-        generated_words.extend(curr_node.generate_suffixes(
-            self,
-            board,
-            rack,
-            anchor,
-            &mut word_prefix,
-            &Vec::new(),
-        ));
+        if let Some(child) = curr_node.children[char_utils::char_to_index('*')].as_ref() {
+            // Generate the right-hand side (suffixes).
+            generated_words.extend(child.generate_suffixes(
+                self,
+                board,
+                rack,
+                anchor,
+                &mut word_prefix,
+                &Vec::new(),
+            ));
+        }
 
         generated_words
     }
@@ -284,9 +298,62 @@ impl GADDAGNode {
         board: &ScrabbleBoard,
         anchor: &BoardPosition,
         root: &GADDAGNode,
+        curr_position: &BoardPosition,
     ) -> Vec<String> {
+        // print all important
+        println!("Current position: {:?}", curr_position);
+        println!("Current prefix: {:?}", prefix_so_far);
+        println!("Current rack: {:?}", rack);
+        println!("Anchor: {:?}", anchor);
+
         let mut generated_words = Vec::new();
 
+        // Try every letter in the rack.
+        for (letter, _) in rack.iter() {
+            if let Some(child) = self.children[char_utils::char_to_index(*letter)].as_ref() {
+                println!("Letter: {}", letter);
+                // if there is cross check at this position on the board
+                if let Some(cross_checks) = &board.cross_checks[curr_position.0][curr_position.1] {
+                    let mut letter_valid = false;
+                    for cross_check in cross_checks {
+                        if letter == cross_check {
+                            letter_valid = true;
+                            break;
+                        }
+                    }
+
+                    if !letter_valid {
+                        continue;
+                    }
+                }
+
+                let mut new_prefix = prefix_so_far.clone();
+                new_prefix.insert(0, *letter);
+                if prefix_so_far.len() < max_length as usize && curr_position.1 > 0 {
+                    let new_rack = Self::update_rack(rack, *letter);
+                    generated_words.extend(child.generate_prefixes(
+                        &new_rack,
+                        max_length,
+                        &mut new_prefix,
+                        board,
+                        anchor,
+                        root,
+                        &(curr_position.0, curr_position.1 - 1),
+                    ));
+                } else if let Some(divider_node) = child.children[char_utils::char_to_index('*')].as_ref() {
+                    let new_rack = Self::update_rack(rack, *letter);
+                    generated_words.extend(divider_node.generate_suffixes(
+                        root,
+                        board,
+                        &new_rack,
+                        &(anchor.0, anchor.1 + 1),
+                        &mut new_prefix.clone(),
+                        &Vec::new(),
+                    ));
+                }
+            }
+        }
+        
         // If a divider exists, then use it to call suffix generation.
         if let Some(divider_node) = self.children[char_utils::char_to_index('*')].as_ref() {
             println!(
@@ -303,25 +370,6 @@ impl GADDAGNode {
             ));
         }
 
-        // Try every letter in the rack.
-        for (letter, _) in rack.iter() {
-            if let Some(child) = self.children[char_utils::char_to_index(*letter)].as_ref() {
-                let mut new_prefix = prefix_so_far.clone();
-                new_prefix.insert(0, *letter);
-                if prefix_so_far.len() < max_length as usize {
-                    let new_rack = Self::update_rack(rack, *letter);
-                    generated_words.extend(child.generate_prefixes(
-                        &new_rack,
-                        max_length,
-                        &mut new_prefix,
-                        board,
-                        anchor,
-                        root,
-                    ));
-                }
-            }
-        }
-
         generated_words
     }
 
@@ -334,11 +382,6 @@ impl GADDAGNode {
         word_so_far: &mut String,
         used_rack: &Vec<char>,
     ) -> Vec<String> {
-        if word_so_far == "BACK" {
-            println!("BAAAAAAAAAAAACK");
-            println!("position: {:?}", current_pos);
-        }
-
         let mut generated_words = Vec::new();
 
         // If the current word is in the dictionary, add it.
@@ -346,47 +389,63 @@ impl GADDAGNode {
             println!("-------------\nRack: {:?}", rack);
             println!("Used rack: {:?}", used_rack);
             println!(
-                "Found word: {} at position {:?}\n-------------",
-                word_so_far,
-                (current_pos.0, current_pos.1 - word_so_far.len())
+                "Found word: {} at position\n-------------",
+                word_so_far
             );
             generated_words.push(word_so_far.clone());
         }
 
         // Depending on the board square at current_pos, either extend by reading a tile
         // or by trying letters from the rack.
-        match board.grid[current_pos.0][current_pos.1] {
-            Some(letter) => {
-                let index = char_utils::char_to_index(letter);
-                if let Some(child) = self.children[index].as_ref() {
-                    let mut new_word = word_so_far.clone();
-                    new_word.push(letter);
-                    generated_words.extend(child.generate_suffixes(
-                        root,
-                        board,
-                        rack,
-                        &(current_pos.0, current_pos.1 + 1),
-                        &mut new_word,
-                        used_rack,
-                    ));
-                }
-            }
-            None => {
-                for (letter, _) in rack.iter() {
-                    if let Some(child) = self.children[char_utils::char_to_index(*letter)].as_ref() {
+        if current_pos.0 < GRID_SIZE && current_pos.1 < GRID_SIZE {
+            match board.grid[current_pos.0][current_pos.1] {
+                Some(letter) => {
+                    let index = char_utils::char_to_index(letter);
+                    if let Some(child) = self.children[index].as_ref() {
                         let mut new_word = word_so_far.clone();
-                        new_word.push(*letter);
-                        let mut new_used = used_rack.clone();
-                        new_used.push(*letter);
-                        let new_rack = Self::update_rack(rack, *letter);
+                        new_word.push(letter);
                         generated_words.extend(child.generate_suffixes(
                             root,
                             board,
-                            &new_rack,
+                            rack,
                             &(current_pos.0, current_pos.1 + 1),
                             &mut new_word,
-                            &new_used,
+                            used_rack,
                         ));
+                    }
+                }
+                None => {
+                    for (letter, _) in rack.iter() {
+                        if let Some(child) = self.children[char_utils::char_to_index(*letter)].as_ref() {
+                            // if there is cross check at this position on the board
+                            if let Some(cross_checks) = &board.cross_checks[current_pos.0][current_pos.1] {
+                                let mut letter_valid = false;
+                                for cross_check in cross_checks {
+                                    if letter == cross_check {
+                                        letter_valid = true;
+                                        break;
+                                    }
+                                }
+
+                                if !letter_valid {
+                                    continue;
+                                }
+                            }
+                            
+                            let mut new_word = word_so_far.clone();
+                            new_word.push(*letter);
+                            let mut new_used = used_rack.clone();
+                            new_used.push(*letter);
+                            let new_rack = Self::update_rack(rack, *letter);
+                            generated_words.extend(child.generate_suffixes(
+                                root,
+                                board,
+                                &new_rack,
+                                &(current_pos.0, current_pos.1 + 1),
+                                &mut new_word,
+                                &new_used,
+                            ));
+                        }
                     }
                 }
             }
