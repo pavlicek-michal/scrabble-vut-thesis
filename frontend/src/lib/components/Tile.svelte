@@ -3,7 +3,7 @@
 	import { draggingStore } from '$lib/stores/draggingStore.svelte.js';
 	import { onMount } from 'svelte';
 
-	let { letter = '', tile, placed = false, onBoard = false, calcScoreWrapper } = $props();
+	let { letter = '', tile, placed = false, onBoard = false, calcScoreWrapper, yourTurn } = $props();
 	// for canceling play
 	onMount(() => {
 		if (tile) {
@@ -34,7 +34,7 @@
 	let dragStartX, dragStartY, initialX, initialY;
 
 	function startDrag(event) {
-		if (placed) return;
+		if (placed || !yourTurn) return;
 
 		isDragging = true;
 		draggingStore.dragging = true;
@@ -57,7 +57,7 @@
 	}
 
 	function updateDrag(event) {
-		if (placed) return;
+		if (placed || !yourTurn) return;
 
 		if (isDragging) {
 			const deltaX = event.clientX - dragStartX;
@@ -127,7 +127,7 @@
 
 	// Main endDrag function composed of subfunctions
 	function endDrag() {
-		if (placed) return;
+		if (placed || !yourTurn) return;
 
 		if (isDragging) {
 			cleanupDragging();
@@ -147,6 +147,7 @@
 <div
 	bind:this={tileElement}
 	class={`letter ${isDragging ? 'dragging' : onBoard ? 'on-board' : placed ? 'placed' : ''}`}
+	class:opponentTurn={!yourTurn}
 	onmousedown={startDrag}
 	aria-grabbed={isDragging}
 	role="button"
@@ -155,10 +156,10 @@
 		? 'orange'
 		: ''};"
 	onmouseover={() => {
-		if (placed) return;
+		if (placed || !yourTurn) return;
 	}}
 	onfocus={() => {
-		if (placed) return;
+		if (placed || !yourTurn) return;
 	}}
 >
 	<div class="letter-score">{tile?.getValue()}</div>
@@ -198,6 +199,9 @@
 			height 0.075s,
 			font-size 0.075s,
 			margin 0.1s;
+	}
+	.opponentTurn {
+		outline: none !important;
 	}
 	.letter-score {
 		display: block;

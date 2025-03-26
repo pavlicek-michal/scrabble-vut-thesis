@@ -63,6 +63,9 @@ class WebSocketHandler:
             await connections[player_id].send_json(message)
 
 
+import random
+
+
 class MatchmakingService:
     @staticmethod
     def enqueue_player(player_id: PlayerId) -> None:
@@ -97,9 +100,27 @@ class MatchmakingService:
                 player1_id=player1_id,
                 player2_id=player2_id,
             )
+            # shuffle randomly the rack
+            letter_bag_list = list(
+                "AAAAAÁÁBBCCCČDDDĎEEEEEÉÉĚĚFGHHHIIIIÍÍÍJJKKKLLLMMMNNNNNŇOOOOOOÓPPPRRRŘŘSSSSŠŠTTTTŤUUUÚŮVVVVXYYÝÝZZŽ"
+            )
+            random.shuffle(letter_bag_list)  # More idiomatic than sort with random key
+            game.letter_bag = "".join(letter_bag_list)
+
+            # Generate initial racks for both players (7 letters each)
+            game.player1_rack = game.letter_bag[:7]
+            game.letter_bag = game.letter_bag[7:]
+
+            game.player2_rack = game.letter_bag[:7]
+            game.letter_bag = game.letter_bag[7:]
+
             db.add(game)
             await db.commit()
             await db.refresh(game)
+
+            print(
+                f"Creating Game {game_id} with players {player1_id} and {player2_id}, with racks {game.player1_rack} and {game.player2_rack}."
+            )
 
             return {"status": "matched", "game_id": game_id}
 
@@ -125,6 +146,7 @@ async def matchmaking_endpoint(player: Player, db: AsyncSession = Depends(get_db
     print(f"Matchmaking request for player: {player_id}")
 
     if GameManager.is_player_busy(player_id):
+        print(f"Player {player_id} is already busy.")
         return {"status": "error", "message": "Player already in queue or game"}
 
     MatchmakingService.enqueue_player(player_id)

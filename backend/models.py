@@ -34,13 +34,13 @@ class Game(Base):
         T (4×), Ť (1×), U (3×), Ú (1×), Ů (1×), V (4×), X (1×),
         Y (2×), Ý (2×), Z (2×), Ž (1×)
     """
-    letter_bag = Column(
-        String,
-        default="AAAAAÁÁBBCCCČDDDĎEEEEEÉÉĚĚFGHHHIIIIÍÍÍJJKKKLLLMMMNNNNNŇOOOOOOÓPPPRRRŘŘSSSSŠŠTTTTŤUUUÚŮVVVVXYYÝÝZZŽ",
-    )
+    letter_bag = Column(String)
 
-    player1 = relationship("User", foreign_keys=[player1_id])
-    player2 = relationship("User", foreign_keys=[player2_id])
+    player1_rack = Column(String, default="")
+    player2_rack = Column(String, default="")
+
+    player1 = relationship("User", foreign_keys=[player1_id], lazy="selectin")
+    player2 = relationship("User", foreign_keys=[player2_id], lazy="selectin")
 
 
 class Move(Base):

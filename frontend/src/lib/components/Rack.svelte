@@ -6,9 +6,17 @@
 	import { spring } from 'svelte/motion';
 	import { onMount } from 'svelte';
 	import { getScoreForPlay } from '$lib/game/scoreCalculation';
+	import { userStore } from '$lib/stores/userStore.svelte';
 
-	let { tiles, addNewTile, shuffleRackTiles, dictionary, updatePlayerOneScoreRound, openDialog } =
-		$props();
+	let {
+		tiles,
+		shuffleRackTiles,
+		dictionary,
+		updatePlayerOneScoreRound,
+		openDialog,
+		yourTurn,
+		sendPlayToOpponent
+	} = $props();
 
 	// Store tile instances
 	let possibleLetters = [
@@ -66,19 +74,18 @@
 			let id = 'x-' + tile.getPosition().row + ':y-' + tile.getPosition().col;
 			document.getElementById(id).children[0].remove();
 			tile.place();
-			addNewTile();
 		}
 	}
 </script>
 
 <div id="player-section">
-	<div id="player-letters">
+	<div id="player-letters" class:yourTurn class:opponentTurn={!yourTurn}>
 		<button id="shuffle-letters" onclick={shuffleRackTiles}>
 			<img src={random} alt="Shuffle" />
 		</button>
 		{#each tiles as tile (tile.id)}
 			<div class="player-letter-wrapper">
-				<Tile letter={tile.getLetter()} {tile} {calcScoreWrapper} />
+				<Tile letter={tile.getLetter()} {tile} {calcScoreWrapper} {yourTurn} />
 			</div>
 		{/each}
 		<button
@@ -115,13 +122,17 @@
 		<button
 			id="confirm-play"
 			onclick={() => {
-				if (
-					playTiles(
-						tiles.filter((tile) => tile.isOnBoard()),
-						dictionary
-					)
-				) {
+				let result = playTiles(
+					tiles.filter((tile) => tile.isOnBoard()),
+					dictionary
+				);
+
+				if (result) {
+					let { mainWord, words, points, playedTiles } = result;
+
 					moveTileOwnership();
+
+					sendPlayToOpponent(words, points, mainWord, playedTiles);
 				}
 			}}
 		>
@@ -131,8 +142,11 @@
 </div>
 
 <style>
+	.opponentTurn:hover :global(.letter) {
+		margin-top: 0 !important;
+	}
 	.player-letter-wrapper:hover :global(.letter) {
-		margin-top: -8px !important;
+		margin-top: -8px;
 	}
 
 	#player-section {
@@ -250,5 +264,9 @@
 	}
 	#cancel-play:hover {
 		background-color: #ffcb2f;
+	}
+
+	.opponentTurn {
+		filter: brightness(50%) !important;
 	}
 </style>

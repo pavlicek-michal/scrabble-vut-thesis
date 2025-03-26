@@ -7,26 +7,28 @@ export async function load({ fetch, url, request }) {
 			randomLetters: null
 		};
 	}
-	// fetch the API for info about game
-	const response = await fetch(`http://localhost:8000/get_game/${gameId}/pavlyuchenko`);
+	let endpoint = 'http://localhost:8000/get_game';
 
-	// get body
-	console.log('Response:', response.status);
+	// fetch the API for info about game
+	const response = await fetch(`${endpoint}/${gameId}`, {
+		method: 'GET',
+		credentials: 'include',
+		headers: {
+			'Content-Type': 'application/json'
+		}
+	});
+
 	if (response.status !== 200) {
 		console.log('Error:', response.status);
 		return {
-			randomLetters: null
+			rack: null
 		};
 	}
 	const body = await response.json();
-	console.log('Body:', body);
-
-	const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-	const randomLetters = Array.from({ length: 7 }, () =>
-		letters.charAt(Math.floor(Math.random() * letters.length))
-	);
+	const rack = body.rack;
 
 	return {
-		randomLetters
+		rack,
+		gameId
 	};
 }

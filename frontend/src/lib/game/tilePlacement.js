@@ -196,6 +196,11 @@ export function isPlacementValid(tiles) {
 }
 
 export function playTiles(tiles, dictionary) {
+	let playedTiles = []; // holds position and letter
+	for (let i = 0; i < tiles.length; i++) {
+		playedTiles.push({ position: tiles[i].getPosition(), letter: tiles[i].getLetter() });
+	}
+
 	// check if the tiles are placed correctly
 	// e.g., if they are aligned, continuous, etc.
 	if (!isPlacementValid(tiles)) {
@@ -220,5 +225,10 @@ export function playTiles(tiles, dictionary) {
 	placeWord(word, coords.row, coords.col, direction == 'vertical');
 
 	// return score for the words played
-	return calculateScore(wordsCoords, words);
+	return {
+		mainWord: word,
+		words: words,
+		points: calculateScore(wordsCoords, words),
+		playedTiles: playedTiles
+	};
 }
