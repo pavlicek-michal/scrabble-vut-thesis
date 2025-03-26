@@ -188,20 +188,14 @@ impl GADDAGNode {
         &self,
         rack: &HashMap<char, u8>,
         board: &ScrabbleBoard,
+        row: usize
     ) -> Vec<(String, BoardPosition)> {
         // function heavily inspired from Udacity "Design of Computer Programs" https://learn.udacity.com/courses/cs212
         let mut plays: Vec<(String, BoardPosition)> = vec![];
 
-        let row = 12;
         for col in 0..GRID_SIZE {
             if let Tile::Anchor(_) = &board.grid[row][col] {
                 let (prefix, length_allowed) = self.get_prefix(board, (row, col - 1));
-                println!(
-                    " --> prefix at pos {:?}: ({:?}, {:?})",
-                    (row, col),
-                    prefix,
-                    length_allowed
-                );
 
                 if length_allowed.0 != 0 {
                     // there is some mandatory prefix from board
@@ -275,7 +269,6 @@ impl GADDAGNode {
                         );
                     } */
                 }
-                println!("---------------------------");
             }
         }
 
@@ -371,7 +364,6 @@ impl GADDAGNode {
 
 
     fn check_word_valid(&self, word_so_far: &String, start_pos: BoardPosition, results: &mut Vec<(String, (usize, usize))>, anchored: bool, board: &ScrabbleBoard, pos: BoardPosition) {
-        println!("Check word valid: {:?} at pos: {:?} and is word: {:?}", word_so_far, pos, self.is_word);
         if anchored && self.is_word {
             let mut right_empty = true;
             if pos.1 < GRID_SIZE {
@@ -379,9 +371,7 @@ impl GADDAGNode {
                     right_empty = false;
                 }
             }
-            println!("{:?} is right empty: {:?}", word_so_far, right_empty);
             if right_empty {
-                println!("   §§§ Found word {:?} at pos {:?} §§§", word_so_far, start_pos);
                 results.push((word_so_far.clone(), (start_pos.0, start_pos.1)));
             }
         }
@@ -397,7 +387,6 @@ impl GADDAGNode {
         start_pos: BoardPosition,
         anchored: bool,
     ) {
-        println!("pos: {:?}, word_so_far: {:?}, anchored: {:?}", pos, word_so_far, anchored);
         if pos.1 >= GRID_SIZE {
             return;
         }
@@ -407,12 +396,8 @@ impl GADDAGNode {
         let tile = &board.grid[pos.0][pos.1];
         match tile {
             Tile::Anchor(allowed_chars_opt) => {
-                if pos.1 == 2 {
-                    println!("Anchor", );
-                }
                 // try every allowed char, which also must be in rack
                 if let Some(allowed_chars) = allowed_chars_opt {
-                    println!("allowed chars: {:?} at {:?}", allowed_chars.chars, pos);
                     for letter in allowed_chars.chars.iter() {
                         if let Some(count) = rack.get(letter) {
                             if *count > 0 {

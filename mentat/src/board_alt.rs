@@ -1,6 +1,4 @@
-use std::collections::HashSet;
-
-use crate::{char_utils, dictionary::Dictionary, notation::AnnotatedGame};
+use crate::{char_utils, dictionary::Dictionary};
 
 pub const GRID_SIZE: usize = 15;
 
@@ -222,6 +220,7 @@ impl<'a> ScrabbleBoard<'a> {
         }
 
         if !possible_chars.is_empty() {
+            println!("Possible chars for {:?}: {:?}", tile, possible_chars);
             self.grid[tile.0][tile.1] = Tile::Anchor(Some(AllowedChars {
                 chars: possible_chars,
             }));

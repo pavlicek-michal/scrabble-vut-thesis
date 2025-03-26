@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use crate::{
-    board::{BoardPosition, Direction, ScrabbleBoard, GRID_SIZE},
+    board::{BoardPosition, ScrabbleBoard, GRID_SIZE},
     char_utils,
 };
 
@@ -393,7 +393,7 @@ impl GADDAGNode {
             println!("Used rack: {:?}", used_rack);
             println!("Found word: {} at position\n-------------", word_so_far);
             generated_words.push(word_so_far.clone());
-        } else if (root.contains(word_so_far.as_str())) {
+        } else if root.contains(word_so_far.as_str()) {
             println!("word_so_far: {}", word_so_far);
             println!("current_pos: {:?}", current_pos);
             println!(

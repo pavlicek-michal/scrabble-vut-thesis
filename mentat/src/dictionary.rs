@@ -28,7 +28,7 @@ impl Dictionary {
     pub fn insert(&mut self, word: &str) {
         match self {
             Dictionary::Trie(t) => t.insert(word),
-            Dictionary::DAWG(d) => {}
+            Dictionary::DAWG(_) => {}
             Dictionary::GADDAG(g) => g.insert(word),
         }
     }
@@ -53,7 +53,7 @@ impl Dictionary {
         &self,
         board: &ScrabbleBoard,
         anchor: &BoardPosition,
-        rack: &HashMap<char, u8>,
+        rack: &HashMap<char, u8>
     ) -> Vec<String> {
         match self {
             Dictionary::Trie(t) => todo!("When finishing Trie"),
@@ -66,11 +66,19 @@ impl Dictionary {
         &self,
         board: &ScrabbleBoard,
         rack: &HashMap<char, u8>,
+        row: usize
     ) -> Vec<(String, (usize, usize))> {
         match self {
             Dictionary::Trie(t) => todo!("When finishing Trie"),
             Dictionary::DAWG(d) => todo!("When finishing DAWG"),
-            Dictionary::GADDAG(g) => g.row_plays(rack, board),
+            Dictionary::GADDAG(g) => g.row_plays(rack, board, row),
+        }
+    }
+
+    pub fn get_gaddag(&self) -> &GADDAGNode {
+        match self {
+            Dictionary::GADDAG(g) => g,
+            _ => panic!("Not a GADDAG dictionary"),
         }
     }
 }
