@@ -233,8 +233,7 @@ impl GADDAGNode {
         // Case 3: The anchor is isolated (a "loner").
         else {
             for (letter, _) in rack.iter() {
-                if let Some(child) =
-                    curr_node.children[char_utils::char_to_index(*letter)].as_ref()
+                if let Some(child) = curr_node.children[char_utils::char_to_index(*letter)].as_ref()
                 {
                     // if there is cross check at this position on the board
                     if let Some(cross_checks) = &board.cross_checks[anchor.0][anchor.1] {
@@ -250,7 +249,7 @@ impl GADDAGNode {
                             continue;
                         }
                     }
-                    
+
                     let initial_letter = letter.to_string();
                     let new_rack = Self::update_rack(rack, *letter);
                     let mut curr_column = anchor.1;
@@ -267,7 +266,7 @@ impl GADDAGNode {
                         board,
                         anchor,
                         self,
-                        anchor
+                        anchor,
                     ));
                 }
             }
@@ -340,7 +339,9 @@ impl GADDAGNode {
                         root,
                         &(curr_position.0, curr_position.1 - 1),
                     ));
-                } else if let Some(divider_node) = child.children[char_utils::char_to_index('*')].as_ref() {
+                } else if let Some(divider_node) =
+                    child.children[char_utils::char_to_index('*')].as_ref()
+                {
                     let new_rack = Self::update_rack(rack, *letter);
                     generated_words.extend(divider_node.generate_suffixes(
                         root,
@@ -353,7 +354,7 @@ impl GADDAGNode {
                 }
             }
         }
-        
+
         // If a divider exists, then use it to call suffix generation.
         if let Some(divider_node) = self.children[char_utils::char_to_index('*')].as_ref() {
             println!(
@@ -385,14 +386,20 @@ impl GADDAGNode {
         let mut generated_words = Vec::new();
 
         // If the current word is in the dictionary, add it.
-        if root.contains(word_so_far.as_str()) {
+        if root.contains(word_so_far.as_str())
+        /* && (current_pos.1 < GRID_SIZE && board.grid[current_pos.0][current_pos.1 + 1].is_none()) */
+        {
             println!("-------------\nRack: {:?}", rack);
             println!("Used rack: {:?}", used_rack);
-            println!(
-                "Found word: {} at position\n-------------",
-                word_so_far
-            );
+            println!("Found word: {} at position\n-------------", word_so_far);
             generated_words.push(word_so_far.clone());
+        } else if (root.contains(word_so_far.as_str())) {
+            println!("word_so_far: {}", word_so_far);
+            println!("current_pos: {:?}", current_pos);
+            println!(
+                "board[current_pos.0][current_pos.1]: {:?}",
+                board.grid[current_pos.0][current_pos.1]
+            );
         }
 
         // Depending on the board square at current_pos, either extend by reading a tile
@@ -416,9 +423,13 @@ impl GADDAGNode {
                 }
                 None => {
                     for (letter, _) in rack.iter() {
-                        if let Some(child) = self.children[char_utils::char_to_index(*letter)].as_ref() {
+                        if let Some(child) =
+                            self.children[char_utils::char_to_index(*letter)].as_ref()
+                        {
                             // if there is cross check at this position on the board
-                            if let Some(cross_checks) = &board.cross_checks[current_pos.0][current_pos.1] {
+                            if let Some(cross_checks) =
+                                &board.cross_checks[current_pos.0][current_pos.1]
+                            {
                                 let mut letter_valid = false;
                                 for cross_check in cross_checks {
                                     if letter == cross_check {
@@ -431,7 +442,7 @@ impl GADDAGNode {
                                     continue;
                                 }
                             }
-                            
+
                             let mut new_word = word_so_far.clone();
                             new_word.push(*letter);
                             let mut new_used = used_rack.clone();

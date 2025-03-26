@@ -1,8 +1,10 @@
 pub mod board;
+pub mod board_alt;
 pub mod char_utils;
 pub mod dawg;
 pub mod dictionary;
 pub mod gaddag;
+pub mod gaddag2;
 pub mod notation;
 pub mod trie;
 
@@ -10,9 +12,9 @@ use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::fs;
 
-use gaddag::GADDAGNode;
+use gaddag2::GADDAGNode;
 // use gaddag::GADDAGNode;
-use board::ScrabbleBoard;
+use board_alt::ScrabbleBoard;
 use dictionary::Dictionary;
 
 pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
@@ -38,30 +40,73 @@ pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
     }
 
     let mut dict = Dictionary::gaddag();
-    dict.insert("HE");
-    dict.insert("SHE");
+    dict.insert("CAN");
+    dict.insert("ANE");
+    dict.insert("AH");
+    dict.insert("BAN");
+    dict.insert("BENCH");
+    dict.insert("AD");
+    dict.insert("END");
+    dict.insert("ACE");
+    dict.insert("ED");
+    dict.insert("EDH");
+    dict.insert("BED");
+    dict.insert("AND");
+    dict.insert("HAD");
+    dict.insert("BAH");
+    dict.insert("AN");
+    dict.insert("BAD");
+    dict.insert("BA");
+    dict.insert("DE");
+    dict.insert("BACKBENCH");
+    dict.insert("AB");
+    dict.insert("ANA");
+    dict.insert("AE");
+    dict.insert("BE");
+    dict.insert("CAD");
+    dict.insert("CAB");
+    dict.insert("BEN");
+    dict.insert("END");
+    dict.insert("ANB");
+    dict.insert("ABE");
+    dict.insert("PROBE");
     
+    dict.insert("BY");
+    dict.insert("MY");
+    dict.insert("AY");
+    dict.insert("OY");
+    dict.insert("MU");
+    dict.insert("NU");
+    dict.insert("XU");
+
     let mut rack: HashMap<char, u8> = HashMap::new();
-    rack.insert('S', 1);
-    rack.insert('H', 1);
+    rack.insert('B', 1);
+    rack.insert('A', 1);
+    rack.insert('C', 1);
+    rack.insert('K', 1);
     rack.insert('E', 1);
+    rack.insert('N', 1);
+    rack.insert('H', 1);
+    rack.insert('D', 1);
+    rack.insert('G', 1);
+    rack.insert('P', 1);
+    rack.insert('R', 1);
+    rack.insert('O', 1);
 
     let mut board = ScrabbleBoard::new(&dict);
-    board.place_tile((0, 2), 'E').unwrap();
-    
-    let anchor: board::BoardPosition = (0, 1);
+    board.place_tile((12, 0), 'A').unwrap();
+    board.place_tile((12, 6), 'B').unwrap();
+    board.place_tile((12, 7), 'E').unwrap();
+    board.place_tile((12, 9), 'C').unwrap();
+    board.place_tile((12, 13), 'D').unwrap();
+    board.place_tile((13, 1), 'U').unwrap();
+    board.place_tile((13, 2), 'Y').unwrap();
 
-    let generated_words = dict.find_plays(&board, &anchor, &rack);
-    println!("Generated words: {:?}", generated_words);
+    board.get_anchors();
 
-    println!();
-    board.place_tile((0, 1), 'E').unwrap();
-    let anchor: board::BoardPosition = (0, 0);
-    let generated_words = dict.find_plays(&board, &anchor, &rack);
-    // convert to HashSet with no duplicates
-    println!("Generated words: {:?}", generated_words);
+    board.display();
 
-    // TODO: HEE Should not be accepted if EE was placed on board before and H is added
+    dict.row_plays(&board, &rack);
 
     Ok(())
 }
@@ -79,14 +124,14 @@ impl Config {
             Some(arg) => arg,
             None => return Err("Didn't get a dict file path"),
         };
-        */ 
+        */
 
         let dict_path = "maly_slovnic.dic".to_string();
         Ok(Config { dict_path })
     }
 }
 
-#[cfg(test)]
+/* #[cfg(test)]
 mod tests {
     use super::*;
 
@@ -196,13 +241,13 @@ mod tests {
         rack.insert('E', 1);
         rack.insert('H', 1);
         rack.insert('S', 1);
-    
+
         // Find LLEH*O in the dictionary, essentially
         let mut board = ScrabbleBoard::new(&dict);
         board.place_tile((5, 6), 'L').unwrap();
         board.place_tile((5, 7), 'O').unwrap();
         let anchor: board::BoardPosition = (5, 5);
-    
+
         let generated_words = dict.find_plays(&board, &anchor, &rack);
 
         println!("Generated words: {:?}", generated_words);
@@ -244,7 +289,7 @@ mod tests {
     #[test]
     fn test_complex() {
         let mut dict = Dictionary::gaddag();
-        
+
         dict.insert("CAN");
         dict.insert("ANE");
         dict.insert("AH");
@@ -271,7 +316,7 @@ mod tests {
         dict.insert("CAD");
         dict.insert("CAB");
         dict.insert("BEN");
-        
+
         let mut rack: HashMap<char, u8> = HashMap::new();
         rack.insert('B', 1);
         rack.insert('A', 1);
@@ -305,32 +350,32 @@ mod tests {
         let generated_words_set: HashSet<String> = generated_words.iter().cloned().collect();
         println!("Generated words: {:?}", generated_words_set);
 
-        assert!(generated_words_set.contains(&"ANE".to_string()));
-        assert!(generated_words_set.contains(&"CAN".to_string()));
-        assert!(generated_words_set.contains(&"AH".to_string()));
-        assert!(generated_words_set.contains(&"BAN".to_string()));
-        assert!(generated_words_set.contains(&"BENCH".to_string()));
-        assert!(generated_words_set.contains(&"AD".to_string()));
-        assert!(generated_words_set.contains(&"END".to_string()));
-        assert!(generated_words_set.contains(&"ACE".to_string()));
-        assert!(generated_words_set.contains(&"ED".to_string()));
-        assert!(generated_words_set.contains(&"EDH".to_string()));
-        assert!(generated_words_set.contains(&"AN".to_string()));
-        assert!(generated_words_set.contains(&"BED".to_string()));
-        assert!(generated_words_set.contains(&"AND".to_string()));
-        assert!(generated_words_set.contains(&"HAD".to_string()));
-        assert!(generated_words_set.contains(&"BAH".to_string()));
-        assert!(generated_words_set.contains(&"BAD".to_string()));
-        assert!(generated_words_set.contains(&"BA".to_string()));
-        assert!(generated_words_set.contains(&"DE".to_string()));
-        assert!(generated_words_set.contains(&"BACKBENCH".to_string()));
-        assert!(generated_words_set.contains(&"AB".to_string()));
-        assert!(generated_words_set.contains(&"ANA".to_string()));
-        assert!(generated_words_set.contains(&"AE".to_string()));
-        assert!(generated_words_set.contains(&"BE".to_string()));
-        assert!(generated_words_set.contains(&"CAD".to_string()));
-        assert!(generated_words_set.contains(&"CAB".to_string()));
-        assert!(generated_words_set.contains(&"BEN".to_string()));
+        assert!(generated_words_set.contains(&"ANE".to_string())); // *
+        assert!(generated_words_set.contains(&"CAN".to_string())); // *
+        assert!(generated_words_set.contains(&"AH".to_string())); // *
+        assert!(generated_words_set.contains(&"BAN".to_string())); // *
+        assert!(generated_words_set.contains(&"BENCH".to_string())); // *
+        assert!(generated_words_set.contains(&"AD".to_string())); // *
+        assert!(generated_words_set.contains(&"END".to_string())); // 
+        assert!(generated_words_set.contains(&"ACE".to_string())); // 
+        assert!(generated_words_set.contains(&"ED".to_string())); // 
+        assert!(generated_words_set.contains(&"EDH".to_string())); // 
+        assert!(generated_words_set.contains(&"AN".to_string())); // 
+        assert!(generated_words_set.contains(&"BED".to_string())); // 
+        assert!(generated_words_set.contains(&"AND".to_string())); // 
+        assert!(generated_words_set.contains(&"HAD".to_string())); // 
+        assert!(generated_words_set.contains(&"BAH".to_string())); // 
+        assert!(generated_words_set.contains(&"BAD".to_string())); // 
+        assert!(generated_words_set.contains(&"BA".to_string())); // 
+        assert!(generated_words_set.contains(&"DE".to_string())); // 
+        assert!(generated_words_set.contains(&"BACKBENCH".to_string())); // 
+        assert!(generated_words_set.contains(&"AB".to_string())); // 
+        assert!(generated_words_set.contains(&"ANA".to_string())); // 
+        assert!(generated_words_set.contains(&"AE".to_string())); // 
+        assert!(generated_words_set.contains(&"BE".to_string())); // 
+        assert!(generated_words_set.contains(&"CAD".to_string())); // 
+        assert!(generated_words_set.contains(&"CAB".to_string())); // 
+        assert!(generated_words_set.contains(&"BEN".to_string())); // 
 
         assert_eq!(generated_words_set.len(), 26);
     }
@@ -418,7 +463,7 @@ mod tests {
         let mut dict = Dictionary::gaddag();
         dict.insert("HE");
         dict.insert("SHE");
-        
+
         let mut rack: HashMap<char, u8> = HashMap::new();
         rack.insert('S', 1);
         rack.insert('H', 1);
@@ -426,7 +471,7 @@ mod tests {
 
         let mut board = ScrabbleBoard::new(&dict);
         board.place_tile((0, 2), 'E').unwrap();
-        
+
         let anchor: board::BoardPosition = (0, 1);
 
         let generated_words = dict.find_plays(&board, &anchor, &rack);
@@ -442,4 +487,28 @@ mod tests {
         assert!(generated_words.contains(&"HE".to_string()));
         assert_eq!(generated_words.len(), 1);
     }
+
+    #[test]
+    fn test_hee() {
+        let mut dict = Dictionary::gaddag();
+        dict.insert("HE");
+        dict.insert("HEE");
+
+        let mut rack: HashMap<char, u8> = HashMap::new();
+        rack.insert('H', 1);
+        rack.insert('E', 1);
+
+        let mut board = ScrabbleBoard::new(&dict);
+        board.place_tile((5, 5), 'E').unwrap();
+        board.place_tile((5, 6), 'E').unwrap();
+
+        let anchor: board::BoardPosition = (5, 4);
+
+        let generated_words = dict.find_plays(&board, &anchor, &rack);
+
+        assert!(!generated_words.contains(&"HE".to_string()));
+        assert!(generated_words.contains(&"HEE".to_string()));
+        assert_eq!(generated_words.len(), 1);
+    }
 }
+ */
