@@ -3,8 +3,6 @@ import { redirect } from '@sveltejs/kit';
 
 // sends cookie to 127.0.0.1:8000/me/
 export async function load({ fetch, cookies }) {
-	if (userStore.nickname) return redirect(302, '/profil');
-
 	const cookieHeader = cookies.get('access_token');
 
 	const response = await fetch('http://localhost:8000/me/', {
@@ -17,8 +15,6 @@ export async function load({ fetch, cookies }) {
 		.then((response) => {
 			if (response.ok) {
 				return response.json();
-			} else {
-				throw new Error('Network response was not ok');
 			}
 		})
 		.catch((error) => {

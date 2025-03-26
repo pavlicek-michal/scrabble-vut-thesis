@@ -30,7 +30,7 @@
 				<img src={gameInfo?.playerTwo?.profilePicture} alt="" width="40" />
 				<div>
 					<span class="player-name">{gameInfo?.playerTwo?.name}</span>
-					<span class="player-rating">{gameInfo?.playerTwo?.elo}</span>
+					<span class="player-rating">Elo: {gameInfo?.playerTwo?.elo}</span>
 				</div>
 			</div>
 			<hr />
@@ -66,7 +66,15 @@
 			</span> souhlásek):
 		</span>
 		<br />
-		<p class="letter-distribution">AAA ÁÁ BBB CC Č D Ď EEE Ě É</p>
+		<p class="letter-distribution">
+			AAAAA&nbsp;&nbsp; ÁÁ&nbsp;&nbsp; BB&nbsp;&nbsp; CCC&nbsp;&nbsp; Č&nbsp;&nbsp; DDD&nbsp;&nbsp;
+			Ď&nbsp;&nbsp; EEEEE&nbsp;&nbsp; ÉÉ&nbsp;&nbsp; ĚĚ&nbsp;&nbsp; F&nbsp;&nbsp; G&nbsp;&nbsp;
+			HHH&nbsp;&nbsp; IIII&nbsp;&nbsp; ÍÍÍ&nbsp;&nbsp; JJ&nbsp;&nbsp; KKK&nbsp;&nbsp;
+			LLL&nbsp;&nbsp; MMM&nbsp;&nbsp; NNNNN&nbsp;&nbsp; Ň&nbsp;&nbsp; OOOOOO&nbsp;&nbsp;
+			Ó&nbsp;&nbsp; PPP&nbsp;&nbsp; RRR &nbsp;&nbsp; ŘŘ&nbsp;&nbsp; SSSS&nbsp;&nbsp; ŠŠ&nbsp;&nbsp;
+			TTTT&nbsp;&nbsp; Ť&nbsp;&nbsp; UUU&nbsp;&nbsp; Ú&nbsp;&nbsp; Ů&nbsp;&nbsp; VVVV&nbsp;&nbsp;
+			X&nbsp;&nbsp; YY&nbsp;&nbsp; ÝÝ&nbsp;&nbsp; ZZ&nbsp;&nbsp; Ž
+		</p>
 	</div>
 	<div class="move-history">
 		<img
@@ -134,6 +142,7 @@
 	.player-name {
 		font-size: 1.1rem;
 		font-weight: 500;
+		color: #333;
 	}
 	.player-rating {
 		font-size: 0.95rem;

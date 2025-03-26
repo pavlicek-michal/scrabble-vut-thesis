@@ -6,11 +6,11 @@
 	import { redirect } from '@sveltejs/kit';
 	import { onDestroy, onMount } from 'svelte';
 
-	function searchGame(nickname) {
+	function searchGame(id) {
 		fetch('http://localhost:8000/matchmake', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ id: nickname })
+			body: JSON.stringify({ id: id })
 		})
 			.then((response) => response.json())
 			.then((data) => {
@@ -27,10 +27,7 @@
 	let ws;
 	onMount(() => {
 		// randomly generate a nickname
-		if (!userStore.nickname) {
-			userStore.nickname = 'Host-' + Math.random().toString(36).substring(2, 12);
-		}
-		ws = new WebSocket(`ws://127.0.0.1:8000/ws/connect/${userStore.nickname}`);
+		ws = new WebSocket(`ws://127.0.0.1:8000/ws/connect/${userStore.id}`);
 		ws.onopen = () => {};
 		ws.onmessage = (event) => {
 			const data = JSON.parse(event.data);
@@ -51,7 +48,7 @@
 			failedMilestone = 0;
 		};
 
-		searchGame(userStore.nickname);
+		searchGame(userStore.id);
 	});
 
 	onDestroy(() => {

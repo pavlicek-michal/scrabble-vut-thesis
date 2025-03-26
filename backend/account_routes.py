@@ -96,10 +96,10 @@ async def login(
         key="access_token",
         value=access_token,
         httponly=True,
-        samesite="Strict",
-        secure=True,
+        samesite="Lax",
+        secure=False,
         path="/",
-        domain="localhost",
+        domain=None,
         max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
     )
     return response
@@ -112,6 +112,7 @@ from fastapi import Request
 async def get_current_user(
     request: Request,  # Accepts HTTP request to read cookies
     db: AsyncSession = Depends(get_db),
+    access_token=None,
 ):
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -120,15 +121,20 @@ async def get_current_user(
     )
 
     # Try to get token from cookies
-    token = request.cookies.get("access_token")  # Look for the token in cookies
+    if request == None:
+        token = access_token
+    else:
+        token = request.cookies.get("access_token")  # Look for the token in cookies
     if token is None:
         raise credentials_exception  # No token found, reject request
 
     # Decode and verify JWT token
     try:
+        print("Token: ", token)
         payload = decode_access_token(token)  # Add your decoding function
         email: str = payload.get("sub")
     except Exception as e:
+        print("Credentials exception:", e)
         raise credentials_exception  # Token decoding failed
 
     if email is None:

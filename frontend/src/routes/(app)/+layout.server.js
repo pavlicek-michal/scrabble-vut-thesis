@@ -7,7 +7,6 @@ export async function load({ fetch, cookies }) {
 			user: null
 		};
 	}
-	console.log('Loading user data...');
 
 	const response = await fetch('http://localhost:8000/me/', {
 		method: 'GET',

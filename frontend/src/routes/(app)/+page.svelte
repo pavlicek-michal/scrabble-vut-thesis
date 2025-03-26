@@ -30,10 +30,15 @@
 			<h1>Zahrej si</h1>
 			<img src="skrebl.png" alt="" />
 			<p>Nejnovější platforma pro online hraní a analýzu Scrabble v České republice.</p>
-			<a href="/hledani-hry">Hrát jako host</a>
-			<a href="">Analyzovat hru</a>
-			<a href="/registrace">Zaregistrovat se</a>
-			<a href="/prihlaseni">Přihlásit se</a>
+			{#if userStore.nickname}
+				<a href="/hledani-hry">Najít hru</a>
+				<a href="">Analyzovat hru</a>
+			{:else}
+				<a href="/hledani-hry">Hrát jako host</a>
+				<a href="">Analyzovat hru</a>
+				<a href="/registrace">Zaregistrovat se</a>
+				<a href="/prihlaseni">Přihlásit se</a>
+			{/if}
 		</div>
 	</section>
 </div>
