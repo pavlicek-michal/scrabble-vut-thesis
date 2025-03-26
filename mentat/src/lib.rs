@@ -8,105 +8,58 @@ pub mod gaddag2;
 pub mod notation;
 pub mod trie;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap};
 use std::error::Error;
-use std::fs;
+use std::fs::{self};
 
-use gaddag2::GADDAGNode;
-// use gaddag::GADDAGNode;
 use board_alt::ScrabbleBoard;
 use dictionary::Dictionary;
 
 pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
-    if false {
-        let dict_file = fs::read_to_string(config.dict_path)?;
-        let mut dictionary = Dictionary::gaddag();
+    let dict_file = fs::read_to_string(config.dict_path)?;
+    let mut dict = Dictionary::gaddag();
 
-        for word in dict_file.lines() {
-            // word to uppercase
-            let word = word.to_uppercase();
-
-            dictionary.insert(word.as_str());
+    let mut i = 0;
+    for word in dict_file.lines() {
+        if i % 10000 == 0 {
+            println!("Loaded {} words", i);
         }
+        i += 1;
+        // word to uppercase
+        let word = word.to_uppercase();
 
-        println!("The dict has {} nodes", dictionary.len());
-
-        board::demo_scrabble_board(&dictionary);
-
-        notation::load_game_from_file("./recorded_games/hasty_walton.gdg");
-
-        let mut dict = Dictionary::GADDAG(GADDAGNode::new());
-        dict.insert("HELLO");
+        dict.insert(word.as_str());
     }
 
-    let mut dict = Dictionary::gaddag();
-    dict.insert("CAN");
-    dict.insert("ANE");
-    dict.insert("AH");
-    dict.insert("BAN");
-    dict.insert("BENCH");
-    dict.insert("AD");
-    dict.insert("END");
-    dict.insert("ACE");
-    dict.insert("ED");
-    dict.insert("EDH");
-    dict.insert("BED");
-    dict.insert("AND");
-    dict.insert("HAD");
-    dict.insert("BAH");
-    dict.insert("AN");
-    dict.insert("BAD");
-    dict.insert("BA");
-    dict.insert("DE");
-    dict.insert("BACKBENCH");
-    dict.insert("AB");
-    dict.insert("ANA");
-    dict.insert("AE");
-    dict.insert("BE");
-    dict.insert("CAD");
-    dict.insert("CAB");
-    dict.insert("BEN");
-    dict.insert("END");
-    dict.insert("ANB");
-    dict.insert("ABE");
-    dict.insert("PROBE");
-    
-    dict.insert("BY");
-    dict.insert("MY");
-    dict.insert("AY");
-    dict.insert("OY");
-    dict.insert("MU");
-    dict.insert("NU");
-    dict.insert("XU");
+    println!("The dict has {} nodes", dict.len());
+
+    /* let annotated_game = notation::load_game_from_file("./recorded_games/hasty_walton.gdg");
+    let mut board = board::ScrabbleBoard::new(&dict);
+    board.load_annotated_game(&annotated_game);
+    board.display(); */
 
     let mut rack: HashMap<char, u8> = HashMap::new();
-    rack.insert('B', 1);
-    rack.insert('A', 1);
-    rack.insert('C', 1);
+    rack.insert('M', 2);
+    rack.insert('A', 2);
+    rack.insert('T', 1);
     rack.insert('K', 1);
-    rack.insert('E', 1);
-    rack.insert('N', 1);
     rack.insert('H', 1);
-    rack.insert('D', 1);
-    rack.insert('G', 1);
-    rack.insert('P', 1);
-    rack.insert('R', 1);
     rack.insert('O', 1);
+    rack.insert('J', 1);
 
     let mut board = ScrabbleBoard::new(&dict);
-    board.place_tile((12, 0), 'A').unwrap();
-    board.place_tile((12, 6), 'B').unwrap();
-    board.place_tile((12, 7), 'E').unwrap();
-    board.place_tile((12, 9), 'C').unwrap();
-    board.place_tile((12, 13), 'D').unwrap();
-    board.place_tile((13, 1), 'U').unwrap();
-    board.place_tile((13, 2), 'Y').unwrap();
+    board.place_tile((6, 5), 'U').unwrap();
+    board.place_tile((7, 5), 'T').unwrap();
+
+    board = board.transpose();
 
     board.get_anchors();
 
     board.display();
 
-    dict.row_plays(&board, &rack);
+    dict.row_plays(&board, &rack, 4);
+    dict.row_plays(&board, &rack, 5);
+    dict.row_plays(&board, &rack, 6);
 
     Ok(())
 }
@@ -118,19 +71,95 @@ pub struct Config {
 
 impl Config {
     pub fn build(mut args: impl Iterator<Item = String>) -> Result<Config, &'static str> {
-        /* args.next();
+        args.next();
 
         let dict_path = match args.next() {
             Some(arg) => arg,
             None => return Err("Didn't get a dict file path"),
         };
-        */
 
-        let dict_path = "maly_slovnic.dic".to_string();
         Ok(Config { dict_path })
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_complex() {
+        let mut dict = Dictionary::gaddag();
+        dict.insert("CAN");
+        dict.insert("ANE");
+        dict.insert("AH");
+        dict.insert("BAN");
+        dict.insert("BENCH");
+        dict.insert("AD");
+        dict.insert("END");
+        dict.insert("ACE");
+        dict.insert("ED");
+        dict.insert("EDH");
+        dict.insert("BED");
+        dict.insert("AND");
+        dict.insert("HAD");
+        dict.insert("BAH");
+        dict.insert("AN");
+        dict.insert("BAD");
+        dict.insert("BA");
+        dict.insert("DE");
+        dict.insert("BACKBENCH");
+        dict.insert("AB");
+        dict.insert("ANA");
+        dict.insert("AE");
+        dict.insert("BE");
+        dict.insert("CAD");
+        dict.insert("CAB");
+        dict.insert("BEN");
+        dict.insert("END");
+        dict.insert("ANB");
+        dict.insert("ABE");
+        dict.insert("PROBE");
+        
+        dict.insert("BY");
+        dict.insert("MY");
+        dict.insert("AY");
+        dict.insert("OY");
+        dict.insert("MU");
+        dict.insert("NU");
+        dict.insert("XU");
+
+        let mut rack: HashMap<char, u8> = HashMap::new();
+        rack.insert('B', 1);
+        rack.insert('A', 1);
+        rack.insert('C', 1);
+        rack.insert('K', 1);
+        rack.insert('E', 1);
+        rack.insert('N', 1);
+        rack.insert('H', 1);
+        rack.insert('D', 1);
+        rack.insert('G', 1);
+        rack.insert('P', 1);
+        rack.insert('R', 1);
+        rack.insert('O', 1);
+
+        let mut board = ScrabbleBoard::new(&dict);
+        board.place_tile((12, 0), 'A').unwrap();
+        board.place_tile((12, 6), 'B').unwrap();
+        board.place_tile((12, 7), 'E').unwrap();
+        board.place_tile((12, 9), 'C').unwrap();
+        board.place_tile((12, 13), 'D').unwrap();
+        board.place_tile((13, 1), 'U').unwrap();
+        board.place_tile((13, 2), 'Y').unwrap();
+
+        board.get_anchors();
+
+        board.display();
+
+        dict.row_plays(&board, &rack, 12);
+
+        assert_eq!(dict.len(), 37);
+    }
+}
 /* #[cfg(test)]
 mod tests {
     use super::*;
