@@ -1,7 +1,7 @@
 <script>
 	import Dialog from './Dialog.svelte';
 
-	let { isOpen = $bindable() } = $props();
+	let { isOpen = $bindable(), sendSkip } = $props();
 </script>
 
 <Dialog {isOpen}>
@@ -11,7 +11,14 @@
 		Pokud tah přeskočíš, bude na tahu protihráč. Pokud jsi si jistý, že nemáš žádnou možnost, jak
 		složit slovo, můžeš tah přeskočit.
 	</p>
-	<button id="skip-turn-confirm" class="dialog-button dialog-button-confirm">
+	<button
+		id="skip-turn-confirm"
+		class="dialog-button dialog-button-confirm"
+		onclick={() => {
+			sendSkip();
+			isOpen = false;
+		}}
+	>
 		Přeskočit tah
 	</button>
 	<button

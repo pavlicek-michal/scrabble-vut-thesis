@@ -9,7 +9,7 @@
 				<img src={gameInfo?.playerOne?.profilePicture} alt="" width="40" />
 				<div>
 					<span class="player-name">{gameInfo?.playerOne?.name}</span>
-					<span class="player-rating">Elo: {gameInfo?.playerOne?.elo}</span>
+					<span class="player-rating">Elo: -{false ? gameInfo?.playerOne?.elo : ''}</span>
 				</div>
 			</div>
 			<hr />
@@ -30,7 +30,7 @@
 				<img src={gameInfo?.playerTwo?.profilePicture} alt="" width="40" />
 				<div>
 					<span class="player-name">{gameInfo?.playerTwo?.name}</span>
-					<span class="player-rating">Elo: {gameInfo?.playerTwo?.elo}</span>
+					<span class="player-rating">Elo: -{false ? gameInfo?.playerOne?.elo : ''}</span>
 				</div>
 			</div>
 			<hr />
@@ -48,25 +48,28 @@
 		</div>
 	</div>
 	<div class="letter-bag">
-		<img
-			src="https://cdn-icons-png.flaticon.com/512/2662/2662503.png"
-			alt=""
-			class="icon"
-			width="24"
-		/>
-		<p class="bag-title">
-			Vak s písmeny (<span class="letters-remaining"
-				>{Math.max(gameInfo?.letters?.letterBag.replaceAll(' ', '').length - 7, 0)}</span
-			>):
-		</p>
+		<div class="card-header">
+			<img
+				src="https://cdn-icons-png.flaticon.com/512/2662/2662503.png"
+				alt=""
+				class="icon"
+				width="24"
+			/>
+			<p class="bag-title">
+				Vak s písmeny (<span class="letters-remaining"
+					>{Math.max(gameInfo?.letters?.letterBag?.replaceAll(' ', '').length - 7, 0)}</span
+				>):
+			</p>
+		</div>
 		<hr />
 		<span class="remaining-letters">
 			Zbývající písmena (<span class="vowels-remaining">
-				{gameInfo?.letters?.letterBag.replaceAll(' ', '').match(/[AEIOUYÝÍÝÁÉĚŮÚÓ]/gi)?.length || 0}
+				{gameInfo?.letters?.letterBag?.replaceAll(' ', '').match(/[AEIOUYÝÍÝÁÉĚŮÚÓ]/gi)?.length ||
+					0}
 			</span>
 			samohlásek,
 			<span class="consonants-remaining">
-				{gameInfo?.letters?.letterBag.replaceAll(' ', '').match(/[BCDFGHJKLMNPQRSTVXZŽŠČŘĎŤŇ]/gi)
+				{gameInfo?.letters?.letterBag?.replaceAll(' ', '').match(/[BCDFGHJKLMNPQRSTVXZŽŠČŘĎŤŇ]/gi)
 					?.length || 0}
 			</span> souhlásek):
 		</span>
@@ -76,23 +79,34 @@
 		</p>
 	</div>
 	<div class="move-history">
-		<img
-			src="https://cdn-icons-png.flaticon.com/512/3503/3503786.png"
-			alt=""
-			class="icon"
-			width="24"
-		/>
-		<p class="history-title">Historie tahů</p>
+		<div class="card-header">
+			<img
+				src="https://cdn-icons-png.flaticon.com/512/3503/3503786.png"
+				alt=""
+				class="icon"
+				width="24"
+			/>
+			<p class="history-title">Historie tahů</p>
+		</div>
 		<hr />
-		{#each gameInfo?.moveHistory as move}
-			<div class="move-history-item">
-				<span class="move-history-order">{move.order}.</span>
-				<span class="move-history-player">{move.player}</span>
-				<span class="move-history-word">{move.word}</span>
-				<span class="move-history-coords">{move.coords}</span>
-				<span class="move-history-points"> +{move.points}</span>
-			</div>
-		{/each}
+		<div class="move-history-list">
+			{#if gameInfo?.moveHistory.length == 0}
+				<p class="move-history-empty">Žádné tahy zatím nebyly.</p>
+			{/if}
+			{#each Array.from(gameInfo?.moveHistory).reverse() as move}
+				<div class="move-history-item">
+					<span class="move-history-order">{move.order}.</span>
+					<span class="move-history-player">{move.player}</span>
+					{#if move.moveType == 'PLAY' || !move.moveType}
+						<span class="move-history-word">{move.word?.toUpperCase()}</span>
+						<span class="move-history-coords">{move.coords}</span>
+						<span class="move-history-points"> +{move.points}</span>
+					{:else if move.moveType == 'PASS'}
+						<span class="move-history-word">PASS</span>
+					{/if}
+				</div>
+			{/each}
+		</div>
 	</div>
 	<div class="game-metadata">Kris Kros • Varianta PLUS • 20 minut</div>
 </section>
@@ -109,6 +123,8 @@
 		box-sizing: border-box;
 		padding: 20px;
 		user-select: text;
+
+		max-height: 600px;
 	}
 	.player-list {
 		display: grid;
@@ -215,6 +231,11 @@
 		color: #333;
 		vertical-align: middle;
 	}
+	.card-header {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
 	.remaining-letters {
 		font-size: 1rem;
 		font-weight: 400;
@@ -245,11 +266,27 @@
 		font-weight: 500;
 		color: #333;
 	}
+	.move-history {
+		display: flex;
+		flex-direction: column;
+		max-height: 100%;
+		overflow: hidden;
+	}
+	hr {
+		padding: 0;
+		margin: 10px 0;
+	}
+	.move-history-list {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		overflow: auto;
+	}
 	.move-history-item {
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		font-size: 1rem;
+		font-size: 18px;
 		font-weight: 400;
 		color: #444;
 	}

@@ -283,6 +283,10 @@
 	button:disabled {
 		cursor: not-allowed !important;
 	}
+	#confirm-play:disabled {
+		background-color: #ff2828f0 !important;
+		filter: brightness(50%) !important;
+	}
 	button:disabled:hover {
 		background-color: var(--primary) !important;
 	}

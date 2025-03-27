@@ -159,12 +159,16 @@
 	onfocus={() => {
 		if (placed || !yourTurn) return;
 	}}
+	class:justPlaced={tile.justPlaced}
 >
 	<div class="letter-score">{tile?.getValue()}</div>
 	{letter}
 </div>
 
 <style>
+	* {
+		user-select: none;
+	}
 	/* Kept styles unchanged since they might be referenced elsewhere */
 	.letter {
 		width: var(--enlarged-letter-size);
@@ -277,5 +281,10 @@
 
 	.placed {
 		outline: none !important;
+	}
+	.justPlaced {
+		background-color: #ffa500 !important;
+		border: 1px solid #c76e00 !important;
+		border-bottom: 8px solid #c76e00 !important;
 	}
 </style>

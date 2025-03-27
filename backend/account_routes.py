@@ -112,6 +112,7 @@ async def get_current_user(
     request: Request,  # Accepts HTTP request to read cookies
     db: AsyncSession = Depends(get_db),
     access_token=None,
+    raise_exceptions=True,
 ):
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -125,7 +126,10 @@ async def get_current_user(
     else:
         token = request.cookies.get("access_token")  # Look for the token in cookies
     if token is None:
-        raise credentials_exception  # No token found, reject request
+        if raise_exceptions:
+            raise credentials_exception  # No token found, reject request
+        else:
+            return None
 
     # Decode and verify JWT token
     try:
@@ -134,16 +138,25 @@ async def get_current_user(
         email: str = payload.get("sub")
     except Exception as e:
         print("Credentials exception:", e)
-        raise credentials_exception  # Token decoding failed
+        if raise_exceptions:
+            raise credentials_exception
+        else:
+            return None
 
     if email is None:
-        raise credentials_exception  # No email in payload, token is invalid
+        if raise_exceptions:
+            raise credentials_exception
+        else:
+            return None
 
     # Get user from database
     result = await db.execute(select(User).where(User.email == email))
     user = result.scalars().first()
     if user is None:
-        raise credentials_exception  # User does not exist in the database
+        if raise_exceptions:
+            raise credentials_exception
+        else:
+            return None
 
     return user
 

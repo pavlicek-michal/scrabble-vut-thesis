@@ -35,10 +35,15 @@ connections: Dict[str, WebSocket] = {}
 class WebSocketHandler:
     @staticmethod
     async def handle_connection(
-        websocket: WebSocket, game: Game, current_user: User, db: AsyncSession
+        websocket: WebSocket, current_user: User, db: AsyncSession, game_id: str
     ):
         """Manage WebSocket connection for a player."""
         await websocket.accept()
+
+        game = await db.execute(
+            select(Game).where(Game.id == game_id).options(selectinload(Game.moves))
+        )
+        game = game.scalars().first()
 
         player1_id = game.player1_id
         player2_id = game.player2_id
@@ -109,7 +114,35 @@ class WebSocketHandler:
     ):
         """Handle incoming messages from players."""
         # Handle the message based on its type
-        if message["type"] == "resign":
+        if message["type"] == "skip":
+            # Add play to db
+            new_move = Move(
+                game_id=game.id,
+                player_id=current_user.id,
+                move_type="PASS",
+            )
+
+            # Notify the other player
+            opponent_id = player2_id if current_user.id == player1_id else player1_id
+
+            await connections[opponent_id].send_json(
+                {
+                    "type": "opponent_passed",
+                    "opponent_id": current_user.id,
+                }
+            )
+
+            db.add(new_move)
+            db.add(game)
+            try:
+                await db.commit()
+                await db.refresh(game)  # Refresh game object to get updated state
+            except Exception as e:
+                await db.rollback()
+                print(f"Database update failed: {e}")
+                return
+
+        elif message["type"] == "resign":
             # remove game id from active games
             game_id = game.id
             print(f"GameId {game_id}, active games: {active_games}")
@@ -120,13 +153,13 @@ class WebSocketHandler:
             await connections[player1_id].send_json(
                 {
                     "type": "game_over",
-                    "message": f"Player {current_user.nickname} has resigned.",
+                    "message": f"Hráč {current_user.nickname} hru vzdal.",
                 }
             )
             await connections[player2_id].send_json(
                 {
                     "type": "game_over",
-                    "message": f"Player {current_user.nickname} has resigned.",
+                    "message": f"Hráč {current_user.nickname} hru vzdal.",
                 }
             )
 
@@ -175,35 +208,44 @@ class WebSocketHandler:
             else:
                 game.player2_points += points
 
+            await db.refresh(game)  # Refresh game object to get updated state
+
             # Update letter bag and racks
-            played_tiles = message.get(
-                "playedTiles", ""
-            )  # Assuming client sends played tiles
+            played_tiles = message.get("playedTiles", "")
             if len(played_tiles) > len(game.letter_bag):
                 print("Not enough tiles in letter bag")
                 await db.rollback()
                 return
 
             # Update letter bag and racks
-            rack_letters = letter_bag[: len(message["playedTiles"])]
-            letter_bag = letter_bag[len(message["playedTiles"]) :]
-
+            letter_bag = game.letter_bag
+            is_player1 = current_user.id == game.player1_id
             player_rack: str = game.player1_rack if is_player1 else game.player2_rack
+            print(
+                f"Before move - Bag: {letter_bag}, Rack: {player_rack}, Played: {played_tiles}"
+            )
+
+            new_tiles = letter_bag[: len(played_tiles)]
+            updated_letter_bag = letter_bag[len(played_tiles) :]
 
             for tile in played_tiles:
                 letter = tile["letter"]
                 if letter in player_rack:
                     player_rack = player_rack.replace(letter, "", 1)
 
-            for letter in rack_letters:
+            for letter in new_tiles:
                 player_rack += letter
 
             # Update the game record in the database
-            game.letter_bag = letter_bag
+            game.letter_bag = updated_letter_bag
             if is_player1:
                 game.player1_rack = player_rack
             else:
                 game.player2_rack = player_rack
+
+            print(
+                f"After move - Bag: {game.letter_bag}, Rack: {player_rack}, New tiles: {new_tiles}"
+            )
 
             # Add the move and update game in database
             db.add(new_move)
@@ -232,6 +274,7 @@ class WebSocketHandler:
                     "word": word,
                     "row": row,
                     "col": col,
+                    "move_type": "PLAY",
                 }
             )
 
@@ -239,7 +282,7 @@ class WebSocketHandler:
             await connections[current_user.id].send_json(
                 {
                     "type": "rack_update",
-                    "rack": rack_letters,
+                    "rack": new_tiles,
                 }
             )
         else:
@@ -305,7 +348,7 @@ async def player_websocket_endpoint(
         )
 
     try:
-        await WebSocketHandler.handle_connection(websocket, game, current_user, db)
+        await WebSocketHandler.handle_connection(websocket, current_user, db, game_id)
     except WebSocketDisconnect:
         print(f"Player disconnected from game {game.id}")
 

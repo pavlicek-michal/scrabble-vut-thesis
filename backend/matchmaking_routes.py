@@ -34,10 +34,8 @@ class GameManager:
     @staticmethod
     def is_player_busy(player_id: PlayerId) -> bool:
         """Check if player is already in a game or waiting queue."""
-        print(waiting_players)
-        print(active_games)
         return player_id in waiting_players or any(
-            player_id in players for players in active_games.values()
+            str(player_id) in players for players in active_games.values()
         )
 
 
@@ -97,24 +95,25 @@ class MatchmakingService:
                 {"status": "matched", "game_id": game_id, "opponent_id": player1_id},
             )
 
+            # shuffle randomly the rack
+            letter_bag_list = list(
+                "AAAAAÁÁBBCCCČDDDĎEEEEEÉÉĚĚFGHHHIIIIÍÍÍJJKKKLLLMMMNNNNNŇOOOOOOÓPPPRRRŘŘSSSSŠŠTTTTŤUUUÚŮVVVVXYYÝÝZZŽ"
+            )
+            random.shuffle(letter_bag_list)
+            letter_bag_str = "".join(letter_bag_list)
             game = Game(
                 id=game_id,
                 player1_id=player1_id,
                 player2_id=player2_id,
             )
-            # shuffle randomly the rack
-            letter_bag_list = list(
-                "AAAAAÁÁBBCCCČDDDĎEEEEEÉÉĚĚFGHHHIIIIÍÍÍJJKKKLLLMMMNNNNNŇOOOOOOÓPPPRRRŘŘSSSSŠŠTTTTŤUUUÚŮVVVVXYYÝÝZZŽ"
-            )
-            random.shuffle(letter_bag_list)  # More idiomatic than sort with random key
-            game.letter_bag = "".join(letter_bag_list)
 
             # Generate initial racks for both players (7 letters each)
-            game.player1_rack = game.letter_bag[:7]
-            game.letter_bag = game.letter_bag[7:]
+            game.player1_rack = letter_bag_str[:7]
+            letter_bag_str = letter_bag_str[7:]
+            game.player2_rack = letter_bag_str[:7]
+            letter_bag_str = letter_bag_str[7:]
 
-            game.player2_rack = game.letter_bag[:7]
-            game.letter_bag = game.letter_bag[7:]
+            game.letter_bag = letter_bag_str
 
             db.add(game)
             await db.commit()

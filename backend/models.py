@@ -30,15 +30,7 @@ class Game(Base):
     player1_points = Column(Integer, default=0)
     player2_points = Column(Integer, default=0)
 
-    """
-        A (5×), Á (2×), B (2×), C (3×), Č (1×), D (3×), Ď (1×),
-        E (5×), É (2×), Ě (2×), F (1×), G (1×), H (3×), I (4×),
-        Í (3×), J (2×), K (3×), L (3×), M (3×), N (5×), Ň (1×),
-        O (6×), Ó (1×), P (3×), R (3×), Ř (2×), S (4×), Š (2×),
-        T (4×), Ť (1×), U (3×), Ú (1×), Ů (1×), V (4×), X (1×),
-        Y (2×), Ý (2×), Z (2×), Ž (1×)
-    """
-    letter_bag = Column(String)
+    letter_bag = Column(String, default="")
 
     player1_rack = Column(String, default="")
     player2_rack = Column(String, default="")

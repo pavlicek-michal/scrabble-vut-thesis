@@ -6,6 +6,16 @@
 	import { userStore } from '$lib/stores/userStore.svelte';
 	import { onMount } from 'svelte';
 
+	let { data } = $props();
+	console.log(data.game_id);
+
+	onMount(() => {
+		if (data.game_id) {
+			alert('Momentálně máš rozehranou hru! Po odkliknutí Tě do ní přesměrujeme.');
+			goto(`/hra?gameId=${data.game_id}`);
+		}
+	});
+
 	let tiles = [
 		new Tile('H', 1, 7, 5),
 		new Tile('R', 1, 7, 6),
@@ -29,13 +39,12 @@
 		<div class="quick-actions">
 			<h1>Zahrej si</h1>
 			<img src="skrebl.png" alt="" />
-			<p>Nejnovější platforma pro online hraní a analýzu Scrabble v České republice.</p>
+			<p>Bakalářská práce Michala Pavlíčka, studenta VUT FIT v Brně.</p>
 			{#if userStore.nickname}
-				<a href="/hledani-hry">Najít hru</a>
+				<a href="/hledani-hry">Najít online hru</a>
 				<a href="">Analyzovat hru</a>
+				<a href="">Hra proti počítači</a>
 			{:else}
-				<a href="/hledani-hry">Hrát jako host</a>
-				<a href="">Analyzovat hru</a>
 				<a href="/registrace">Zaregistrovat se</a>
 				<a href="/prihlaseni">Přihlásit se</a>
 			{/if}
