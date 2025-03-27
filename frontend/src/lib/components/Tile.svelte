@@ -152,9 +152,7 @@
 	aria-grabbed={isDragging}
 	role="button"
 	tabindex="0"
-	style="transform: translate({$tilePosition.x}px, {$tilePosition.y}px); background-color: {placed
-		? 'orange'
-		: ''};"
+	style="transform: translate({$tilePosition.x}px, {$tilePosition.y}px);"
 	onmouseover={() => {
 		if (placed || !yourTurn) return;
 	}}
@@ -218,6 +216,9 @@
 		border-radius: 3px;
 		opacity: 1;
 
+		user-select: none;
+		pointer-events: none;
+
 		z-index: 1000;
 		transition: opacity 0.15s ease;
 	}
@@ -259,6 +260,12 @@
 		margin-top: -8px !important;
 	}
 
+	.on-board {
+		background-color: #1d9718 !important;
+		border: 1px solid var(--letter-green) !important;
+		border-bottom: 8px solid var(--letter-green) !important;
+	}
+
 	.on-board,
 	.placed {
 		width: var(--letter-size);
@@ -266,10 +273,6 @@
 		font-size: 20px;
 		position: relative;
 		z-index: 100;
-
-		background-color: #1d9718;
-		border: 1px solid var(--letter-green);
-		border-bottom: 8px solid var(--letter-green);
 	}
 
 	.placed {

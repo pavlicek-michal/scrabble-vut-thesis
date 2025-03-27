@@ -72,6 +72,15 @@ export function findAllWords(board, tileObjects) {
 	let words = [];
 	let wordsCoords = [];
 
+	let scrabbleNotation = {
+		word: '',
+		coords: {
+			row: null,
+			col: null
+		},
+		points: 0,
+		direction: ''
+	};
 	if (direction == 'horizontal') {
 		const originalStart = tiles[0].col;
 		const originalEnd = tiles[tiles.length - 1].col;
@@ -82,12 +91,24 @@ export function findAllWords(board, tileObjects) {
 			wordStart--;
 		}
 
+		// wordStart must be converted to letter coordinate
+		scrabbleNotation.coords.row = row;
+		scrabbleNotation.coords.col = wordStart;
+		scrabbleNotation.direction = 'horizontal';
+
 		let horizontalWord = '';
 		let horizontalWordCoords = [];
 		let currCol = wordStart;
 		while (currCol < BOARD_SIZE && boardCopy[row][currCol] !== 0) {
 			horizontalWord += boardCopy[row][currCol];
 			horizontalWordCoords.push({ row, col: currCol });
+
+			if (board[row][currCol] !== 0) {
+				scrabbleNotation.word += board[row][currCol].toLowerCase();
+			} else {
+				scrabbleNotation.word += boardCopy[row][currCol].toUpperCase();
+			}
+
 			currCol++;
 		}
 		// horizontal word is finished
@@ -129,12 +150,24 @@ export function findAllWords(board, tileObjects) {
 			wordStart--;
 		}
 
+		// wordStart must be converted to letter coordinate
+		scrabbleNotation.coords.row = wordStart;
+		scrabbleNotation.coords.col = col;
+		scrabbleNotation.direction = 'vertical';
+
 		let verticalWord = '';
 		let verticalWordCoords = [];
 		let currRow = wordStart;
 		while (currRow < BOARD_SIZE && boardCopy[currRow][col] !== 0) {
 			verticalWord += boardCopy[currRow][col];
 			verticalWordCoords.push({ row: currRow, col });
+
+			if (board[currRow][col] !== 0) {
+				scrabbleNotation.word += board[currRow][col].toLowerCase();
+			} else {
+				scrabbleNotation.word += boardCopy[currRow][col].toUpperCase();
+			}
+
 			currRow++;
 		}
 
@@ -165,5 +198,5 @@ export function findAllWords(board, tileObjects) {
 	}
 
 	console.log('Words found:', words);
-	return { words, wordsCoords };
+	return { words, wordsCoords, scrabbleNotation };
 }

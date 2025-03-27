@@ -45,6 +45,8 @@
 		font-weight: 500;
 
 		text-align: center;
+
+		color: #333;
 	}
 
 	:global(.dialog-text) {
@@ -53,6 +55,8 @@
 
 		font-weight: 400;
 		font-size: 1rem;
+
+		color: #333;
 	}
 	:global(.dialog-button) {
 		padding: 15px;

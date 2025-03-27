@@ -3,6 +3,7 @@ from typing import Annotated, Dict, List, Set, Tuple
 from fastapi import (
     APIRouter,
     Cookie,
+    HTTPException,
     Query,
     WebSocket,
     WebSocketDisconnect,
@@ -12,12 +13,14 @@ from fastapi import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
+from sqlalchemy.orm import selectinload
 
 import uuid
 
 from db import get_db
-from models import Game, User
+from models import Game, Move, User
 from account_routes import get_current_user
+from matchmaking_routes import active_games
 
 game_router = APIRouter()
 
@@ -26,26 +29,7 @@ GameId = str
 PlayerId = str
 PlayerPair = Tuple[PlayerId, PlayerId]
 
-active_games: Dict[GameId, PlayerPair] = {}
-waiting_players: List[PlayerId] = []
 connections: Dict[str, WebSocket] = {}
-
-
-class GameManager:
-    @staticmethod
-    def start_new_game(player1_id: PlayerId, player2_id: PlayerId) -> GameId:
-        """Create a new game instance between two players."""
-        game_id = str(uuid.uuid4())
-        active_games[game_id] = (player1_id, player2_id)
-
-        return game_id
-
-    @staticmethod
-    def is_player_busy(player_id: PlayerId) -> bool:
-        """Check if player is already in a game or waiting queue."""
-        return player_id in waiting_players or any(
-            player_id in players for players in active_games.values()
-        )
 
 
 class WebSocketHandler:
@@ -60,6 +44,7 @@ class WebSocketHandler:
         player2_id = game.player2_id
         game_id = game.id
         letter_bag = game.letter_bag
+        move_count = len(game.moves)
 
         """
             Types:
@@ -69,19 +54,31 @@ class WebSocketHandler:
                 * rack_update
         """
         if player1_id == current_user.id:
-            await websocket.send_json(
-                {
-                    "type": "your_turn",
-                    "message": f"It's your turn, {current_user.nickname}.",
-                }
-            )
+            if move_count % 2 == 0:
+                await websocket.send_json(
+                    {
+                        "type": "your_turn",
+                    }
+                )
+            else:
+                await websocket.send_json(
+                    {
+                        "type": "opponent_turn",
+                    }
+                )
         elif player2_id == current_user.id:
-            await websocket.send_json(
-                {
-                    "type": "opponent_turn",
-                    "message": f"It's your opponent's turn, {current_user.nickname}.",
-                }
-            )
+            if move_count % 2 == 1:
+                await websocket.send_json(
+                    {
+                        "type": "your_turn",
+                    }
+                )
+            else:
+                await websocket.send_json(
+                    {
+                        "type": "opponent_turn",
+                    }
+                )
 
         try:
             while True:
@@ -99,8 +96,6 @@ class WebSocketHandler:
                 )
         except WebSocketDisconnect:
             print(f"Someone from game {game_id} disconnected.")
-            if game_id in waiting_players:
-                waiting_players.remove(game_id)
 
     @staticmethod
     async def handle_incoming_message(
@@ -114,33 +109,118 @@ class WebSocketHandler:
     ):
         """Handle incoming messages from players."""
         # Handle the message based on its type
-        if message["type"] == "play":
-            print(
-                f"Player {message['playerId']} played tiles {message['playedTiles']} for {message['points']} with main_word {message['mainWord']}."
+        if message["type"] == "resign":
+            # remove game id from active games
+            game_id = game.id
+            print(f"GameId {game_id}, active games: {active_games}")
+            if game_id in active_games:
+                del active_games[game_id]
+
+            # Notify both players about the resignation
+            await connections[player1_id].send_json(
+                {
+                    "type": "game_over",
+                    "message": f"Player {current_user.nickname} has resigned.",
+                }
+            )
+            await connections[player2_id].send_json(
+                {
+                    "type": "game_over",
+                    "message": f"Player {current_user.nickname} has resigned.",
+                }
             )
 
-            # Determine the opponent and update racks accordingly
-            if current_user.id == player1_id:
-                opponent_id = player2_id
-            elif current_user.id == player2_id:
-                opponent_id = player1_id
+        elif message["type"] == "play":
+            print(message)
+
+            # Extract move details from scrabbleNotation
+            scrabble_notation = message["scrabbleNotation"]
+            word = scrabble_notation["word"]
+            row = scrabble_notation["coords"]["row"]
+            col = scrabble_notation["coords"]["col"]
+            direction = scrabble_notation["direction"]
+            points = scrabble_notation["points"]
+
+            # Create a readable move string for logging
+            move_str = f"{word} {row}{col} +{points}"
+            print(f"Player {message['playerId']} played move \"{move_str}\".")
+
+            # Verify player is part of the game
+            player1_id = game.player1_id
+            player2_id = game.player2_id
+
+            if current_user.id not in (player1_id, player2_id):
+                print("Invalid player for this game")
+                return
+
+            # Determine which player and their opponent
+            is_player1 = current_user.id == player1_id
+            opponent_id = player2_id if is_player1 else player1_id
+
+            # Create new Move object
+            new_move = Move(
+                game_id=game.id,
+                row=row,
+                col=col,
+                direction=direction,
+                points=points,
+                word=word,
+                move_type="PLAY",
+                player_id=current_user.id,
+            )
+
+            # Update points
+            if is_player1:
+                game.player1_points += points
             else:
-                return  # Invalid game state
+                game.player2_points += points
+
+            # Update letter bag and racks
+            played_tiles = message.get(
+                "playedTiles", ""
+            )  # Assuming client sends played tiles
+            if len(played_tiles) > len(game.letter_bag):
+                print("Not enough tiles in letter bag")
+                await db.rollback()
+                return
 
             # Update letter bag and racks
             rack_letters = letter_bag[: len(message["playedTiles"])]
             letter_bag = letter_bag[len(message["playedTiles"]) :]
 
-            # Update the game record in the database
-            game.letter_bag = letter_bag  # Modify the ORM object
+            player_rack: str = game.player1_rack if is_player1 else game.player2_rack
 
+            for tile in played_tiles:
+                letter = tile["letter"]
+                if letter in player_rack:
+                    player_rack = player_rack.replace(letter, "", 1)
+
+            for letter in rack_letters:
+                player_rack += letter
+
+            # Update the game record in the database
+            game.letter_bag = letter_bag
+            if is_player1:
+                game.player1_rack = player_rack
+            else:
+                game.player2_rack = player_rack
+
+            # Add the move and update game in database
+            db.add(new_move)
             db.add(game)
+
             try:
-                await db.commit()  # Commit the changes
-                await db.refresh(game)  # Refresh to get the latest state
+                await db.commit()
+                await db.refresh(game)  # Refresh game object to get updated state
+                print(f"Move recorded successfully: {move_str}")
+
+                # Optionally notify opponent
+                # await notify_opponent(opponent_id, game, new_move)
+
             except Exception as e:
-                await db.rollback()  # Roll back in case of an error
+                await db.rollback()
                 print(f"Database update failed: {e}")
+                return
 
             # Notify opponent
             await connections[opponent_id].send_json(
@@ -149,6 +229,9 @@ class WebSocketHandler:
                     "opponent_id": current_user.id,
                     "played_tiles": message["playedTiles"],
                     "points": message["points"],
+                    "word": word,
+                    "row": row,
+                    "col": col,
                 }
             )
 
@@ -235,21 +318,72 @@ async def get_game(
 ):
     print(f"player {current_user.nickname} is trying to get game {game_id} info.")
 
-    game = await db.execute(select(Game).where(Game.id == game_id))
-    game = game.scalars().first()
+    # Get game with moves pre-loaded
+    game_result = await db.execute(
+        select(Game)
+        .options(selectinload(Game.moves))  # Eager load moves
+        .where(Game.id == game_id)
+    )
+    game = game_result.scalars().first()
 
-    rack = ""
+    if not game:
+        raise HTTPException(status_code=404, detail="Game not found")
 
+    # Determine player's rack and validate participation
+    opponent_nickname = None
     if current_user.id == game.player1_id:
         rack = game.player1_rack
+        opponent_nickname = game.player2.nickname
     elif current_user.id == game.player2_id:
         rack = game.player2_rack
+        opponent_nickname = game.player1.nickname
     else:
-        raise ValueError("Player not found in the game.")
+        raise HTTPException(
+            status_code=403, detail="Player not authorized for this game"
+        )
+
+    # Format moves
+    moves_list = [
+        {
+            "id": move.id,
+            "row": move.row,
+            "col": move.col,
+            "direction": move.direction,
+            "points": move.points,
+            "word": move.word,
+            "move_type": move.move_type,
+            "player_id": move.player_id,
+            "player_nickname": move.player.nickname,
+        }
+        for move in game.moves
+    ]
+
+    if current_user.id == game.player1_id:
+        letter_bag_sorted = sorted(game.letter_bag + game.player2_rack)
+        letter_bag = " ".join(letter_bag_sorted)
+    else:
+        letter_bag_sorted = sorted(game.letter_bag + game.player1_rack)
+        letter_bag = " ".join(letter_bag_sorted)
+
+    player_points = (
+        game.player1_points
+        if current_user.id == game.player1_id
+        else game.player2_points
+    )
+    opponent_points = (
+        game.player2_points
+        if current_user.id == game.player1_id
+        else game.player1_points
+    )
 
     return {
         "game_id": game.id,
         "player1_id": game.player1_id,
         "player2_id": game.player2_id,
+        "player_points": player_points,
+        "opponent_points": opponent_points,
+        "opponent_nickname": opponent_nickname,
         "rack": rack,
+        "moves": moves_list,
+        "letter_bag": letter_bag,
     }

@@ -192,6 +192,8 @@ export function isPlacementValid(tiles) {
 	const continuous = areTilesContinuous(sortedTiles);
 	const connects = doTilesConnect(tiles);
 
+	console.log(empty, aligned, continuous, connects);
+
 	return empty && aligned && continuous && connects;
 }
 
@@ -210,7 +212,7 @@ export function playTiles(tiles, dictionary) {
 
 	// find all words the newly placed tiles form
 	// check if the words are in the dictionary
-	let { words, wordsCoords } = findAllWords(scrabbleBoard, tiles);
+	let { words, wordsCoords, scrabbleNotation } = findAllWords(scrabbleBoard, tiles);
 	for (let word of words) {
 		if (!isWordInDict(word, dictionary)) {
 			console.log('Word ' + word + ' is not in the dictionary');
@@ -224,11 +226,14 @@ export function playTiles(tiles, dictionary) {
 	const word = getWordFromTiles(tiles);
 	placeWord(word, coords.row, coords.col, direction == 'vertical');
 
+	const points = calculateScore(wordsCoords, words);
+
+	scrabbleNotation.points = points;
 	// return score for the words played
 	return {
-		mainWord: word,
 		words: words,
-		points: calculateScore(wordsCoords, words),
-		playedTiles: playedTiles
+		points: points,
+		playedTiles: playedTiles,
+		scrabbleNotation: scrabbleNotation
 	};
 }

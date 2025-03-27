@@ -4,7 +4,7 @@
 
 <section class="game-sidebar">
 	<div class="player-list">
-		<div class="player-card player-one active">
+		<div class="player-card player-one" class:active={gameInfo?.yourTurn}>
 			<div class="player-details">
 				<img src={gameInfo?.playerOne?.profilePicture} alt="" width="40" />
 				<div>
@@ -15,9 +15,9 @@
 			<hr />
 			<div class="player-stats">
 				<div class="score-display">
-					<span class="score-value player-one-score">{gameInfo?.playerOne?.score}</span>
+					<span class="score-value player-one-score">{gameInfo?.playerOne?.points}</span>
 					<span class="score-bonus player-one-bonus">
-						+{gameInfo?.playerOne?.scoreRound}
+						+{gameInfo?.playerOne?.pointsRound}
 					</span>
 				</div>
 				<span class="timer player-one-time">
@@ -25,7 +25,7 @@
 				</span>
 			</div>
 		</div>
-		<div class="player-card player-two">
+		<div class="player-card player-two" class:active={!gameInfo?.yourTurn}>
 			<div class="player-details">
 				<img src={gameInfo?.playerTwo?.profilePicture} alt="" width="40" />
 				<div>
@@ -36,9 +36,9 @@
 			<hr />
 			<div class="player-stats">
 				<div class="score-display">
-					<span class="score-value player-two-score">{gameInfo?.playerTwo?.score}</span>
+					<span class="score-value player-two-score">{gameInfo?.playerTwo?.points}</span>
 					<span class="score-bonus player-two-bonus">
-						+{gameInfo?.playerTwo?.scoreRound}
+						+{gameInfo?.playerTwo?.pointsRound}
 					</span>
 				</div>
 				<span class="timer player-two-time">
@@ -55,25 +55,24 @@
 			width="24"
 		/>
 		<p class="bag-title">
-			Vak s písmeny (<span class="letters-remaining">{gameInfo?.letters?.remaining}</span>):
+			Vak s písmeny (<span class="letters-remaining"
+				>{Math.max(gameInfo?.letters?.letterBag.replaceAll(' ', '').length - 7, 0)}</span
+			>):
 		</p>
 		<hr />
 		<span class="remaining-letters">
-			Zbývající písmena (<span class="vowels-remaining">{gameInfo?.letters?.vowels}</span>
+			Zbývající písmena (<span class="vowels-remaining">
+				{gameInfo?.letters?.letterBag.replaceAll(' ', '').match(/[AEIOUYÝÍÝÁÉĚŮÚÓ]/gi)?.length || 0}
+			</span>
 			samohlásek,
 			<span class="consonants-remaining">
-				{gameInfo?.letters?.consonants}
+				{gameInfo?.letters?.letterBag.replaceAll(' ', '').match(/[BCDFGHJKLMNPQRSTVXZŽŠČŘĎŤŇ]/gi)
+					?.length || 0}
 			</span> souhlásek):
 		</span>
 		<br />
 		<p class="letter-distribution">
-			AAAAA&nbsp;&nbsp; ÁÁ&nbsp;&nbsp; BB&nbsp;&nbsp; CCC&nbsp;&nbsp; Č&nbsp;&nbsp; DDD&nbsp;&nbsp;
-			Ď&nbsp;&nbsp; EEEEE&nbsp;&nbsp; ÉÉ&nbsp;&nbsp; ĚĚ&nbsp;&nbsp; F&nbsp;&nbsp; G&nbsp;&nbsp;
-			HHH&nbsp;&nbsp; IIII&nbsp;&nbsp; ÍÍÍ&nbsp;&nbsp; JJ&nbsp;&nbsp; KKK&nbsp;&nbsp;
-			LLL&nbsp;&nbsp; MMM&nbsp;&nbsp; NNNNN&nbsp;&nbsp; Ň&nbsp;&nbsp; OOOOOO&nbsp;&nbsp;
-			Ó&nbsp;&nbsp; PPP&nbsp;&nbsp; RRR &nbsp;&nbsp; ŘŘ&nbsp;&nbsp; SSSS&nbsp;&nbsp; ŠŠ&nbsp;&nbsp;
-			TTTT&nbsp;&nbsp; Ť&nbsp;&nbsp; UUU&nbsp;&nbsp; Ú&nbsp;&nbsp; Ů&nbsp;&nbsp; VVVV&nbsp;&nbsp;
-			X&nbsp;&nbsp; YY&nbsp;&nbsp; ÝÝ&nbsp;&nbsp; ZZ&nbsp;&nbsp; Ž
+			{gameInfo?.letters?.letterBag}
 		</p>
 	</div>
 	<div class="move-history">
@@ -85,6 +84,15 @@
 		/>
 		<p class="history-title">Historie tahů</p>
 		<hr />
+		{#each gameInfo?.moveHistory as move}
+			<div class="move-history-item">
+				<span class="move-history-order">{move.order}.</span>
+				<span class="move-history-player">{move.player}</span>
+				<span class="move-history-word">{move.word}</span>
+				<span class="move-history-coords">{move.coords}</span>
+				<span class="move-history-points"> +{move.points}</span>
+			</div>
+		{/each}
 	</div>
 	<div class="game-metadata">Kris Kros • Varianta PLUS • 20 minut</div>
 </section>
@@ -125,7 +133,7 @@
 		gap: 10px;
 	}
 	.active {
-		background-color: var(--orange);
+		background-color: var(--primary) !important;
 	}
 	.player-details img {
 		width: 40px;
@@ -236,6 +244,14 @@
 		font-size: 1.1rem;
 		font-weight: 500;
 		color: #333;
+	}
+	.move-history-item {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		font-size: 1rem;
+		font-weight: 400;
+		color: #444;
 	}
 	.game-metadata {
 		margin-top: auto;

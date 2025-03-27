@@ -40,8 +40,6 @@ async def register(user: UserRegisterBody, db: AsyncSession = Depends(get_db)):
     )
     db_user = result.scalars().first()
 
-    print(f"DB user found: {db_user}")
-
     if db_user:
         raise HTTPException(
             status_code=400, detail="Email or nickname already registered"
@@ -87,6 +85,7 @@ async def login(
                     "id": user.id,
                     "email": user.email,
                     "nickname": user.nickname,
+                    "avatar": user.avatar,
                 },
             }
         ),
@@ -156,4 +155,73 @@ async def read_users_me(current_user: User = Depends(get_current_user)):
         "id": current_user.id,
         "email": current_user.email,
         "nickname": current_user.nickname,
+        "avatar": current_user.avatar,
+    }
+
+
+# TODO: delete later
+@account_router.post("/default/")
+async def create_default_users(db: AsyncSession = Depends(get_db)):
+    """Create two default users for testing purposes."""
+    default_users = [
+        {
+            "email": "okay@okay.okay",
+            "nickname": "OKay646",
+            "password": "Play",
+        },
+        {
+            "email": "michal@gmail.com",
+            "nickname": "Mrkevič",
+            "password": "1234",
+        },
+    ]
+
+    created_users = []
+
+    for user_data in default_users:
+        # Check if user already exists
+        result = await db.execute(
+            select(User).where(
+                (User.email == user_data["email"])
+                | (User.nickname == user_data["nickname"])
+            )
+        )
+        db_user = result.scalars().first()
+
+        if db_user:
+            print(f"Default user {user_data['email']} already exists, skipping")
+            created_users.append(
+                {"msg": f"User {user_data['email']} already exists", "id": db_user.id}
+            )
+            continue
+
+        # Create new user
+        hashed_password = get_password_hash(user_data["password"])
+        new_user = User(
+            email=user_data["email"],
+            hashed_password=hashed_password,
+            nickname=user_data["nickname"],
+        )
+        db.add(new_user)
+
+        try:
+            await db.commit()
+            await db.refresh(new_user)
+            print(f"Default user created: {new_user.email}")
+            created_users.append(
+                {"msg": "User registered successfully", "id": new_user.id}
+            )
+        except Exception as e:
+            await db.rollback()
+            print(f"Failed to create user {user_data['email']}: {e}")
+            created_users.append(
+                {
+                    "msg": f"Failed to create user {user_data['email']}: {str(e)}",
+                    "id": None,
+                }
+            )
+
+    return {
+        "default_users": created_users,
+        "message": "Default users creation process completed",
     }
