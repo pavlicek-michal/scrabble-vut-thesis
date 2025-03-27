@@ -26,9 +26,19 @@ export async function load({ fetch, url, request }) {
 	}
 	const body = await response.json();
 	const rack = body.rack;
+	const moves = body.moves;
+	const opponentNickname = body.opponent_nickname;
+	const letterBag = body.letter_bag;
+	const playerPoints = body.player_points;
+	const opponentPoints = body.opponent_points;
 
 	return {
 		rack,
-		gameId
+		gameId,
+		moves,
+		opponentNickname,
+		letterBag,
+		playerPoints,
+		opponentPoints
 	};
 }

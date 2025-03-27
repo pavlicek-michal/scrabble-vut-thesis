@@ -5,7 +5,12 @@
 
 <div class="header">
 	<div class="user-info">
-		<img src="profile1.jpg" alt="Guest Icon" />
+		<img
+			src={userStore.avatar
+				? userStore.avatar
+				: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/59/User-avatar.svg/2048px-User-avatar.svg.png'}
+			alt="Guest Icon"
+		/>
 		<span id="nickname">{userStore.nickname}</span>
 		<span id="elo">ELO: 1500</span>
 	</div>

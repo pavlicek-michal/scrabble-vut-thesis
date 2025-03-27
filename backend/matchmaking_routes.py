@@ -34,6 +34,8 @@ class GameManager:
     @staticmethod
     def is_player_busy(player_id: PlayerId) -> bool:
         """Check if player is already in a game or waiting queue."""
+        print(waiting_players)
+        print(active_games)
         return player_id in waiting_players or any(
             player_id in players for players in active_games.values()
         )

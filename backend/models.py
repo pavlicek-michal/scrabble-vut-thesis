@@ -10,6 +10,14 @@ class User(Base):
     nickname = Column(String, unique=True, index=True)
     email = Column(String, unique=True, index=True)
     hashed_password = Column(String, nullable=False)
+    avatar = Column(
+        String,
+        default="https://upload.wikimedia.org/wikipedia/commons/thumb/5/59/User-avatar.svg/2048px-User-avatar.svg.png",
+    )
+
+    moves = relationship(
+        "Move", back_populates="player", cascade="all, delete-orphan", lazy="selectin"
+    )
 
 
 class Game(Base):
@@ -19,12 +27,8 @@ class Game(Base):
     player1_id = Column(Integer, ForeignKey("users.id"), index=True)
     player2_id = Column(Integer, ForeignKey("users.id"), index=True)
 
-    player1_score = Column(Integer, default=0)
-    player2_score = Column(Integer, default=0)
-    player1_ready = Column(Integer, default=0)
-    player2_ready = Column(Integer, default=0)
-
-    # moves = relationship("Move", back_populates="game")
+    player1_points = Column(Integer, default=0)
+    player2_points = Column(Integer, default=0)
 
     """
         A (5×), Á (2×), B (2×), C (3×), Č (1×), D (3×), Ď (1×),
@@ -42,20 +46,29 @@ class Game(Base):
     player1 = relationship("User", foreign_keys=[player1_id], lazy="selectin")
     player2 = relationship("User", foreign_keys=[player2_id], lazy="selectin")
 
+    moves = relationship(
+        "Move", back_populates="game", cascade="all, delete-orphan", lazy="selectin"
+    )
+
 
 class Move(Base):
     __tablename__ = "moves"
 
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
-    game_id = Column(Integer, ForeignKey("games.id"), index=True)
-    player_id = Column(Integer, ForeignKey("users.id"), index=True)
+    game_id = Column(String, ForeignKey("games.id"), nullable=False, index=True)
 
-    word_played = Column(String)
-    rack_tiles_received = Column(String)
-    rack_tiles_exchanged = Column(String)
+    row = Column(Integer)  # Row coordinate
+    col = Column(
+        String
+    )  # Column coordinate (keeping as string since your example uses 'H')
+    direction = Column(String)  # "vertical" or "horizontal"
+    points = Column(Integer)
+    word = Column(String)
+    move_type = Column(String)  # To store PASS, EXCHANGE, RESIGN, or PLAY
+    player_id = Column(
+        Integer, ForeignKey("users.id")
+    )  # Track which player made the move
 
-    # either Place, Exchange, Pass, Skip or Resign
-    move_type = Column(String)
-
-    # game = relationship("Game", back_populates="moves")
-    # player = relationship("User", back_populates="moves")
+    # Relationships
+    game = relationship("Game", back_populates="moves", lazy="selectin")
+    player = relationship("User", lazy="selectin")

@@ -105,20 +105,30 @@
 			id="resign-game"
 			onclick={() => {
 				openDialog('resign');
-			}}>Rezignovat</button
+			}}
 		>
+			Rezignovat
+		</button>
 		<button
 			id="skip-turn"
 			onclick={() => {
 				openDialog('skip');
-			}}>Přeskočit</button
+			}}
+			class:opponentTurn={!yourTurn}
+			disabled={!yourTurn}
 		>
+			Přeskočit
+		</button>
 		<button
 			id="exchange-letters"
 			onclick={() => {
 				openDialog('exchange');
-			}}>Výměna</button
+			}}
+			class:opponentTurn={!yourTurn}
+			disabled={!yourTurn}
 		>
+			Výměna
+		</button>
 		<button
 			id="confirm-play"
 			onclick={() => {
@@ -128,13 +138,15 @@
 				);
 
 				if (result) {
-					let { mainWord, words, points, playedTiles } = result;
+					let { words, points, playedTiles, scrabbleNotation } = result;
 
 					moveTileOwnership();
 
-					sendPlayToOpponent(words, points, mainWord, playedTiles);
+					sendPlayToOpponent(words, points, playedTiles, scrabbleNotation);
 				}
 			}}
+			class:opponentTurn={!yourTurn}
+			disabled={!yourTurn}
 		>
 			Odeslat
 		</button>
@@ -265,8 +277,13 @@
 	#cancel-play:hover {
 		background-color: #ffcb2f;
 	}
-
 	.opponentTurn {
 		filter: brightness(50%) !important;
+	}
+	button:disabled {
+		cursor: not-allowed !important;
+	}
+	button:disabled:hover {
+		background-color: var(--primary) !important;
 	}
 </style>

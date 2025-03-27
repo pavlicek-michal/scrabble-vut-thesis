@@ -39,9 +39,12 @@
 					userStore.nickname = data.user.nickname;
 					userStore.email = data.user.email;
 					userStore.id = data.user.id;
+					userStore.avatar = data.user.avatar;
+					console.log('User store updated:', userStore);
 					localStorage.setItem('nickname', data.user.nickname);
 					localStorage.setItem('email', data.user.email);
 					localStorage.setItem('id', data.user.id);
+					localStorage.setItem('avatar', data.user.avatar);
 
 					goto('/');
 				})

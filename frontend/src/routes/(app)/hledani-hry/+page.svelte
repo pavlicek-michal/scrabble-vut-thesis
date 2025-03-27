@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import GameBoard from '$lib/components/GameBoard.svelte';
 	import UserHeader from '$lib/components/UserHeader.svelte';
+	import { createBoard } from '$lib/game/tilePlacement';
 	import { userStore } from '$lib/stores/userStore.svelte';
 	import { redirect } from '@sveltejs/kit';
 	import { onDestroy, onMount } from 'svelte';
@@ -40,6 +41,8 @@
 				startGame(data.game_id);
 				// close the WebSocket connection
 				ws.close();
+
+				createBoard();
 
 				goto(`/hra?gameId=${data.game_id}`);
 			}

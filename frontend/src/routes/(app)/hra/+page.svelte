@@ -8,8 +8,10 @@
 	import Rack from '$lib/components/Rack.svelte';
 	import { LETTER_VALUES } from '$lib/game/scoreCalculation.js';
 	import { onMount, onDestroy } from 'svelte';
-	import { Tile } from '$lib/game/tile';
+	import { createTile, Tile } from '$lib/game/tile';
 	import { userStore } from '$lib/stores/userStore.svelte';
+	import { setTile } from '$lib/game/tilePlacement.js';
+	import { goto } from '$app/navigation';
 
 	let { data } = $props();
 
@@ -41,7 +43,6 @@
 		console.log('Received message:', message);
 		switch (message.type) {
 			case 'message':
-				// gameInfo.moveHistory.push(message.data);
 				break;
 			case 'your_turn':
 				gameInfo.yourTurn = true;
@@ -50,7 +51,39 @@
 				gameInfo.yourTurn = false;
 				break;
 			case 'opponent_played':
-				console.log('Opponent played:', message);
+				for (let tile of message.played_tiles) {
+					const position = { row: tile.position.row, col: tile.position.col };
+					const letter = tile.letter;
+
+					const tileInstance = createTile(
+						letter,
+						LETTER_VALUES[letter],
+						position.row,
+						position.col
+					);
+					tiles.push(tileInstance);
+					tileInstance.place();
+					setTile(position.row, position.col, letter);
+				}
+				gameInfo.playerTwo.points += message.points;
+				gameInfo.playerTwo.pointsRound = message.points;
+				gameInfo.moveHistory.push({
+					order: gameInfo.moveHistory.length + 1,
+					player: data.opponentNickname,
+					word: message.word,
+					points: message.points,
+					coords:
+						message.direction == 'horizontal'
+							? parseInt(message.row) + 1 + String.fromCharCode(65 + parseInt(message.col))
+							: String.fromCharCode(65 + parseInt(message.col)) + (parseInt(message.row) + 1)
+				});
+				tiles = tiles;
+
+				// for each letter in message.word, remove it from gameInfo.letters.letterBag
+				for (let letter of message.word) {
+					gameInfo.letters.letterBag = gameInfo.letters.letterBag.replace(letter, '');
+				}
+
 				gameInfo.yourTurn = true;
 				break;
 			case 'rack_update':
@@ -60,6 +93,16 @@
 					const letter = message.rack[i];
 					addNewTile(letter);
 				}
+
+				// remove each new letter from gameInfo.letters.letterBag
+				for (let i = 0; i < message.rack.length; i++) {
+					const letter = message.rack[i];
+					gameInfo.letters.letterBag = gameInfo.letters.letterBag.replace(letter, '');
+				}
+				break;
+			case 'game_over':
+				alert('Game over! ' + message.message);
+				goto('/');
 				break;
 			default:
 				console.error('Unknown message type:', message.type);
@@ -87,23 +130,95 @@
 		}
 	});
 
-	function sendPlayToOpponent(words, points, mainWord, playedTiles) {
+	function sendPlayToOpponent(words, points, playedTiles, scrabbleNotation) {
 		ws.send(
 			JSON.stringify({
 				type: 'play',
 				words: words,
 				points: points,
-				mainWord: mainWord,
 				playedTiles: playedTiles,
-				playerId: userStore.id
+				playerId: userStore.id,
+				scrabbleNotation: scrabbleNotation
 			})
 		);
 
+		gameInfo.moveHistory.push({
+			order: gameInfo.moveHistory.length + 1,
+			player: userStore.nickname,
+			word: scrabbleNotation.word,
+			points: scrabbleNotation.points,
+			coords:
+				scrabbleNotation.direction == 'horizontal'
+					? scrabbleNotation.coords.row +
+						1 +
+						String.fromCharCode(65 + parseInt(scrabbleNotation.coords.col))
+					: String.fromCharCode(65 + parseInt(scrabbleNotation.coords.col)) +
+						(scrabbleNotation.coords.row + 1)
+		});
 		gameInfo.yourTurn = false;
+		gameInfo.playerOne.points += points;
+		gameInfo.playerOne.pointsRound = points;
 	}
 
 	let tiles = $state([]);
+	let gameInfo = $state({
+		yourTurn: false,
+		playerOne: {
+			name: userStore.nickname ? userStore.nickname : 'Host',
+			elo: 1234,
+			points: data.playerPoints,
+			pointsRound: 0,
+			timeRemaining: null,
+			profilePicture: userStore.avatar
+				? userStore.avatar
+				: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/59/User-avatar.svg/2048px-User-avatar.svg.png'
+		},
+		playerTwo: {
+			name: data.opponentNickname,
+			elo: 1321,
+			points: data.opponentPoints,
+			pointsRound: 0,
+			timeRemaining: null,
+			profilePicture:
+				'https://upload.wikimedia.org/wikipedia/commons/thumb/5/59/User-avatar.svg/2048px-User-avatar.svg.png'
+		},
+		letters: {
+			letterBag: data.letterBag
+		},
+		moveHistory: []
+	});
 
+	let order = 1;
+	for (const move of data?.moves) {
+		let currRow = parseInt(move.row);
+		let currCol = parseInt(move.col);
+		const direction = move.direction;
+
+		let historyMove = {
+			order: order++,
+			player: move.player_nickname,
+			word: move.word,
+			points: move.points,
+			coords:
+				move.direction == 'horizontal'
+					? move.row + 1 + String.fromCharCode(65 + parseInt(move.col))
+					: String.fromCharCode(65 + parseInt(move.col)) + (move.row + 1)
+		};
+		gameInfo.moveHistory.push(historyMove);
+		for (const letter of move.word) {
+			if (letter == letter.toUpperCase()) {
+				const tileInstance = createTile(letter, LETTER_VALUES[letter], currRow, currCol);
+				setTile(currRow, currCol, letter);
+				tileInstance.place();
+				tiles.push(tileInstance);
+			}
+			if (direction == 'horizontal') {
+				currCol++;
+			} else {
+				currRow++;
+			}
+		}
+	}
 	for (let i = 0; i < 7; i++) {
 		// random letter
 		if (data.rack) {
@@ -130,35 +245,8 @@
 		tiles = shuffledTiles;
 	}
 
-	let gameInfo = $state({
-		yourTurn: false,
-		playerOne: {
-			name: userStore.nickname ? userStore.nickname : 'Host',
-			elo: 1234,
-			score: 0,
-			scoreRound: 0,
-			timeRemaining: null,
-			profilePicture: 'https://www.designportal.cz/wp-content/uploads/2015/10/vut_brno_00.jpg'
-		},
-		playerTwo: {
-			name: 'MUNI',
-			elo: 1321,
-			score: 0,
-			scoreRound: 0,
-			timeRemaining: null,
-			profilePicture:
-				'https://muni.brandcloud.pro/storage/10488/previews/500x500/adb2bbe0228e8de4ad08e986bfdce8ed.webp'
-		},
-		letters: {
-			remaining: 60,
-			vowels: 20,
-			consonants: 18
-		},
-		moveHistory: []
-	});
-
-	function updatePlayerOneScoreRound(scoreRound) {
-		gameInfo.playerOne.scoreRound = scoreRound;
+	function updatePlayerOneScoreRound(pointsRound) {
+		gameInfo.playerOne.pointsRound = pointsRound;
 	}
 
 	let openDialogs = $state({
@@ -176,7 +264,7 @@
 </script>
 
 {#if Object.values(openDialogs).some((dialog) => dialog)}
-	<aside
+	<div
 		id="dialogs"
 		onclick={(e) => {
 			if (e.target.id !== 'dialogs') {
@@ -187,10 +275,10 @@
 			}
 		}}
 	>
-		<ResignDialog bind:isOpen={openDialogs.resign} />
+		<ResignDialog bind:isOpen={openDialogs.resign} {ws} />
 		<SkipDialog bind:isOpen={openDialogs.skip} />
 		<ExchangeDialog bind:isOpen={openDialogs.exchange} />
-	</aside>
+	</div>
 {/if}
 
 <main>
