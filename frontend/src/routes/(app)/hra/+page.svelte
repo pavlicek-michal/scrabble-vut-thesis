@@ -46,11 +46,31 @@
 				break;
 			case 'your_turn':
 				gameInfo.yourTurn = true;
+				document.title = 'Jsi na tahu!';
 				break;
 			case 'opponent_turn':
 				gameInfo.yourTurn = false;
 				break;
+			case 'opponent_passed':
+				document.title = 'Jsi na tahu!';
+
+				gameInfo.playerOne.pointsRound = 0;
+				gameInfo.playerTwo.pointsRound = 0;
+				gameInfo.yourTurn = true;
+				gameInfo.moveHistory.push({
+					order: gameInfo.moveHistory.length + 1,
+					player: data.opponentNickname,
+					word: 'pass',
+					points: 0,
+					coords: '',
+					moveType: 'PASS'
+				});
+				break;
 			case 'opponent_played':
+				document.title = 'Jsi na tahu!';
+
+				gameInfo.playerOne.pointsRound = 0;
+
 				for (let tile of message.played_tiles) {
 					const position = { row: tile.position.row, col: tile.position.col };
 					const letter = tile.letter;
@@ -63,8 +83,10 @@
 					);
 					tiles.push(tileInstance);
 					tileInstance.place();
+					tileInstance.justPlaced = true;
 					setTile(position.row, position.col, letter);
 				}
+
 				gameInfo.playerTwo.points += message.points;
 				gameInfo.playerTwo.pointsRound = message.points;
 				gameInfo.moveHistory.push({
@@ -75,7 +97,8 @@
 					coords:
 						message.direction == 'horizontal'
 							? parseInt(message.row) + 1 + String.fromCharCode(65 + parseInt(message.col))
-							: String.fromCharCode(65 + parseInt(message.col)) + (parseInt(message.row) + 1)
+							: String.fromCharCode(65 + parseInt(message.col)) + (parseInt(message.row) + 1),
+					moveType: 'PLAY'
 				});
 				tiles = tiles;
 
@@ -101,7 +124,7 @@
 				}
 				break;
 			case 'game_over':
-				alert('Game over! ' + message.message);
+				alert('Konec hry! ' + message.message);
 				goto('/');
 				break;
 			default:
@@ -131,6 +154,12 @@
 	});
 
 	function sendPlayToOpponent(words, points, playedTiles, scrabbleNotation) {
+		document.title = 'Skrebl: Zahrej si Scrabble!';
+
+		tiles.forEach((tile) => {
+			tile.justPlaced = false;
+		});
+
 		ws.send(
 			JSON.stringify({
 				type: 'play',
@@ -158,6 +187,7 @@
 		gameInfo.yourTurn = false;
 		gameInfo.playerOne.points += points;
 		gameInfo.playerOne.pointsRound = points;
+		gameInfo.playerTwo.pointsRound = 0;
 	}
 
 	let tiles = $state([]);
@@ -188,6 +218,16 @@
 		moveHistory: []
 	});
 
+	if (gameInfo.moveHistory.length > 0) {
+		if (gameInfo.moveHistory[gameInfo.moveHistory.length - 1].player == userStore.nickname) {
+			gameInfo.playerOne.pointsRound = gameInfo.moveHistory[gameInfo.moveHistory.length - 1].points;
+			gameInfo.playerTwo.pointsRound = 0;
+		} else {
+			gameInfo.playerTwo.pointsRound = gameInfo.moveHistory[gameInfo.moveHistory.length - 1].points;
+			gameInfo.playerOne.pointsRound = 0;
+		}
+	}
+
 	let order = 1;
 	for (const move of data?.moves) {
 		let currRow = parseInt(move.row);
@@ -202,25 +242,28 @@
 			coords:
 				move.direction == 'horizontal'
 					? move.row + 1 + String.fromCharCode(65 + parseInt(move.col))
-					: String.fromCharCode(65 + parseInt(move.col)) + (move.row + 1)
+					: String.fromCharCode(65 + parseInt(move.col)) + (move.row + 1),
+			moveType: move.move_type
 		};
 		gameInfo.moveHistory.push(historyMove);
-		for (const letter of move.word) {
-			if (letter == letter.toUpperCase()) {
-				const tileInstance = createTile(letter, LETTER_VALUES[letter], currRow, currCol);
-				setTile(currRow, currCol, letter);
-				tileInstance.place();
-				tiles.push(tileInstance);
-			}
-			if (direction == 'horizontal') {
-				currCol++;
-			} else {
-				currRow++;
+		if (move.word) {
+			let word = move.word?.replaceAll('(', '').replaceAll(')', '');
+			for (const letter of word) {
+				if (letter == letter.toUpperCase()) {
+					const tileInstance = createTile(letter, LETTER_VALUES[letter], currRow, currCol);
+					setTile(currRow, currCol, letter);
+					tileInstance.place();
+					tiles.push(tileInstance);
+				}
+				if (direction == 'horizontal') {
+					currCol++;
+				} else {
+					currRow++;
+				}
 			}
 		}
 	}
 	for (let i = 0; i < 7; i++) {
-		// random letter
 		if (data.rack) {
 			tiles.push(new Tile(data?.rack[i], LETTER_VALUES[data?.rack[i]]));
 		}
@@ -261,6 +304,31 @@
 		}
 		openDialogs[dialogName] = true;
 	}
+
+	function sendSkip() {
+		tiles.forEach((tile) => {
+			tile.justPlaced = false;
+		});
+
+		ws.send(
+			JSON.stringify({
+				type: 'skip',
+				playerId: userStore.id
+			})
+		);
+		gameInfo.yourTurn = false;
+		gameInfo.playerOne.pointsRound = 0;
+		gameInfo.playerTwo.pointsRound = 0;
+
+		gameInfo.moveHistory.push({
+			order: gameInfo.moveHistory.length + 1,
+			player: userStore.nickname,
+			word: 'pass',
+			points: 0,
+			coords: '',
+			moveType: 'PASS'
+		});
+	}
 </script>
 
 {#if Object.values(openDialogs).some((dialog) => dialog)}
@@ -276,7 +344,7 @@
 		}}
 	>
 		<ResignDialog bind:isOpen={openDialogs.resign} {ws} />
-		<SkipDialog bind:isOpen={openDialogs.skip} />
+		<SkipDialog bind:isOpen={openDialogs.skip} {sendSkip} />
 		<ExchangeDialog bind:isOpen={openDialogs.exchange} />
 	</div>
 {/if}

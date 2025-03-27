@@ -1,4 +1,4 @@
-from fastapi import FastAPI, WebSocket, Depends, HTTPException
+from fastapi import FastAPI, Request, WebSocket, Depends, HTTPException
 from sqlalchemy import select
 import uvicorn
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,8 +17,8 @@ from sqlalchemy.orm import selectinload
 from models import Game, Move, User
 
 """ routes """
-from matchmaking_routes import matchmaking_router
-from account_routes import account_router
+from matchmaking_routes import GameManager, matchmaking_router, active_games
+from account_routes import account_router, get_current_user
 from game_routes import game_router
 
 app = FastAPI(
@@ -40,6 +40,35 @@ app.include_router(account_router)
 app.include_router(game_router)
 
 clients = []
+
+
+async def get_current_user_no_exceptions(
+    request: Request, db: AsyncSession = Depends(get_db)
+):
+    return await get_current_user(request=request, db=db, raise_exceptions=False)
+
+
+@app.get("/")
+async def root(
+    request: Request,
+    current_user: User = Depends(get_current_user_no_exceptions),
+):
+    if current_user:
+        # check if user is in any active games
+        is_busy = GameManager.is_player_busy(current_user.id)
+
+        if is_busy:
+            game_id = None
+            print(active_games.items())
+            for key, val in active_games.items():
+                print(key, val)
+                if str(current_user.id) in val:
+                    game_id = key
+            return {
+                "message": "You are currently busy with a game.",
+                "game_id": game_id,
+            }
+    return {}
 
 
 @app.websocket("/ws")
@@ -116,9 +145,6 @@ async def game_info(
     rack_player1 = game.player1_rack
     rack_player2 = game.player2_rack
 
-    letter_bag_sorted = sorted(game.letter_bag)
-    letter_bag_sorted = "".join(letter_bag_sorted)
-
     return {
         "game_id": game.id,
         "player1_id": game.player1_id,
@@ -128,7 +154,7 @@ async def game_info(
         "player1_rack": rack_player1,
         "player2_rack": rack_player2,
         "letter_bag_remaining": len(game.letter_bag),
-        "letter_bag": letter_bag_sorted,
+        "letter_bag": game.letter_bag,
     }
 
 

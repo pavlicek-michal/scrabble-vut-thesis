@@ -104,7 +104,7 @@ export function findAllWords(board, tileObjects) {
 			horizontalWordCoords.push({ row, col: currCol });
 
 			if (board[row][currCol] !== 0) {
-				scrabbleNotation.word += board[row][currCol].toLowerCase();
+				scrabbleNotation.word += '(' + board[row][currCol].toLowerCase() + ')';
 			} else {
 				scrabbleNotation.word += boardCopy[row][currCol].toUpperCase();
 			}
@@ -163,7 +163,7 @@ export function findAllWords(board, tileObjects) {
 			verticalWordCoords.push({ row: currRow, col });
 
 			if (board[currRow][col] !== 0) {
-				scrabbleNotation.word += board[currRow][col].toLowerCase();
+				scrabbleNotation.word += '(' + board[currRow][col].toLowerCase() + ')';
 			} else {
 				scrabbleNotation.word += boardCopy[currRow][col].toUpperCase();
 			}

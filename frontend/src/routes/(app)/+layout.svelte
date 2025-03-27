@@ -56,7 +56,6 @@
 	}
 	.sidebar a {
 		width: 100%;
-
 		text-align: center;
 		font-size: 1.2rem;
 		text-decoration: none;
