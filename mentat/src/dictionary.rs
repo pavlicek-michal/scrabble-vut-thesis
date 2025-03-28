@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
 use crate::board::BoardPosition;
-use crate::board_alt::ScrabbleBoard;
+use crate::board::ScrabbleBoard;
 use crate::dawg::DAWGNode;
-use crate::gaddag2::GADDAGNode;
+use crate::gaddag::GADDAGNode;
 use crate::trie::TrieNode;
 
 pub enum Dictionary {
@@ -53,7 +53,7 @@ impl Dictionary {
         &self,
         board: &ScrabbleBoard,
         anchor: &BoardPosition,
-        rack: &HashMap<char, u8>
+        rack: &HashMap<char, u8>,
     ) -> Vec<String> {
         match self {
             Dictionary::Trie(t) => todo!("When finishing Trie"),
@@ -66,7 +66,7 @@ impl Dictionary {
         &self,
         board: &ScrabbleBoard,
         rack: &HashMap<char, u8>,
-        row: usize
+        row: usize,
     ) -> Vec<(String, (usize, usize))> {
         match self {
             Dictionary::Trie(t) => todo!("When finishing Trie"),

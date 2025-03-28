@@ -1,0 +1,32 @@
+#character-encoding UTF-8
+#lexicon CZ
+#player1 basta Břetislav Basta
+#player2 vencl Luboš Vencl
+>basta: AEILPRW H7 BAF +12 12
+>basta: -- H7 BAF +12 12
+>vencl: -- 10D ŠIŇME +12 12
+>basta: -- E8 ÚDIV +12 24
+>basta: -- C10 VPIS +12 36
+>vencl: -- 14B KUŤ +12 36
+>basta: -- 9H FÁG +12 48
+>vencl: -- 15C JÉ +12 48
+>basta: -- A11 HÓRU +12 60
+>vencl: -- J8 AGŮ +12 60
+>basta: -- G6 RAZ +12 72
+>vencl: -- 12A ÓDIA +12 72
+>basta: -- 11J VÝŘE +12 84
+>vencl: -- K5 OKOSY +12 84
+>basta: -- 5C VYČÍSLI +12 96
+>vencl: -- H1 MOTÝL +12 96
+>basta: -- M8 OBRECH +12 108
+>vencl: -- D1 ŘÍDLY +12 108
+>basta: -- 1A PATŘ +12 120
+>vencl: -- 3H TEX +12 120
+>basta: -- N13 MĚĎ +12 132
+>vencl: -- 15L HOĎ +12 132
+>basta: -- 2G TOŽ +12 144
+>vencl: -- 15H NEOCHOĎ +12 144
+>basta: -- A1 PLNĚN +12 156
+>vencl: -- 3H TEXTUJ +12 156
+>basta: -- N2 SENNÉ +12 168
+>vencl: -- O1 PIŠ +12 168

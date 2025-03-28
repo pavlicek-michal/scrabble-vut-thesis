@@ -1,18 +1,17 @@
 pub mod board;
-pub mod board_alt;
 pub mod char_utils;
 pub mod dawg;
 pub mod dictionary;
 pub mod gaddag;
-pub mod gaddag2;
 pub mod notation;
 pub mod trie;
 
-use std::collections::{HashMap};
+use std::collections::HashMap;
 use std::error::Error;
 use std::fs::{self};
 
-use board_alt::ScrabbleBoard;
+use board::GRID_SIZE;
+use board::ScrabbleBoard;
 use dictionary::Dictionary;
 
 pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
@@ -33,33 +32,60 @@ pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
 
     println!("The dict has {} nodes", dict.len());
 
-    /* let annotated_game = notation::load_game_from_file("./recorded_games/hasty_walton.gdg");
-    let mut board = board::ScrabbleBoard::new(&dict);
+    let annotated_game = notation::load_game_from_file("./recorded_games/mcr_basta_vencl.gdg");
+    let mut board = ScrabbleBoard::new(&dict);
     board.load_annotated_game(&annotated_game);
-    board.display(); */
+    board = board.transpose();
+    board.display();
 
     let mut rack: HashMap<char, u8> = HashMap::new();
-    rack.insert('M', 2);
-    rack.insert('A', 2);
-    rack.insert('T', 1);
-    rack.insert('K', 1);
-    rack.insert('H', 1);
-    rack.insert('O', 1);
-    rack.insert('J', 1);
+    rack.insert('I', 1);
+    rack.insert('Z', 1);
+    rack.insert('Í', 1);
 
-    let mut board = ScrabbleBoard::new(&dict);
-    board.place_tile((6, 5), 'U').unwrap();
-    board.place_tile((7, 5), 'T').unwrap();
+    /* let mut board = ScrabbleBoard::new(&dict);
+    board.place_tile((7, 6), 'B').unwrap();
+    board.place_tile((7, 7), 'A').unwrap();
+    board.place_tile((7, 8), 'F').unwrap();
+
+    board.place_tile((3, 9), 'Š').unwrap();
+    board.place_tile((4, 9), 'I').unwrap();
+    board.place_tile((5, 9), 'Ň').unwrap();
+    board.place_tile((6, 9), 'M').unwrap();
+    board.place_tile((7, 9), 'E').unwrap(); */
+
+    board.get_anchors();
+    board.display();
+
+    for row in 0..GRID_SIZE {
+        print!("Row {}: ", row);
+        dict.row_plays(&board, &rack, row);
+    }
 
     board = board.transpose();
 
     board.get_anchors();
+    board.display();
+    for row in 0..GRID_SIZE {
+        print!("Row {}: ", row);
+        dict.row_plays(&board, &rack, row);
+    }
 
+    /*
+    dict.row_plays(&board, &rack, 6);
+    dict.row_plays(&board, &rack, 7);
+    dict.row_plays(&board, &rack, 8);
+
+    board = board.transpose();
+
+    board.get_anchors();
     board.display();
 
-    dict.row_plays(&board, &rack, 4);
     dict.row_plays(&board, &rack, 5);
     dict.row_plays(&board, &rack, 6);
+    dict.row_plays(&board, &rack, 7);
+    dict.row_plays(&board, &rack, 8);
+    dict.row_plays(&board, &rack, 9); */
 
     Ok(())
 }
@@ -119,7 +145,7 @@ mod tests {
         dict.insert("ANB");
         dict.insert("ABE");
         dict.insert("PROBE");
-        
+
         dict.insert("BY");
         dict.insert("MY");
         dict.insert("AY");
@@ -155,9 +181,9 @@ mod tests {
 
         board.display();
 
-        dict.row_plays(&board, &rack, 12);
+        let result = dict.row_plays(&board, &rack, 12);
 
-        assert_eq!(dict.len(), 37);
+        assert_eq!(result.len(), 37);
     }
 }
 /* #[cfg(test)]
@@ -385,26 +411,26 @@ mod tests {
         assert!(generated_words_set.contains(&"BAN".to_string())); // *
         assert!(generated_words_set.contains(&"BENCH".to_string())); // *
         assert!(generated_words_set.contains(&"AD".to_string())); // *
-        assert!(generated_words_set.contains(&"END".to_string())); // 
-        assert!(generated_words_set.contains(&"ACE".to_string())); // 
-        assert!(generated_words_set.contains(&"ED".to_string())); // 
-        assert!(generated_words_set.contains(&"EDH".to_string())); // 
-        assert!(generated_words_set.contains(&"AN".to_string())); // 
-        assert!(generated_words_set.contains(&"BED".to_string())); // 
-        assert!(generated_words_set.contains(&"AND".to_string())); // 
-        assert!(generated_words_set.contains(&"HAD".to_string())); // 
-        assert!(generated_words_set.contains(&"BAH".to_string())); // 
-        assert!(generated_words_set.contains(&"BAD".to_string())); // 
-        assert!(generated_words_set.contains(&"BA".to_string())); // 
-        assert!(generated_words_set.contains(&"DE".to_string())); // 
-        assert!(generated_words_set.contains(&"BACKBENCH".to_string())); // 
-        assert!(generated_words_set.contains(&"AB".to_string())); // 
-        assert!(generated_words_set.contains(&"ANA".to_string())); // 
-        assert!(generated_words_set.contains(&"AE".to_string())); // 
-        assert!(generated_words_set.contains(&"BE".to_string())); // 
-        assert!(generated_words_set.contains(&"CAD".to_string())); // 
-        assert!(generated_words_set.contains(&"CAB".to_string())); // 
-        assert!(generated_words_set.contains(&"BEN".to_string())); // 
+        assert!(generated_words_set.contains(&"END".to_string())); //
+        assert!(generated_words_set.contains(&"ACE".to_string())); //
+        assert!(generated_words_set.contains(&"ED".to_string())); //
+        assert!(generated_words_set.contains(&"EDH".to_string())); //
+        assert!(generated_words_set.contains(&"AN".to_string())); //
+        assert!(generated_words_set.contains(&"BED".to_string())); //
+        assert!(generated_words_set.contains(&"AND".to_string())); //
+        assert!(generated_words_set.contains(&"HAD".to_string())); //
+        assert!(generated_words_set.contains(&"BAH".to_string())); //
+        assert!(generated_words_set.contains(&"BAD".to_string())); //
+        assert!(generated_words_set.contains(&"BA".to_string())); //
+        assert!(generated_words_set.contains(&"DE".to_string())); //
+        assert!(generated_words_set.contains(&"BACKBENCH".to_string())); //
+        assert!(generated_words_set.contains(&"AB".to_string())); //
+        assert!(generated_words_set.contains(&"ANA".to_string())); //
+        assert!(generated_words_set.contains(&"AE".to_string())); //
+        assert!(generated_words_set.contains(&"BE".to_string())); //
+        assert!(generated_words_set.contains(&"CAD".to_string())); //
+        assert!(generated_words_set.contains(&"CAB".to_string())); //
+        assert!(generated_words_set.contains(&"BEN".to_string())); //
 
         assert_eq!(generated_words_set.len(), 26);
     }
