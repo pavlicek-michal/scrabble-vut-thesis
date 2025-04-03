@@ -27,6 +27,7 @@ export async function load({ fetch, url, request, params }) {
 	}
 	const body = await response.json();
 	const rack = body.rack;
+	const opponentRack = body.opponent_rack;
 	const moves = body.moves;
 	const opponentNickname = body.opponent_nickname;
 	const letterBag = body.letter_bag;
@@ -35,6 +36,7 @@ export async function load({ fetch, url, request, params }) {
 
 	return {
 		rack: rack,
+		opponentRack: opponentRack,
 		moves: moves,
 		opponentNickname: opponentNickname,
 		letterBag: letterBag,

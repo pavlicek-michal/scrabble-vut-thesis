@@ -11,6 +11,7 @@ export class Tile {
 		this.row = row;
 		this.col = col;
 		this.status = Tile.IN_RACK;
+		this.justPlaced = false;
 	}
 
 	place() {
