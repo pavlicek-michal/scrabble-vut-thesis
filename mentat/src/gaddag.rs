@@ -194,7 +194,7 @@ impl GADDAGNode {
         // function heavily inspired from Udacity "Design of Computer Programs" https://learn.udacity.com/courses/cs212
         let mut plays: Vec<(String, BoardPosition)> = vec![];
 
-        for col in 0..GRID_SIZE {
+        'outer: for col in 0..GRID_SIZE {
             if let Tile::Anchor(_) = &board.grid[row][col] {
                 let (prefix, length_allowed) = if col > 0 {
                     self.get_prefix(board, (row, col - 1))
@@ -218,10 +218,15 @@ impl GADDAGNode {
                             curr_node = curr_node.children[index].as_ref().unwrap();
                         } else {
                             // no need to continue
-                            break;
+                            continue 'outer;
                         }
                     }
 
+                    let mut notation_word = String::new();
+                    for letter in prefix.chars() {
+                        // add all prefix in lowercase
+                        notation_word.push(letter.to_lowercase().next().unwrap());
+                    }
                     if let Some(suffix_node) =
                         curr_node.children[char_utils::char_to_index('*')].as_ref()
                     {
@@ -235,6 +240,7 @@ impl GADDAGNode {
                             &prefix,
                             (row, col - prefix.chars().count()),
                             true,
+                            &notation_word,
                         );
                     }
                 } else {
@@ -257,8 +263,7 @@ impl GADDAGNode {
 
                     // TODO: Add call with no prefix, just reading the star
                     // read star
-                    match curr_node.children[char_utils::char_to_index('*')]
-                                            .as_ref() {
+                    match curr_node.children[char_utils::char_to_index('*')].as_ref() {
                         Some(next_node) => {
                             next_node.add_suffixes(
                                 &mut plays,
@@ -268,15 +273,15 @@ impl GADDAGNode {
                                 &String::new(),
                                 (row, col),
                                 true,
+                                &String::new(),
                             );
-                        },
-                        None => {},
+                        }
+                        None => {}
                     };
                 }
             }
         }
 
-        println!("Plays[{}]: {:?}", plays.len(), plays);
         plays
     }
 
@@ -309,6 +314,7 @@ impl GADDAGNode {
                         &new_prefix_so_far,
                         (anchor.0, pos.1),
                         false,
+                        &new_prefix_so_far.clone(),
                     );
                 }
 
@@ -358,6 +364,7 @@ impl GADDAGNode {
         anchored: bool,
         board: &ScrabbleBoard,
         pos: BoardPosition,
+        notation_word: &String,
     ) {
         if anchored && self.is_word {
             let mut right_empty = true;
@@ -367,7 +374,7 @@ impl GADDAGNode {
                 }
             }
             if right_empty {
-                results.push((word_so_far.clone(), (start_pos.0, start_pos.1)));
+                results.push((notation_word.clone(), (start_pos.0, start_pos.1)));
             }
         }
     }
@@ -381,6 +388,7 @@ impl GADDAGNode {
         word_so_far: &String,
         start_pos: BoardPosition,
         anchored: bool,
+        notation_word: &String,
     ) {
         if pos.1 >= GRID_SIZE {
             return;
@@ -403,8 +411,17 @@ impl GADDAGNode {
                                     let mut new_pos = pos.clone();
                                     new_pos.1 += 1;
 
+                                    let mut new_notation_word = notation_word.clone();
+                                    new_notation_word.push(*letter);
+
                                     next_node.check_word_valid(
-                                        &new_word, start_pos, results, true, board, new_pos,
+                                        &new_word,
+                                        start_pos,
+                                        results,
+                                        true,
+                                        board,
+                                        new_pos,
+                                        &new_notation_word,
                                     );
 
                                     next_node.add_suffixes(
@@ -415,6 +432,7 @@ impl GADDAGNode {
                                         &new_word,
                                         start_pos,
                                         true,
+                                        &new_notation_word,
                                     );
                                 }
                             }
@@ -430,8 +448,17 @@ impl GADDAGNode {
                             let mut new_pos = pos.clone();
                             new_pos.1 += 1;
 
+                            let mut new_notation_word = notation_word.clone();
+                            new_notation_word.push(*letter);
+
                             next_node.check_word_valid(
-                                &new_word, start_pos, results, true, board, new_pos,
+                                &new_word,
+                                start_pos,
+                                results,
+                                true,
+                                board,
+                                new_pos,
+                                &new_notation_word,
                             );
 
                             next_node.add_suffixes(
@@ -442,6 +469,7 @@ impl GADDAGNode {
                                 &new_word,
                                 start_pos,
                                 true,
+                                &new_notation_word,
                             );
                         }
                     }
@@ -456,10 +484,29 @@ impl GADDAGNode {
                     let mut new_pos = pos.clone();
                     new_pos.1 += 1;
 
-                    next_node.check_word_valid(&new_word, start_pos, results, true, board, new_pos);
+                    let mut new_notation_word = notation_word.clone();
+                    new_notation_word.push(letter.to_lowercase().next().unwrap());
 
-                    next_node
-                        .add_suffixes(results, board, rack, new_pos, &new_word, start_pos, true);
+                    next_node.check_word_valid(
+                        &new_word,
+                        start_pos,
+                        results,
+                        true,
+                        board,
+                        new_pos,
+                        &new_notation_word,
+                    );
+
+                    next_node.add_suffixes(
+                        results,
+                        board,
+                        rack,
+                        new_pos,
+                        &new_word,
+                        start_pos,
+                        true,
+                        &new_notation_word,
+                    );
                 }
             }
             Tile::EmptySquare => {
@@ -472,8 +519,18 @@ impl GADDAGNode {
                         let mut new_pos = pos.clone();
                         new_pos.1 += 1;
 
-                        next_node
-                            .check_word_valid(&new_word, start_pos, results, true, board, new_pos);
+                        let mut new_notation_word = notation_word.clone();
+                        new_notation_word.push(*letter);
+
+                        next_node.check_word_valid(
+                            &new_word,
+                            start_pos,
+                            results,
+                            true,
+                            board,
+                            new_pos,
+                            &new_notation_word,
+                        );
 
                         next_node.add_suffixes(
                             results,
@@ -483,6 +540,7 @@ impl GADDAGNode {
                             &new_word,
                             start_pos,
                             true,
+                            &new_notation_word,
                         );
                     }
                 }

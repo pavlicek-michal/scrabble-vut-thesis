@@ -200,6 +200,7 @@ class WebSocketHandler:
                 word=word,
                 move_type="PLAY",
                 player_id=current_user.id,
+                current_rack=game.player1_rack if is_player1 else game.player2_rack,
             )
 
             # Update points
@@ -397,9 +398,21 @@ async def get_game(
             "move_type": move.move_type,
             "player_id": move.player_id,
             "player_nickname": move.player.nickname,
+            "current_rack": move.current_rack,
         }
         for move in game.moves
     ]
+
+    for move in moves_list:
+        # convert current rack from string to dict
+        current_rack = move["current_rack"]
+        current_rack_dict = {}
+        for letter in current_rack:
+            if letter in current_rack_dict:
+                current_rack_dict[letter] += 1
+            else:
+                current_rack_dict[letter] = 1
+        move["current_rack"] = current_rack_dict
 
     if current_user.id == game.player1_id:
         letter_bag_sorted = sorted(game.letter_bag + game.player2_rack)

@@ -61,6 +61,8 @@ class Move(Base):
         Integer, ForeignKey("users.id")
     )  # Track which player made the move
 
+    current_rack = Column(String)  # To store the current rack before the move
+
     # Relationships
     game = relationship("Game", back_populates="moves", lazy="selectin")
     player = relationship("User", lazy="selectin")

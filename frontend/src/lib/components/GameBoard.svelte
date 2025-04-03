@@ -67,7 +67,7 @@
 					tabindex="0"
 				>
 					{#each tiles as tile}
-						{#if tile.getPosition().row === x && tile.getPosition().col === y}
+						{#if parseInt(tile.getPosition().row) === parseInt(x) && parseInt(tile.getPosition().col) === parseInt(y)}
 							<Tile letter={tile.getLetter()} placed={true} {tile} />
 						{/if}
 					{/each}

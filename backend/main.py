@@ -117,6 +117,8 @@ async def get_moves(game_id: str, db: AsyncSession = Depends(get_db)):
             "word": move.word,
             "move_type": move.move_type,
             "player_id": move.player_id,
+            "game_id": move.game_id,
+            "current_rack": move.current_rack,
         }
         for move in moves
     ]

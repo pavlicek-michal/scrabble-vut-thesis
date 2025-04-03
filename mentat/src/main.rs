@@ -1,18 +1,169 @@
-// main code taken from the Rust Books
-
+use std::collections::HashMap;
 use std::env;
 use std::process;
+use std::sync::Arc;
 
-use mentat::Config;
+use actix_cors::Cors;
+use actix_web::http::Error;
+use actix_web::{post, web, App, HttpResponse, HttpServer, Responder};
+use mentat::board::BoardPosition;
+use mentat::board::Direction;
+use mentat::board::ScrabbleBoard;
+use mentat::board::GRID_SIZE;
+use mentat::dictionary;
+use mentat::dictionary::Dictionary;
+use mentat::ScrabblePlay;
+use mentat::{load_dictionary, Config};
+use serde::{Deserialize, Serialize};
 
-fn main() {
+#[derive(Deserialize)]
+struct MoveRequest {
+    board: Vec<Vec<char>>,
+    rack: std::collections::HashMap<char, u8>,
+}
+
+#[derive(Serialize)]
+struct MoveResponse {
+    valid_moves: Vec<ScrabblePlay>,
+    num_moves: usize,
+    message: String,
+}
+
+#[post("/find_moves")]
+async fn find_moves(
+    dict: web::Data<Arc<Dictionary>>,
+    req: web::Json<MoveRequest>,
+) -> impl Responder {
+    println!("Request received");
+
+    // 1. Reconstruct board and rack from the request.
+    let mut board = ScrabbleBoard::new(&dict);
+    let mut rack: HashMap<char, u8> = HashMap::new();
+
+    for row in 0..req.board.len() {
+        for col in 0..req.board[row].len() {
+            let c = req.board[row][col];
+            if c == '.' {
+                continue;
+            }
+            board.place_tile((row, col), c).unwrap();
+        }
+    }
+    board.display();
+
+    for (&c, &count) in &req.rack {
+        rack.insert(c, count);
+    }
+
+    // 2. Invoke your existing logic from the Scrabble AI.
+    let mut plays: Vec<ScrabblePlay> = vec![];
+    let mut generated_words: Vec<(String, BoardPosition)> = vec![];
+
+    board.get_anchors();
+    for row in 0..GRID_SIZE {
+        generated_words.extend(dict.row_plays(&board, &rack, row));
+    }
+
+    for (word, pos) in generated_words.iter() {
+        let score = board.calculate_score(pos, &word, Direction::Horizontal, true);
+
+        let play = ScrabblePlay {
+            word: word.clone(),
+            position: *pos,
+            direction: Direction::Horizontal,
+            score,
+        };
+        plays.push(play);
+    }
+
+    let mut generated_words: Vec<(String, BoardPosition)> = vec![];
+    board = board.transpose();
+    board.get_anchors();
+
+    for col in 0..GRID_SIZE {
+        generated_words.extend(dict.row_plays(&board, &rack, col));
+    }
+
+    for (word, pos) in generated_words.iter() {
+        let score = board.calculate_score(pos, &word, Direction::Horizontal, true);
+
+        let play = ScrabblePlay {
+            word: word.clone(),
+            position: *pos,
+            direction: Direction::Vertical,
+            score,
+        };
+        plays.push(play);
+    }
+
+    // sort by play.
+    plays.sort_by(|a, b| b.score.cmp(&a.score));
+    // return only 20 best moves
+    if plays.len() > 20 {
+        plays.truncate(20);
+    }
+
+    // print plays
+    println!("Plays:");
+    for play in &plays {
+        println!("{}: {} at {:?}, ", play.word, play.score, play.position);
+        match play.direction {
+            Direction::Horizontal => {
+                println!("Horizontal");
+            }
+            Direction::Vertical => {
+                println!("Vertical");
+            }
+        }
+    }
+
+    // 3. Collect valid moves.
+
+    let response = MoveResponse {
+        num_moves: plays.len(),
+        valid_moves: plays,
+        message: "Moves generated successfully.".into(),
+    };
+
+    HttpResponse::Ok().json(response)
+}
+
+#[derive(Deserialize)]
+struct WordRequest {
+    word: String,
+}
+
+#[post("/test")]
+async fn test_route(
+    dict: web::Data<Arc<Dictionary>>,
+    req: web::Json<WordRequest>,
+) -> impl Responder {
+    HttpResponse::Ok().body(format!("Word found: {}", dict.contains(&req.word)))
+}
+
+#[actix_web::main]
+async fn main() -> std::io::Result<()> {
+    // Load configuration and dictionary
     let config: Config = Config::build(env::args()).unwrap_or_else(|err| {
         println!("Problem parsing arguments: {}", err);
         process::exit(1);
     });
 
-    if let Err(e) = mentat::run(config) {
-        println!("Application Error: {e}");
-        process::exit(1);
-    }
+    let dictionary = load_dictionary(&config.dict_path);
+
+    let dict_data = Arc::new(dictionary);
+
+    println!("Starting server at http://127.0.0.1:8080!!!");
+
+    // Start HTTP server
+    HttpServer::new(move || {
+        App::new()
+            .app_data(web::Data::new(dict_data.clone()))
+            .wrap(Cors::permissive())
+            .service(find_moves)
+            .service(test_route)
+    })
+    .bind(("127.0.0.1", 8080))?
+    .run()
+    .await
 }
