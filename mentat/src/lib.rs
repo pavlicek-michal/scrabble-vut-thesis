@@ -10,12 +10,24 @@ use std::collections::HashMap;
 use std::error::Error;
 use std::fs::{self};
 
-use board::GRID_SIZE;
 use board::ScrabbleBoard;
+use board::{BoardPosition, Direction, GRID_SIZE};
 use dictionary::Dictionary;
 
-pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
-    let dict_file = fs::read_to_string(config.dict_path)?;
+// web
+use actix_web::{post, web, App, HttpResponse, HttpServer, Responder};
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize)]
+pub struct ScrabblePlay {
+    pub word: String,
+    pub position: BoardPosition,
+    pub score: usize,
+    pub direction: Direction,
+}
+
+pub fn load_dictionary(path: &str) -> Dictionary {
+    let dict_file = fs::read_to_string(path).unwrap();
     let mut dict = Dictionary::gaddag();
 
     let mut i = 0;
@@ -24,68 +36,93 @@ pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
             println!("Loaded {} words", i);
         }
         i += 1;
-        // word to uppercase
         let word = word.to_uppercase();
-
         dict.insert(word.as_str());
     }
 
-    println!("The dict has {} nodes", dict.len());
+    dict
+}
 
-    let annotated_game = notation::load_game_from_file("./recorded_games/mcr_basta_vencl.gdg");
+pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
+    let mut dict = Dictionary::gaddag();
+    dict.insert("MŽÍT");
+
+    /* let annotated_game = notation::load_game_from_file("./recorded_games/mcr_basta_vencl.gdg");
     let mut board = ScrabbleBoard::new(&dict);
     board.load_annotated_game(&annotated_game);
-    board = board.transpose();
-    board.display();
+    board.display(); */
+
+    let mut board = ScrabbleBoard::new(&dict);
+    /*
+    board.place_tile((6, 7), 'B').unwrap();
+    board.place_tile((7, 6), 'B').unwrap();
+    board.place_tile((7, 7), 'E').unwrap();*/
 
     let mut rack: HashMap<char, u8> = HashMap::new();
-    rack.insert('I', 1);
-    rack.insert('Z', 1);
+    rack.insert('L', 1);
+    rack.insert('N', 1);
+    rack.insert('N', 1);
+    rack.insert('N', 1);
+    rack.insert('T', 1);
     rack.insert('Í', 1);
+    rack.insert('Ž', 1);
 
-    /* let mut board = ScrabbleBoard::new(&dict);
-    board.place_tile((7, 6), 'B').unwrap();
-    board.place_tile((7, 7), 'A').unwrap();
-    board.place_tile((7, 8), 'F').unwrap();
-
-    board.place_tile((3, 9), 'Š').unwrap();
-    board.place_tile((4, 9), 'I').unwrap();
-    board.place_tile((5, 9), 'Ň').unwrap();
-    board.place_tile((6, 9), 'M').unwrap();
-    board.place_tile((7, 9), 'E').unwrap(); */
+    let mut plays: Vec<ScrabblePlay> = vec![];
+    let mut generated_words: Vec<(String, BoardPosition)> = vec![];
 
     board.get_anchors();
     board.display();
 
     for row in 0..GRID_SIZE {
-        print!("Row {}: ", row);
-        dict.row_plays(&board, &rack, row);
+        generated_words.extend(dict.row_plays(&board, &rack, row));
     }
 
-    board = board.transpose();
+    for (word, pos) in generated_words.iter() {
+        println!(
+            "Calling calculate_score for word: {} at position: {:?}",
+            word, pos
+        );
+        let score = board.calculate_score(pos, &word, Direction::Horizontal, true);
 
-    board.get_anchors();
-    board.display();
-    for row in 0..GRID_SIZE {
-        print!("Row {}: ", row);
-        dict.row_plays(&board, &rack, row);
+        let play = ScrabblePlay {
+            word: word.clone(),
+            position: *pos,
+            direction: Direction::Horizontal,
+            score,
+        };
+        plays.push(play);
     }
 
-    /*
-    dict.row_plays(&board, &rack, 6);
-    dict.row_plays(&board, &rack, 7);
-    dict.row_plays(&board, &rack, 8);
-
+    let mut generated_words: Vec<(String, BoardPosition)> = vec![];
     board = board.transpose();
-
     board.get_anchors();
     board.display();
 
-    dict.row_plays(&board, &rack, 5);
-    dict.row_plays(&board, &rack, 6);
-    dict.row_plays(&board, &rack, 7);
-    dict.row_plays(&board, &rack, 8);
-    dict.row_plays(&board, &rack, 9); */
+    for col in 0..GRID_SIZE {
+        generated_words.extend(dict.row_plays(&board, &rack, col));
+    }
+
+    for (word, pos) in generated_words.iter() {
+        let score = board.calculate_score(pos, &word, Direction::Horizontal, true);
+
+        let play = ScrabblePlay {
+            word: word.clone(),
+            position: *pos,
+            direction: Direction::Vertical,
+            score,
+        };
+        plays.push(play);
+    }
+
+    // sort by play.
+    plays.sort_by(|a, b| b.score.cmp(&a.score));
+
+    for play in plays.iter() {
+        println!(
+            "Word: {}, Position: {:?}, Score: {}",
+            play.word, play.position, play.score
+        );
+    }
 
     Ok(())
 }

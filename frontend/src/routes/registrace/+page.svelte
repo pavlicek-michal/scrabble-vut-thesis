@@ -1,4 +1,6 @@
 <script>
+	import logo from '$lib/images/skrebl.png';
+
 	/* TODO: Show errors on wrong form submission */
 
 	function handleFormSubmit(event) {
@@ -42,7 +44,7 @@
 <section>
 	<div class="left">
 		<a href="/">
-			<img src="skrebl.png" alt="Logo Skrebl.cz" class="logo" />
+			<img src={logo} alt="Logo Skrebl.cz" class="logo" />
 		</a>
 		<h2>Hrej Skrebl s námi!</h2>
 		<form onsubmit={handleFormSubmit}>

@@ -93,19 +93,21 @@
 			{#if gameInfo?.moveHistory.length == 0}
 				<p class="move-history-empty">Žádné tahy zatím nebyly.</p>
 			{/if}
-			{#each Array.from(gameInfo?.moveHistory).reverse() as move}
-				<div class="move-history-item">
-					<span class="move-history-order">{move.order}.</span>
-					<span class="move-history-player">{move.player}</span>
-					{#if move.moveType == 'PLAY' || !move.moveType}
-						<span class="move-history-word">{move.word?.toUpperCase()}</span>
-						<span class="move-history-coords">{move.coords}</span>
-						<span class="move-history-points"> +{move.points}</span>
-					{:else if move.moveType == 'PASS'}
-						<span class="move-history-word">PASS</span>
-					{/if}
-				</div>
-			{/each}
+			{#if gameInfo?.moveHistory}
+				{#each Array.from(gameInfo?.moveHistory).reverse() as move}
+					<div class="move-history-item">
+						<span class="move-history-order">{move.order}.</span>
+						<span class="move-history-player">{move.player}</span>
+						{#if move.moveType == 'PLAY' || !move.moveType}
+							<span class="move-history-word">{move.word?.toUpperCase()}</span>
+							<span class="move-history-coords">{move.coords}</span>
+							<span class="move-history-points"> +{move.points}</span>
+						{:else if move.moveType == 'PASS'}
+							<span class="move-history-word">PASS</span>
+						{/if}
+					</div>
+				{/each}
+			{/if}
 		</div>
 	</div>
 	<div class="game-metadata">Kris Kros • Varianta PLUS • 20 minut</div>

@@ -2,6 +2,8 @@
 	// load user from local storage to store
 	import { userStore } from '$lib/stores/userStore.svelte';
 	import { onMount } from 'svelte';
+	import './global.css';
+	import logo from '$lib/images/skrebl.png';
 
 	let { data } = $props();
 
@@ -16,7 +18,7 @@
 	<!-- TODO: Toggle .open -->
 	<div class="sidebar">
 		<a href="/">
-			<img src="skrebl.png" alt="Logo Skrebl.cz" class="logo" />
+			<img src={logo} alt="Logo Skrebl.cz" class="logo" />
 		</a>
 
 		<a href="/">Domů</a>

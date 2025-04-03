@@ -1,0 +1,47 @@
+:root {
+	--letter-size: 46px;
+	--tile-gap: 3px;
+	--enlarged-letter-size: 66px;
+	--border-radius: 7px;
+
+	--primary: #ffd361; /* Main color of the whole application */
+	--bg-color: #fcfac1; /* Background color */
+	--brownish: #fae6b4; /* Used for rack */
+
+	--letter-green: #167b13;
+	--letter-dark-green: #036508;
+
+	--p3: #f35c5f; /* Letter 3x tile */
+	--p3-text: #ffdfdd;
+
+	--p2: #f5a5a0; /* Letter 2x tile */
+	--p2-text: #ffe2e2;
+
+	--s3: #48b751; /* Word 3x tile */
+	--s3-text: #a6f7a8;
+
+	--s2: #9bd89d; /* Word 2x tile */
+	--s2-text: #e1f9e3;
+
+	--grey-border: #f0ece5;
+
+	--text-color: #333; /* Text color */
+}
+
+html,
+body {
+	height: 100%;
+	max-height: 100%;
+
+	margin: 0;
+	padding: 0;
+
+	position: relative;
+
+	background-color: #fff;
+
+	font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+	color: #333;
+
+	box-sizing: border-box;
+}

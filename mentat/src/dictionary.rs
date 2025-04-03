@@ -6,6 +6,7 @@ use crate::dawg::DAWGNode;
 use crate::gaddag::GADDAGNode;
 use crate::trie::TrieNode;
 
+#[derive(Debug, Clone)]
 pub enum Dictionary {
     Trie(TrieNode),
     DAWG(DAWGNode),

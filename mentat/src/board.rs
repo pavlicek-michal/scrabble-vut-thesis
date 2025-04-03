@@ -1,8 +1,129 @@
+use serde::Serialize;
+
 use crate::{char_utils, dictionary::Dictionary, notation::AnnotatedGame};
 
 pub const GRID_SIZE: usize = 15;
 
 type Board = [[Tile; GRID_SIZE]; GRID_SIZE];
+
+pub struct MultiplierBoard {
+    grid: [[MultiplierTile; GRID_SIZE]; GRID_SIZE],
+}
+
+#[derive(Clone)]
+pub enum MultiplierTile {
+    DoubleWord,
+    TripleWord,
+    DoubleLetter,
+    TripleLetter,
+    EmptySquare,
+}
+
+// Create multiplier board
+pub fn create_multiplier_board() -> MultiplierBoard {
+    let mut board = MultiplierBoard {
+        grid: std::array::from_fn(|_| std::array::from_fn(|_| MultiplierTile::EmptySquare)),
+    };
+
+    // Set double word score tiles
+    board.grid[1][1] = MultiplierTile::DoubleWord;
+    board.grid[2][2] = MultiplierTile::DoubleWord;
+    board.grid[3][3] = MultiplierTile::DoubleWord;
+    board.grid[4][4] = MultiplierTile::DoubleWord;
+    board.grid[1][13] = MultiplierTile::DoubleWord;
+    board.grid[2][12] = MultiplierTile::DoubleWord;
+    board.grid[3][11] = MultiplierTile::DoubleWord;
+    board.grid[4][10] = MultiplierTile::DoubleWord;
+    board.grid[13][1] = MultiplierTile::DoubleWord;
+    board.grid[12][2] = MultiplierTile::DoubleWord;
+    board.grid[11][3] = MultiplierTile::DoubleWord;
+    board.grid[10][4] = MultiplierTile::DoubleWord;
+    board.grid[13][13] = MultiplierTile::DoubleWord;
+    board.grid[12][12] = MultiplierTile::DoubleWord;
+    board.grid[11][11] = MultiplierTile::DoubleWord;
+    board.grid[10][10] = MultiplierTile::DoubleWord;
+
+    // Set triple word score tiles
+    board.grid[0][0] = MultiplierTile::TripleWord;
+    board.grid[7][0] = MultiplierTile::TripleWord;
+    board.grid[14][0] = MultiplierTile::TripleWord;
+    board.grid[0][7] = MultiplierTile::TripleWord;
+    board.grid[0][14] = MultiplierTile::TripleWord;
+    board.grid[7][14] = MultiplierTile::TripleWord;
+    board.grid[14][7] = MultiplierTile::TripleWord;
+    board.grid[14][14] = MultiplierTile::TripleWord;
+
+    // Set double letter score tiles
+    board.grid[0][3] = MultiplierTile::DoubleLetter;
+    board.grid[0][11] = MultiplierTile::DoubleLetter;
+    board.grid[2][6] = MultiplierTile::DoubleLetter;
+    board.grid[2][8] = MultiplierTile::DoubleLetter;
+    board.grid[3][7] = MultiplierTile::DoubleLetter;
+
+    board.grid[3][0] = MultiplierTile::DoubleLetter;
+    board.grid[11][0] = MultiplierTile::DoubleLetter;
+    board.grid[6][2] = MultiplierTile::DoubleLetter;
+    board.grid[8][2] = MultiplierTile::DoubleLetter;
+    board.grid[7][3] = MultiplierTile::DoubleLetter;
+
+    board.grid[3][14] = MultiplierTile::DoubleLetter;
+    board.grid[11][14] = MultiplierTile::DoubleLetter;
+    board.grid[6][12] = MultiplierTile::DoubleLetter;
+    board.grid[8][12] = MultiplierTile::DoubleLetter;
+    board.grid[7][11] = MultiplierTile::DoubleLetter;
+
+    board.grid[14][3] = MultiplierTile::DoubleLetter;
+    board.grid[14][11] = MultiplierTile::DoubleLetter;
+    board.grid[12][6] = MultiplierTile::DoubleLetter;
+    board.grid[12][8] = MultiplierTile::DoubleLetter;
+    board.grid[11][7] = MultiplierTile::DoubleLetter;
+
+    board.grid[6][6] = MultiplierTile::DoubleLetter;
+    board.grid[6][8] = MultiplierTile::DoubleLetter;
+    board.grid[8][6] = MultiplierTile::DoubleLetter;
+    board.grid[8][8] = MultiplierTile::DoubleLetter;
+
+    // Set triple letter score tiles
+    board.grid[1][5] = MultiplierTile::TripleLetter;
+    board.grid[1][9] = MultiplierTile::TripleLetter;
+    board.grid[5][1] = MultiplierTile::TripleLetter;
+    board.grid[9][1] = MultiplierTile::TripleLetter;
+    board.grid[5][13] = MultiplierTile::TripleLetter;
+    board.grid[9][13] = MultiplierTile::TripleLetter;
+    board.grid[13][5] = MultiplierTile::TripleLetter;
+    board.grid[13][9] = MultiplierTile::TripleLetter;
+
+    board.grid[5][5] = MultiplierTile::TripleLetter;
+    board.grid[5][9] = MultiplierTile::TripleLetter;
+    board.grid[9][5] = MultiplierTile::TripleLetter;
+    board.grid[9][9] = MultiplierTile::TripleLetter;
+
+    board
+}
+
+pub fn display_multiplier_board(board: &MultiplierBoard) {
+    print!("   ");
+    for row in 0..GRID_SIZE {
+        let row_char = row;
+        print!("{}  ", row_char);
+    }
+
+    for row in 0..GRID_SIZE {
+        for col in 0..GRID_SIZE {
+            if col == 0 {
+                print!("\n{} ", row % 10);
+            }
+            match board.grid[row][col] {
+                MultiplierTile::DoubleWord => print!(" V "),
+                MultiplierTile::TripleWord => print!(" W "),
+                MultiplierTile::DoubleLetter => print!(" D "),
+                MultiplierTile::TripleLetter => print!(" T "),
+                MultiplierTile::EmptySquare => print!(" . "),
+            }
+        }
+    }
+    println!();
+}
 
 //                        row  , col
 pub type BoardPosition = (usize, usize);
@@ -22,8 +143,10 @@ pub enum Tile {
 pub struct ScrabbleBoard<'a> {
     pub grid: Board,
     dict: &'a Dictionary,
+    multiplier_board: MultiplierBoard,
 }
 
+#[derive(Serialize)]
 pub enum Direction {
     Horizontal,
     Vertical,
@@ -40,10 +163,12 @@ pub enum WordPlacement {
 impl<'a> ScrabbleBoard<'a> {
     pub fn new(dict: &'a Dictionary) -> Self {
         let grid: Board = std::array::from_fn(|_| std::array::from_fn(|_| Tile::EmptySquare));
+        let multiplier_board = create_multiplier_board();
 
         ScrabbleBoard {
             grid: grid,
             dict: dict,
+            multiplier_board,
         }
     }
 
@@ -124,7 +249,7 @@ impl<'a> ScrabbleBoard<'a> {
         print!("   ");
         for row in 0..GRID_SIZE {
             let row_char = row;
-            print!("{}  ", row_char);
+            print!("{}  ", row_char % 10);
         }
 
         for row in 0..GRID_SIZE {
@@ -159,10 +284,13 @@ impl<'a> ScrabbleBoard<'a> {
     /// Finds all anchors (tiles adjacent to placed open squares) on the board
     /// TODO: Could be optimized by having a board field "anchors" that is only updated on tile addition
     pub fn get_anchors(&mut self) {
+        let mut is_board_empty = true;
+
         for row in 0..GRID_SIZE {
             for col in 0..GRID_SIZE {
                 let coords: BoardPosition = (row, col);
                 if self.is_occupied(coords) {
+                    is_board_empty = false;
                     continue;
                 }
 
@@ -170,13 +298,18 @@ impl<'a> ScrabbleBoard<'a> {
                 if row > 0 && self.is_occupied((row - 1, col))
                     || row < GRID_SIZE - 1 && self.is_occupied((row + 1, col))
                 {
+                    is_board_empty = false;
                     self.update_cross_checks(coords);
                 } else if col > 0 && self.is_occupied((row, col - 1))
                     || col < GRID_SIZE - 1 && self.is_occupied((row, col + 1))
                 {
+                    is_board_empty = false;
                     self.grid[row][col] = Tile::Anchor(None);
                 }
             }
+        }
+        if is_board_empty {
+            self.grid[7][7] = Tile::Anchor(None);
         }
     }
 
@@ -257,5 +390,136 @@ impl<'a> ScrabbleBoard<'a> {
                 self.place_word(coords, word, Direction::Vertical).unwrap();
             }
         }
+    }
+
+    pub fn calculate_score(
+        &self,
+        position: &BoardPosition,
+        word: &str,
+        direction: Direction,
+        find_perpendicular: bool,
+    ) -> usize {
+        // TODO: nepočítat žolíky
+        let mut score = 0;
+        let mut row = match direction {
+            Direction::Horizontal => position.0,
+            Direction::Vertical => position.1,
+        };
+        let mut col = match direction {
+            Direction::Horizontal => position.1,
+            Direction::Vertical => position.0,
+        };
+
+        let mut word_multiplier = 1;
+        let mut perpendicular_score = 0;
+        for c in word.chars() {
+            score += char_utils::LETTER_VALUES
+                .iter()
+                .find(|(ch, _)| *ch == c.to_uppercase().next().unwrap())
+                .map_or(0, |(_, value)| *value as usize);
+
+            // user added this letter
+            // lowercase were already on board
+            if c.is_uppercase() {
+                let mut temp_row = row;
+
+                // check multiplier board
+                match self.multiplier_board.grid[temp_row][col] {
+                    MultiplierTile::DoubleWord => {
+                        word_multiplier *= 2;
+                    }
+                    MultiplierTile::TripleWord => {
+                        word_multiplier *= 3;
+                    }
+                    MultiplierTile::DoubleLetter => {
+                        score += char_utils::LETTER_VALUES
+                            .iter()
+                            .find(|(ch, _)| *ch == c)
+                            .map_or(0, |(_, value)| *value as usize);
+                    }
+                    MultiplierTile::TripleLetter => {
+                        score += char_utils::LETTER_VALUES
+                            .iter()
+                            .find(|(ch, _)| *ch == c)
+                            .map_or(0, |(_, value)| *value as usize)
+                            * 2;
+                    }
+                    MultiplierTile::EmptySquare => {}
+                }
+
+                if find_perpendicular {
+                    // check perpendicular words
+                    let mut perpendicular_word = String::new();
+
+                    // find prefix
+                    while temp_row > 0 && self.is_occupied((temp_row - 1, col)) {
+                        let letter = match self.grid[temp_row - 1][col] {
+                            Tile::LetterSquare(c) => c,
+                            Tile::Anchor(_) => {
+                                break;
+                            }
+                            Tile::EmptySquare => {
+                                break;
+                            }
+                        }
+                        .to_lowercase()
+                        .next()
+                        .unwrap();
+                        temp_row -= 1;
+                        perpendicular_word.insert(0, letter);
+                    }
+
+                    // add the letter
+                    perpendicular_word.push(c);
+
+                    let start_row = row;
+                    let mut temp_row = row;
+
+                    // find suffix
+                    while temp_row < GRID_SIZE - 1 && self.is_occupied((temp_row + 1, col)) {
+                        let letter = match self.grid[temp_row + 1][col] {
+                            Tile::LetterSquare(c) => c,
+                            Tile::Anchor(_) => {
+                                break;
+                            }
+                            Tile::EmptySquare => {
+                                break;
+                            }
+                        }
+                        .to_lowercase()
+                        .next()
+                        .unwrap();
+                        temp_row += 1;
+                        perpendicular_word.push(letter);
+                    }
+
+                    if perpendicular_word.chars().count() > 1 {
+                        perpendicular_score += self.calculate_score(
+                            &(start_row, col),
+                            &perpendicular_word,
+                            match direction {
+                                Direction::Horizontal => Direction::Vertical,
+                                Direction::Vertical => Direction::Horizontal,
+                            },
+                            false,
+                        );
+                    }
+                }
+            }
+
+            match direction {
+                Direction::Horizontal => {
+                    col += 1;
+                }
+                Direction::Vertical => {
+                    row += 1;
+                }
+            }
+        }
+
+        score *= word_multiplier;
+        score += perpendicular_score;
+
+        score
     }
 }

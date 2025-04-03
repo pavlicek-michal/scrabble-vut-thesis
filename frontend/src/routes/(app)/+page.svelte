@@ -5,6 +5,7 @@
 	import { Tile } from '$lib/game/tile';
 	import { userStore } from '$lib/stores/userStore.svelte';
 	import { onMount } from 'svelte';
+	import logo from '$lib/images/skrebl.png';
 
 	let { data } = $props();
 	console.log(data.game_id);
@@ -38,11 +39,11 @@
 
 		<div class="quick-actions">
 			<h1>Zahrej si</h1>
-			<img src="skrebl.png" alt="" />
+			<img src={logo} alt="" />
 			<p>Bakalářská práce Michala Pavlíčka, studenta VUT FIT v Brně.</p>
 			{#if userStore.nickname}
 				<a href="/hledani-hry">Najít online hru</a>
-				<a href="">Analyzovat hru</a>
+				<a href="/analyza-hry/asd">Analyzovat hru</a>
 				<a href="">Hra proti počítači</a>
 			{:else}
 				<a href="/registrace">Zaregistrovat se</a>

@@ -159,7 +159,7 @@
 	onfocus={() => {
 		if (placed || !yourTurn) return;
 	}}
-	class:justPlaced={tile.justPlaced}
+	class:justPlaced={tile?.justPlaced}
 >
 	<div class="letter-score">{tile?.getValue()}</div>
 	{letter}
@@ -268,6 +268,14 @@
 		background-color: #1d9718 !important;
 		border: 1px solid var(--letter-green) !important;
 		border-bottom: 8px solid var(--letter-green) !important;
+	}
+	.on-board .letter-score {
+		width: 14px;
+		height: 20px;
+
+		top: 95%;
+		font-size: 16px;
+		line-height: 17px;
 	}
 
 	.on-board,

@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { userStore } from '$lib/stores/userStore.svelte';
 	import { onMount } from 'svelte';
+	import logo from '$lib/images/skrebl.png';
 
 	/* TODO: Show errors on wrong form submission */
 
@@ -60,7 +61,7 @@
 <section>
 	<div class="left">
 		<a href="/">
-			<img src="skrebl.png" alt="Logo Skrebl.cz" class="logo" />
+			<img src={logo} alt="Logo Skrebl.cz" class="logo" />
 		</a>
 		<h2>Přihlášení</h2>
 		<form onsubmit={handleFormSubmit}>

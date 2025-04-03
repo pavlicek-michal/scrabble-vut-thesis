@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 /* There is 39 distinct letters in Czech version of Scrabble */
 pub const NUM_LETTERS: usize = 40;
 
