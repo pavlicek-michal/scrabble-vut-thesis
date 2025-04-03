@@ -440,6 +440,11 @@ async def get_game(
         "opponent_points": opponent_points,
         "opponent_nickname": opponent_nickname,
         "rack": rack,
+        "opponent_rack": (
+            game.player2_rack
+            if current_user.id == game.player1_id
+            else game.player1_rack
+        ),
         "moves": moves_list,
         "letter_bag": letter_bag,
     }

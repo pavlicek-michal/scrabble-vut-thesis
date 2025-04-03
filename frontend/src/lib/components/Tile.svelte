@@ -160,6 +160,7 @@
 		if (placed || !yourTurn) return;
 	}}
 	class:justPlaced={tile?.justPlaced}
+	class:temp={tile?.temp}
 >
 	<div class="letter-score">{tile?.getValue()}</div>
 	{letter}
@@ -294,5 +295,12 @@
 		background-color: #ffa500 !important;
 		border: 1px solid #c76e00 !important;
 		border-bottom: 8px solid #c76e00 !important;
+	}
+
+	.temp {
+		/* background-color: grey !important;*/
+		background-color: #4a90e2;
+		border: 1px solid #2d5f9a !important;
+		border-bottom: 8px solid #2d5f9a !important;
 	}
 </style>

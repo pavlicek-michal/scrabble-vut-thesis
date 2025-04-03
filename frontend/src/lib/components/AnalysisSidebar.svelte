@@ -12,7 +12,6 @@
 					<th class="center-align">Souř.</th>
 					<th class="center-align">Slovo</th>
 					<th class="center-align">Skóre</th>
-					<th class="center-align">Zásobník</th>
 					<th class="center-align">Výhra %</th>
 				</tr>
 			</thead>
@@ -41,7 +40,6 @@
 							{/each}
 						</td>
 						<td class="center-align">{move.score}</td>
-						<td class="center-align">{move.current_rack}</td>
 						<td class="center-align">51 %</td>
 					</tr>
 				{/each}

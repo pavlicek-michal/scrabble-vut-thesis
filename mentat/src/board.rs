@@ -472,7 +472,7 @@ impl<'a> ScrabbleBoard<'a> {
                     // add the letter
                     perpendicular_word.push(c);
 
-                    let start_row = row;
+                    let start_row = temp_row;
                     let mut temp_row = row;
 
                     // find suffix
@@ -497,10 +497,7 @@ impl<'a> ScrabbleBoard<'a> {
                         perpendicular_score += self.calculate_score(
                             &(start_row, col),
                             &perpendicular_word,
-                            match direction {
-                                Direction::Horizontal => Direction::Vertical,
-                                Direction::Vertical => Direction::Horizontal,
-                            },
+                            Direction::Vertical,
                             false,
                         );
                     }

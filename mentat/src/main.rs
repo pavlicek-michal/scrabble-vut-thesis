@@ -34,8 +34,6 @@ async fn find_moves(
     dict: web::Data<Arc<Dictionary>>,
     req: web::Json<MoveRequest>,
 ) -> impl Responder {
-    println!("Request received");
-
     // 1. Reconstruct board and rack from the request.
     let mut board = ScrabbleBoard::new(&dict);
     let mut rack: HashMap<char, u8> = HashMap::new();
@@ -99,12 +97,12 @@ async fn find_moves(
     // sort by play.
     plays.sort_by(|a, b| b.score.cmp(&a.score));
     // return only 20 best moves
-    if plays.len() > 20 {
-        plays.truncate(20);
-    }
-
+    /* if plays.len() > 20 {
+           plays.truncate(20);
+       }
+    */
     // print plays
-    println!("Plays:");
+    /* println!("Plays:");
     for play in &plays {
         println!("{}: {} at {:?}, ", play.word, play.score, play.position);
         match play.direction {
@@ -115,7 +113,7 @@ async fn find_moves(
                 println!("Vertical");
             }
         }
-    }
+    } */
 
     // 3. Collect valid moves.
 

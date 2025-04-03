@@ -15,11 +15,25 @@
 	let validMoves = $state([]);
 	let currentMove = $state(0);
 	let board = $state(Array.from({ length: 15 }, () => Array(15).fill('.')));
-	let currentRack = $derived(gameMoves[currentMove].current_rack);
-
-	// once currentMove changes, update currentRack
+	let currentRack = $derived(gameMoves ? gameMoves[currentMove]?.current_rack : {});
 
 	function fetchMoves() {
+		let rack = currentRack;
+
+		if (currentRack.length == 0) {
+			// convert rack to dict
+			rack = {};
+			for (const letter of data.opponentRack) {
+				if (rack[letter]) {
+					rack[letter]++;
+				} else {
+					rack[letter] = 1;
+				}
+			}
+		}
+
+		console.log('rack', rack);
+
 		fetch('http://127.0.0.1:8080/find_moves', {
 			method: 'POST',
 			headers: {
@@ -27,7 +41,7 @@
 			},
 			body: JSON.stringify({
 				board: board,
-				rack: currentRack
+				rack: rack
 			})
 		})
 			.then((response) => {
@@ -49,9 +63,56 @@
 	});
 
 	function decrementCurrentMove() {
+		// Remove any temporary tiles
 		tiles = tiles.filter((tile) => !tile.temp);
 
 		if (currentMove > 0) {
+			// Get the move we're going back from
+			const nextMove = gameMoves[currentMove - 1];
+
+			if (nextMove) {
+				let row = parseInt(nextMove.row);
+				let col = parseInt(nextMove.col);
+				const word = nextMove.word;
+
+				// Remove tiles placed in the next move
+				tiles = tiles.filter((tile) => {
+					let shouldKeep = true;
+					let currentRow = row;
+					let currentCol = col;
+
+					// Check each position of the word
+					for (let i = 0; i < word.length; i++) {
+						const letter = word[i];
+						if (letter === '(' || letter === ')') {
+							continue;
+						}
+						if (letter === letter.toLowerCase()) {
+							if (nextMove.direction.toLowerCase() === 'horizontal') {
+								currentCol++;
+							} else {
+								currentRow++;
+							}
+							continue;
+						}
+
+						console.log(tile.row, tile.col, currentRow, currentCol);
+						if (parseInt(tile.row) === currentRow && parseInt(tile.col) === currentCol) {
+							shouldKeep = false;
+							// Clear the board position
+							board[currentRow][currentCol] = '.';
+						}
+
+						if (nextMove.direction.toLowerCase() === 'horizontal') {
+							currentCol++;
+						} else {
+							currentRow++;
+						}
+					}
+					return shouldKeep;
+				});
+			}
+
 			currentMove--;
 			fetchMoves();
 		}
@@ -60,7 +121,7 @@
 	function incrementCurrentMove() {
 		tiles = tiles.filter((tile) => !tile.temp);
 
-		if (currentMove < gameMoves.length - 1) {
+		if (currentMove < gameMoves.length) {
 			let currentPlay = gameMoves[currentMove];
 			console.log(currentPlay);
 
@@ -70,21 +131,27 @@
 				if (letter == ')' || letter == '(') {
 					continue;
 				}
+				if (letter == letter.toLowerCase()) {
+					if (currentPlay.direction.toLowerCase() == 'horizontal') {
+						col++;
+					} else {
+						row++;
+					}
+					continue;
+				}
 
 				board[row][col] = letter.toUpperCase();
 				const newTile = createTile(letter.toUpperCase(), 1, row, col);
 				newTile.place();
 				tiles.push(newTile);
 
-				if (currentPlay.direction == 'Horizontal') {
+				if (currentPlay.direction.toLowerCase() == 'horizontal') {
 					col++;
 				} else {
 					row++;
 				}
 			}
-			console.log(board);
 			tiles = tiles;
-			console.log(tiles);
 
 			currentMove++;
 
@@ -96,8 +163,8 @@
 		// remove all temp tiles
 		tiles = tiles.filter((tile) => !tile.temp);
 
-		let currRow = direction == 'Horizontal' ? position[0] : position[1];
-		let currCol = direction == 'Horizontal' ? position[1] : position[0];
+		let currRow = direction.toLowerCase() == 'horizontal' ? position[0] : position[1];
+		let currCol = direction.toLowerCase() == 'horizontal' ? position[1] : position[0];
 		let skipNext = false;
 		for (const letter of word) {
 			if (letter == '(') {
@@ -107,7 +174,7 @@
 				skipNext = false;
 				continue;
 			} else if (skipNext || letter == letter.toLowerCase()) {
-				if (direction == 'Horizontal') {
+				if (direction.toLowerCase() == 'horizontal') {
 					currCol++;
 				} else {
 					currRow++;
@@ -120,7 +187,7 @@
 			newTile.place();
 			tiles.push(newTile);
 
-			if (direction == 'Horizontal') {
+			if (direction.toLowerCase() == 'horizontal') {
 				currCol++;
 			} else {
 				currRow++;
@@ -130,18 +197,23 @@
 </script>
 
 <main>
-	<button onclick={tryWord}>TAET</button>
 	<div class="game-container">
 		<section class="gameplay-area">
 			<AnalysisRack
-				rack={data.moves && data?.moves[0]?.current_rack}
+				rack={data.moves && data?.moves[Math.floor(currentMove / 2) * 2 + 1]?.current_rack
+					? data?.moves[Math.floor(currentMove / 2) * 2 + 1]?.current_rack
+					: data.opponentRack}
 				name={data.opponentNickname}
 			/>
 
 			<GameBoard tiles={tiles.filter((tile) => tile.isPlaced())} />
 
-			<AnalysisRack rack={data.moves && data?.moves[1]?.current_rack} name={userStore.nickname} />
-			{currentMove}
+			<AnalysisRack
+				rack={data.moves && data?.moves[Math.ceil(currentMove / 2) * 2]?.current_rack
+					? data?.moves[Math.ceil(currentMove / 2) * 2]?.current_rack
+					: data.rack}
+				name={userStore.nickname}
+			/>
 		</section>
 
 		<AnalysisSidebar moves={validMoves} {decrementCurrentMove} {incrementCurrentMove} {tryWord} />

@@ -13,21 +13,27 @@
 	</div>
 	<div class="rack">
 		{#if rack}
-			{#each Object.entries(rack) as [letter, num]}
-				{#if letter}
-					{#each Array(num) as _}
-						<Tile
-							{letter}
-							onBoard={true}
-							tile={{
-								getValue: () => {
-									return 1;
-								}
-							}}
-						/>
-					{/each}
-				{/if}
-			{/each}
+			{#if typeof rack == 'string'}
+				{#each rack as letter}
+					<Tile {letter} onBoard={true} tile={{ getValue: () => 1 }} />
+				{/each}
+			{:else}
+				{#each Object.entries(rack) as [letter, num]}
+					{#if letter}
+						{#each Array(num) as _}
+							<Tile
+								{letter}
+								onBoard={true}
+								tile={{
+									getValue: () => {
+										return 1;
+									}
+								}}
+							/>
+						{/each}
+					{/if}
+				{/each}
+			{/if}
 		{/if}
 	</div>
 </section>
