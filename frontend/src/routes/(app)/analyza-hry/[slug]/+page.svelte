@@ -17,10 +17,17 @@
 	let board = $state(Array.from({ length: 15 }, () => Array(15).fill('.')));
 	let currentRack = $derived(gameMoves ? gameMoves[currentMove]?.current_rack : {});
 
+	let chosenMove = $state(null);
+
+	let playerOnePoints = $state(0);
+	let playerTwoPoints = $state(0);
+	let playerOnePointsIncrement = $state(0);
+	let playerTwoPointsIncrement = $state(0);
+
 	function fetchMoves() {
 		let rack = currentRack;
 
-		if (currentRack.length == 0) {
+		if (!currentRack || currentRack.length == 0) {
 			// convert rack to dict
 			rack = {};
 			for (const letter of data.opponentRack) {
@@ -31,8 +38,6 @@
 				}
 			}
 		}
-
-		console.log('rack', rack);
 
 		fetch('http://127.0.0.1:8080/find_moves', {
 			method: 'POST',
@@ -49,12 +54,10 @@
 					console.error('Error fetching data:', response.statusText);
 					return;
 				}
-				console.log('Response:', response);
 				return response.json();
 			})
 			.then((data) => {
 				validMoves = data.valid_moves;
-				console.log('Valid moves:', validMoves);
 			});
 	}
 
@@ -63,12 +66,22 @@
 	});
 
 	function decrementCurrentMove() {
+		setChosenMove(null);
+
 		// Remove any temporary tiles
 		tiles = tiles.filter((tile) => !tile.temp);
 
 		if (currentMove > 0) {
 			// Get the move we're going back from
 			const nextMove = gameMoves[currentMove - 1];
+
+			if (nextMove.player_nickname == userStore.nickname) {
+				playerOnePoints -= nextMove.points;
+				playerOnePointsIncrement = gameMoves[currentMove - 3]?.points || 0;
+			} else {
+				playerTwoPoints -= nextMove.points;
+				playerTwoPointsIncrement = gameMoves[currentMove - 3]?.points || 0;
+			}
 
 			if (nextMove) {
 				let row = parseInt(nextMove.row);
@@ -96,7 +109,6 @@
 							continue;
 						}
 
-						console.log(tile.row, tile.col, currentRow, currentCol);
 						if (parseInt(tile.row) === currentRow && parseInt(tile.col) === currentCol) {
 							shouldKeep = false;
 							// Clear the board position
@@ -119,11 +131,21 @@
 	}
 
 	function incrementCurrentMove() {
+		setChosenMove(null);
+
 		tiles = tiles.filter((tile) => !tile.temp);
 
 		if (currentMove < gameMoves.length) {
 			let currentPlay = gameMoves[currentMove];
-			console.log(currentPlay);
+			console.log('play:', currentPlay);
+			console.log('currentMove:', currentMove);
+			if (currentPlay.player_nickname == userStore.nickname) {
+				playerOnePoints += currentPlay.points;
+				playerOnePointsIncrement = currentPlay.points;
+			} else {
+				playerTwoPoints += currentPlay.points;
+				playerTwoPointsIncrement = currentPlay.points;
+			}
 
 			let row = parseInt(currentPlay.row);
 			let col = parseInt(currentPlay.col);
@@ -159,9 +181,15 @@
 		}
 	}
 
-	function tryWord(word, position, direction) {
+	function tryWord(word, position, direction, points) {
 		// remove all temp tiles
 		tiles = tiles.filter((tile) => !tile.temp);
+
+		if (currentMove % 2 == 0) {
+			playerOnePointsIncrement = points;
+		} else {
+			playerTwoPointsIncrement = points;
+		}
 
 		let currRow = direction.toLowerCase() == 'horizontal' ? position[0] : position[1];
 		let currCol = direction.toLowerCase() == 'horizontal' ? position[1] : position[0];
@@ -194,6 +222,16 @@
 			}
 		}
 	}
+
+	function setChosenMove(id) {
+		if (chosenMove == id) {
+			chosenMove = null;
+			// remove all temp tiles
+			tiles = tiles.filter((tile) => !tile.temp);
+			return;
+		}
+		chosenMove = id;
+	}
 </script>
 
 <main>
@@ -204,6 +242,9 @@
 					? data?.moves[Math.floor(currentMove / 2) * 2 + 1]?.current_rack
 					: data.opponentRack}
 				name={data.opponentNickname}
+				pointsTotal={playerTwoPoints}
+				pointsIncrement={playerTwoPointsIncrement}
+				turn={currentMove % 2 == 1}
 			/>
 
 			<GameBoard tiles={tiles.filter((tile) => tile.isPlaced())} />
@@ -213,10 +254,22 @@
 					? data?.moves[Math.ceil(currentMove / 2) * 2]?.current_rack
 					: data.rack}
 				name={userStore.nickname}
+				pointsTotal={playerOnePoints}
+				pointsIncrement={playerOnePointsIncrement}
+				turn={currentMove % 2 == 0}
 			/>
 		</section>
 
-		<AnalysisSidebar moves={validMoves} {decrementCurrentMove} {incrementCurrentMove} {tryWord} />
+		<AnalysisSidebar
+			moves={validMoves}
+			{decrementCurrentMove}
+			{incrementCurrentMove}
+			{tryWord}
+			{setChosenMove}
+			{chosenMove}
+			{currentMove}
+			{gameMoves}
+		/>
 	</div>
 </main>
 

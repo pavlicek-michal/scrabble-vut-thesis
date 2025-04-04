@@ -1,5 +1,16 @@
 <script>
-	let { moves, decrementCurrentMove, incrementCurrentMove, tryWord } = $props();
+	import AnalysisMove from './AnalysisMove.svelte';
+
+	let {
+		moves,
+		decrementCurrentMove,
+		incrementCurrentMove,
+		tryWord,
+		setChosenMove,
+		chosenMove,
+		currentMove,
+		gameMoves
+	} = $props();
 </script>
 
 <section class="game-sidebar">
@@ -17,40 +28,24 @@
 			</thead>
 			<tbody>
 				{#each moves as move}
-					<tr
-						class="letters-row"
-						onclick={() => {
-							tryWord(move.word, move.position, move.direction);
-						}}
-					>
-						<td class="center-align">
-							{#if move.direction == 'Horizontal'}
-								{move.position[0] + 1}{String.fromCharCode(65 + move.position[1])}
-							{:else}
-								{String.fromCharCode(65 + move.position[0])}{move.position[1] + 1}
-							{/if}
-						</td>
-						<td class="table-word">
-							{#each move.word as letter}
-								{#if letter == letter.toUpperCase()}
-									<span class="letter-box user-added">{letter}</span>
-								{:else}
-									<span class="letter-box already-on-board">{letter}</span>
-								{/if}
-							{/each}
-						</td>
-						<td class="center-align">{move.score}</td>
-						<td class="center-align">51 %</td>
-					</tr>
+					<AnalysisMove {move} {chosenMove} {setChosenMove} {tryWord} />
 				{/each}
 			</tbody>
 		</table>
 	</div>
 	<hr />
-	<div>
+	<div class="button-wrapper">
 		<!-- Arrows to move between moves -->
-		<button class="arrow-button" onclick={decrementCurrentMove}>&lt;</button>
-		<button class="arrow-button" onclick={incrementCurrentMove}>&gt;</button>
+		<button class="arrow-button" onclick={decrementCurrentMove} disabled={currentMove == 0}
+			>&lt;</button
+		>
+		<button
+			class="arrow-button"
+			onclick={incrementCurrentMove}
+			disabled={currentMove == gameMoves.length}
+		>
+			&gt;
+		</button>
 	</div>
 </section>
 
@@ -79,9 +74,9 @@
 	}
 
 	.best-words-wrapper {
-		flex-grow: 1; /* Allow it to take up available space */
-		overflow: auto; /* Enable scrolling */
-		min-height: 0; /* Important for flexbox scrolling */
+		flex-grow: 1;
+		overflow: auto;
+		min-height: 0;
 	}
 
 	table {
@@ -96,34 +91,6 @@
 		box-sizing: border-box;
 		border-bottom: 1px solid #333;
 	}
-	td:first-child {
-		border-left: 1px solid #333;
-	}
-	td:last-child {
-		border-right: 1px solid #333;
-	}
-	td {
-		padding: 10px 0;
-
-		font-weight: 700;
-	}
-	tbody tr {
-		background-color: var(--primary);
-
-		transition: background-color 0.3s ease;
-	}
-	tbody tr:hover {
-		background-color: var(--brownish);
-
-		cursor: pointer;
-	}
-
-	.table-word {
-		display: flex;
-		gap: 2px;
-
-		justify-content: center;
-	}
 
 	th {
 		border: none;
@@ -137,29 +104,39 @@
 		height: 20px;
 	}
 
-	.letter-box {
-		display: inline-block;
-		width: 30px;
-		height: 30px;
-		line-height: 30px;
-		text-align: center;
-		font-weight: bold;
-		font-size: 20px;
-
-		background-color: var(--letter-green);
-		border: 1.5px solid var(--letter-dark-green);
-		border-bottom: 4px solid var(--letter-dark-green);
-		border-radius: var(--border-radius);
-
-		color: #fff;
-	}
-	.user-added {
-		background-color: #1d9718;
-		border: 1.5px solid var(--letter-green);
-		border-bottom: 4px solid var(--letter-green);
-	}
-
 	.center-align {
 		text-align: center;
+	}
+
+	.button-wrapper {
+		display: flex;
+		justify-content: center;
+		gap: 7px;
+	}
+
+	.arrow-button {
+		background-color: var(--primary);
+		color: #333;
+		border: none;
+		padding: 5px 16px;
+		cursor: pointer;
+		border-radius: var(--border-radius);
+		font-size: 24px;
+		font-weight: bold;
+
+		transition: background-color 0.3s ease;
+		user-select: none;
+	}
+	.arrow-button:hover {
+		background-color: var(--brownish);
+	}
+	.arrow-button:disabled {
+		background-color: #ccc;
+		color: #999;
+		cursor: not-allowed;
+	}
+	.arrow-button:active {
+		background-color: var(--brownish);
+		transform: scale(0.95);
 	}
 </style>
