@@ -11,7 +11,7 @@
 		fetch(import.meta.env.VITE_API_SERVER + '/matchmake/', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ id: id })
+			body: JSON.stringify({ id: id.toString() })
 		})
 			.then((response) => response.json())
 			.then((data) => {
