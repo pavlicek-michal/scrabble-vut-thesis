@@ -129,7 +129,7 @@ class MatchmakingService:
 
 
 # Routes
-@matchmaking_router.websocket("/ws/connect/{player_id}")
+@matchmaking_router.websocket("/ws/connect/{player_id}/")
 async def player_websocket_endpoint(websocket: WebSocket, player_id: PlayerId):
     """WebSocket endpoint for player connections."""
     await WebSocketHandler.handle_connection(websocket, player_id)
@@ -140,7 +140,7 @@ class Player(BaseModel):
     id: PlayerId
 
 
-@matchmaking_router.post("/matchmake")
+@matchmaking_router.post("/matchmake/")
 async def matchmaking_endpoint(player: Player, db: AsyncSession = Depends(get_db)):
     """API endpoint to find or queue for a game."""
     player_id = player.id
