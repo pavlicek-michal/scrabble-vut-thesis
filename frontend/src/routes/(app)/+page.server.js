@@ -1,6 +1,6 @@
 // returns random 7 letters as array for Scrabble
 export async function load({ fetch, url, request }) {
-	let endpoint = 'http://localhost:8000/';
+	let endpoint = import.meta.env.VITE_API_SERVER;
 
 	// fetch the API for info about game
 	const response = await fetch(`${endpoint}`, {

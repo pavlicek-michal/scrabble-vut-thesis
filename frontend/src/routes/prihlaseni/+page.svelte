@@ -16,7 +16,7 @@
 		if (email && password) {
 			console.log('Form submitted:', { email, password });
 			// Here you can add your logic to send the data to the server
-			fetch(`http://localhost:8000/login/`, {
+			fetch(`${import.meta.env.VITE_API_SERVER}/login/`, {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/x-www-form-urlencoded'

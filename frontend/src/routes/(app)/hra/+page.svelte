@@ -18,7 +18,8 @@
 	var dictionary = $state(null);
 	let ws = $state(null);
 	onMount(() => {
-		ws = new WebSocket(`ws://127.0.0.1:8000/ws/game/${data.gameId}/${userStore.id}`);
+		const wsServer = import.meta.env.VITE_WS_SERVER;
+		ws = new WebSocket(`${wsServer}/ws/game/${data.gameId}/${userStore.id}`);
 		ws.onopen = () => {
 			console.log('WebSocket connection opened');
 		};

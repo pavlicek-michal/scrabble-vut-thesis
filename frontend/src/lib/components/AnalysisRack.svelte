@@ -98,7 +98,7 @@
 		border-radius: var(--border-radius);
 	}
 	.my-turn {
-		background-color: #4a90e2;
+		background-color: var(--letter-green);
 		color: white;
 	}
 	.my-turn .score-increment {

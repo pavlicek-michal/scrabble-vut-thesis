@@ -5,7 +5,7 @@ import { redirect } from '@sveltejs/kit';
 export async function load({ fetch, cookies }) {
 	const cookieHeader = cookies.get('access_token');
 
-	const response = await fetch('http://localhost:8000/me/', {
+	const response = await fetch(import.meta.env.VITE_API_SERVER + '/me/', {
 		method: 'GET',
 		headers: {
 			'Content-Type': 'application/x-www-form-urlencoded',

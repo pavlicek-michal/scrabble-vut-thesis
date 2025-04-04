@@ -8,7 +8,7 @@
 	import { onDestroy, onMount } from 'svelte';
 
 	function searchGame(id) {
-		fetch('http://localhost:8000/matchmake', {
+		fetch(import.meta.env.VITE_API_SERVER + '/matchmake', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ id: id })
@@ -28,7 +28,8 @@
 	let ws;
 	onMount(() => {
 		// randomly generate a nickname
-		ws = new WebSocket(`ws://127.0.0.1:8000/ws/connect/${userStore.id}`);
+		const wsServer = import.meta.env.VITE_WS_SERVER;
+		ws = new WebSocket(`${wsServer}/ws/connect/${userStore.id}`);
 		ws.onopen = () => {};
 		ws.onmessage = (event) => {
 			const data = JSON.parse(event.data);
