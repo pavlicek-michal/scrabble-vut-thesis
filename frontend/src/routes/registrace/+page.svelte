@@ -14,7 +14,7 @@
 		if (nickname && email && password) {
 			console.log('Form submitted:', { nickname, email, password });
 			// Here you can add your logic to send the data to the server
-			fetch(`${import.meta.env.VITE_API_SERVER}/register`, {
+			fetch(`${import.meta.env.VITE_API_SERVER}/register/`, {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json'

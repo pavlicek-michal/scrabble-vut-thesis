@@ -8,7 +8,7 @@
 	import { onDestroy, onMount } from 'svelte';
 
 	function searchGame(id) {
-		fetch(import.meta.env.VITE_API_SERVER + '/matchmake', {
+		fetch(import.meta.env.VITE_API_SERVER + '/matchmake/', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ id: id })
