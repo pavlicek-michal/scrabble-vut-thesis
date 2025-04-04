@@ -98,7 +98,7 @@ async def login(
         samesite="None",
         secure=True,
         path="/",
-        domain=None,
+        domain="skrebl.cz",
         max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
     )
     return response
