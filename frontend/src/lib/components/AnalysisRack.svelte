@@ -1,15 +1,16 @@
 <script>
 	import Tile from './Tile.svelte';
 
-	let { rack, name } = $props();
+	let { rack, name, pointsTotal, pointsIncrement, turn } = $props();
 </script>
 
 <section>
-	<div class="player-info">
+	<div class="player-info" class:my-turn={turn}>
 		<div class="info">
 			<h3>{name}</h3>
 		</div>
-		<div class="score">34</div>
+		<div class="score">{pointsTotal}</div>
+		<div class="score-increment">+{pointsIncrement}</div>
 	</div>
 	<div class="rack">
 		{#if rack}
@@ -80,6 +81,13 @@
 
 		line-height: 32px;
 	}
+	.score-increment {
+		font-size: 18px;
+		font-weight: 600;
+		align-self: flex-start;
+		line-height: 32px;
+		color: var(--letter-green);
+	}
 	.rack {
 		display: flex;
 		gap: 10px;
@@ -89,14 +97,11 @@
 		padding: 7px 10px;
 		border-radius: var(--border-radius);
 	}
-	.tile {
-		min-width: var(--letter-size);
-		min-height: var(--letter-size);
-		background-color: #ccc;
-		display: flex;
-		justify-content: center;
-		align-items: center;
-		font-size: 2rem;
-		border-radius: 5px;
+	.my-turn {
+		background-color: #4a90e2;
+		color: white;
+	}
+	.my-turn .score-increment {
+		color: white;
 	}
 </style>
