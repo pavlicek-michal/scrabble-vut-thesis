@@ -42,7 +42,7 @@
 		<button
 			class="arrow-button"
 			onclick={incrementCurrentMove}
-			disabled={currentMove == gameMoves.length}
+			disabled={currentMove == gameMoves?.length}
 		>
 			&gt;
 		</button>

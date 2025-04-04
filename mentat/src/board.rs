@@ -42,6 +42,7 @@ pub fn create_multiplier_board() -> MultiplierBoard {
     board.grid[12][12] = MultiplierTile::DoubleWord;
     board.grid[11][11] = MultiplierTile::DoubleWord;
     board.grid[10][10] = MultiplierTile::DoubleWord;
+    board.grid[7][7] = MultiplierTile::DoubleWord;
 
     // Set triple word score tiles
     board.grid[0][0] = MultiplierTile::TripleWord;

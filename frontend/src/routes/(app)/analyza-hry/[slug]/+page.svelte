@@ -39,7 +39,8 @@
 			}
 		}
 
-		fetch('http://127.0.0.1:8080/find_moves', {
+		const apiServer = import.meta.env.VITE_RUST_SERVER;
+		fetch(apiServer + '/find_moves', {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json'

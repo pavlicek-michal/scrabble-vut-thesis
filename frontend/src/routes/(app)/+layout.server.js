@@ -1,6 +1,7 @@
 // sends cookie to 127.0.0.1:8000/me/
 export async function load({ fetch, cookies }) {
 	const cookieHeader = cookies.get('access_token');
+	const apiServer = import.meta.env.VITE_API_SERVER;
 
 	if (!cookieHeader) {
 		return {
@@ -8,7 +9,7 @@ export async function load({ fetch, cookies }) {
 		};
 	}
 
-	const response = await fetch('http://localhost:8000/me/', {
+	const response = await fetch(apiServer + '/me/', {
 		method: 'GET',
 		headers: {
 			'Content-Type': 'application/x-www-form-urlencoded',

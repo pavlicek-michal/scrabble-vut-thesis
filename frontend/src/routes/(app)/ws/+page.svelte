@@ -7,7 +7,7 @@
 	let readyState = $state(3);
 
 	function connect() {
-		socket = new WebSocket('ws://localhost:8000/ws');
+		socket = new WebSocket(import.meta.env.VITE_WS_SERVER + '/ws');
 
 		readyState = socket.readyState;
 
