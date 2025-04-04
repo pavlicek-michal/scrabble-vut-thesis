@@ -29,7 +29,7 @@
 	onMount(() => {
 		// randomly generate a nickname
 		const wsServer = import.meta.env.VITE_WS_SERVER;
-		ws = new WebSocket(`${wsServer}/ws/connect/${userStore.id}`);
+		ws = new WebSocket(`${wsServer}/ws/connect/${userStore.id}/`);
 		ws.onopen = () => {};
 		ws.onmessage = (event) => {
 			const data = JSON.parse(event.data);
