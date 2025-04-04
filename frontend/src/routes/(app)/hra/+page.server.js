@@ -10,7 +10,7 @@ export async function load({ fetch, url, request }) {
 	let endpoint = import.meta.env.VITE_API_SERVER + '/get_game';
 
 	// fetch the API for info about game
-	const response = await fetch(`${endpoint}/${gameId}`, {
+	const response = await fetch(`${endpoint}/${gameId}/`, {
 		method: 'GET',
 		credentials: 'include',
 		headers: {
