@@ -19,7 +19,7 @@
 	let ws = $state(null);
 	onMount(() => {
 		const wsServer = import.meta.env.VITE_WS_SERVER;
-		ws = new WebSocket(`${wsServer}/ws/game/${data.gameId}/${userStore.id}`);
+		ws = new WebSocket(`${wsServer}/ws/game/${data.gameId}/${userStore.id}/`);
 		ws.onopen = () => {
 			console.log('WebSocket connection opened');
 		};
