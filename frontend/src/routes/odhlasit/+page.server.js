@@ -9,8 +9,4 @@ export async function load({ fetch, cookies }) {
 		secure: true,
 		domain: 'skrebl.cz'
 	});
-	userStore.nickname = null;
-	userStore.email = null;
-	userStore.id = null;
-	userStore.avatar = null;
 }
