@@ -315,7 +315,7 @@ async def get_cookie_or_token(websocket: WebSocket):
 
 
 # WebSocket route
-@game_router.websocket("/ws/game/{game_id}/{player_id}")
+@game_router.websocket("/ws/game/{game_id}/{player_id}/")
 async def player_websocket_endpoint(
     websocket: WebSocket,
     game_id: str,
@@ -354,7 +354,7 @@ async def player_websocket_endpoint(
         print(f"Player disconnected from game {game.id}")
 
 
-@game_router.get("/get_game/{game_id}")
+@game_router.get("/get_game/{game_id}/")
 async def get_game(
     game_id: str,
     current_user: User = Depends(get_current_user),
