@@ -1,3 +1,4 @@
+import os
 from fastapi import FastAPI, Request, WebSocket, Depends, HTTPException
 from sqlalchemy import select
 import uvicorn
@@ -170,4 +171,6 @@ if __name__ == "__main__":
 
     asyncio.run(init_db())
     # enable reload on change
-    uvicorn.run("main:app", host="localhost", port=8000, reload=True)
+    uvicorn.run(
+        "main:app", host="localhost", port=os.getenv("PORT", default=8000), reload=True
+    )
