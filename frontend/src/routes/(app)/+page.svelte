@@ -8,7 +8,6 @@
 	import logo from '$lib/images/skrebl.png';
 
 	let { data } = $props();
-	console.log(data.game_id);
 
 	onMount(() => {
 		if (data.game_id) {

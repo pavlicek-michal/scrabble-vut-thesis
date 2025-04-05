@@ -3,7 +3,15 @@
 	import { draggingStore } from '$lib/stores/draggingStore.svelte.js';
 	import { onMount } from 'svelte';
 
-	let { letter = '', tile, placed = false, onBoard = false, calcScoreWrapper, yourTurn } = $props();
+	let {
+		letter = '',
+		tile,
+		placed = false,
+		onBoard = false,
+		calcScoreWrapper,
+		yourTurn,
+		justPlaced = false
+	} = $props();
 	// for canceling play
 	onMount(() => {
 		if (tile) {
@@ -159,7 +167,7 @@
 	onfocus={() => {
 		if (placed || !yourTurn) return;
 	}}
-	class:justPlaced={tile?.justPlaced}
+	class:justPlaced
 	class:temp={tile?.temp}
 >
 	<div class="letter-score">{tile?.getValue()}</div>
@@ -265,11 +273,6 @@
 		margin-top: -8px !important;
 	}
 
-	.on-board {
-		background-color: #1d9718 !important;
-		border: 1px solid var(--letter-green) !important;
-		border-bottom: 8px solid var(--letter-green) !important;
-	}
 	.on-board .letter-score {
 		width: 14px;
 		height: 20px;
@@ -291,10 +294,42 @@
 	.placed {
 		outline: none !important;
 	}
+	.on-board {
+		background-color: #1d9718 !important;
+		border: 1px solid var(--letter-green) !important;
+		border-bottom: 8px solid var(--letter-green) !important;
+	}
 	.justPlaced {
 		background-color: #ffa500 !important;
 		border: 1px solid #c76e00 !important;
 		border-bottom: 8px solid #c76e00 !important;
+	}
+	.wrong-word {
+		background-color: #ff0000 !important;
+		border: 1px solid #c76e00 !important;
+		border-bottom: 8px solid #c76e00 !important;
+		animation: shake 0.55s ease-in-out forwards;
+	}
+
+	/* shake by rotating and change color to red briefly */
+	@keyframes shake {
+		0% {
+			transform: rotate(0deg);
+		}
+		25% {
+			transform: rotate(10deg);
+			background: #ff0000 !important;
+		}
+		50% {
+			transform: rotate(-10deg) scale(1.1);
+		}
+		75% {
+			transform: rotate(10deg);
+			background: #ff0000 !important;
+		}
+		100% {
+			transform: rotate(0deg);
+		}
 	}
 
 	.temp {
