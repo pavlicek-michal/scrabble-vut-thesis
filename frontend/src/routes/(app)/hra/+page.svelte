@@ -230,36 +230,38 @@
 	}
 
 	let order = 1;
-	for (const move of data?.moves) {
-		let currRow = parseInt(move.row);
-		let currCol = parseInt(move.col);
-		const direction = move.direction;
+	if (data && data.moves) {
+		for (const move of data?.moves) {
+			let currRow = parseInt(move.row);
+			let currCol = parseInt(move.col);
+			const direction = move.direction;
 
-		let historyMove = {
-			order: order++,
-			player: move.player_nickname,
-			word: move.word,
-			points: move.points,
-			coords:
-				move.direction == 'horizontal'
-					? move.row + 1 + String.fromCharCode(65 + parseInt(move.col))
-					: String.fromCharCode(65 + parseInt(move.col)) + (move.row + 1),
-			moveType: move.move_type
-		};
-		gameInfo.moveHistory.push(historyMove);
-		if (move.word) {
-			let word = move.word?.replaceAll('(', '').replaceAll(')', '');
-			for (const letter of word) {
-				if (letter == letter.toUpperCase()) {
-					const tileInstance = createTile(letter, LETTER_VALUES[letter], currRow, currCol);
-					setTile(currRow, currCol, letter);
-					tileInstance.place();
-					tiles.push(tileInstance);
-				}
-				if (direction == 'horizontal') {
-					currCol++;
-				} else {
-					currRow++;
+			let historyMove = {
+				order: order++,
+				player: move.player_nickname,
+				word: move.word,
+				points: move.points,
+				coords:
+					move.direction == 'horizontal'
+						? move.row + 1 + String.fromCharCode(65 + parseInt(move.col))
+						: String.fromCharCode(65 + parseInt(move.col)) + (move.row + 1),
+				moveType: move.move_type
+			};
+			gameInfo.moveHistory.push(historyMove);
+			if (move.word) {
+				let word = move.word?.replaceAll('(', '').replaceAll(')', '');
+				for (const letter of word) {
+					if (letter == letter.toUpperCase()) {
+						const tileInstance = createTile(letter, LETTER_VALUES[letter], currRow, currCol);
+						setTile(currRow, currCol, letter);
+						tileInstance.place();
+						tiles.push(tileInstance);
+					}
+					if (direction == 'horizontal') {
+						currCol++;
+					} else {
+						currRow++;
+					}
 				}
 			}
 		}
