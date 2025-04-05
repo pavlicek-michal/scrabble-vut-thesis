@@ -214,6 +214,7 @@ export function playTiles(tiles, dictionary) {
 	// check if the words are in the dictionary
 	let { words, wordsCoords, scrabbleNotation } = findAllWords(scrabbleBoard, tiles);
 	for (let word of words) {
+		console.log(dictionary);
 		console.log('Word: ' + word.toUpperCase());
 		if (!isWordInDict(word.toUpperCase(), dictionary)) {
 			console.log('Word ' + word + ' is not in the dictionary');
