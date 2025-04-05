@@ -143,7 +143,7 @@
 				return response.text();
 			})
 			.then((fileContent) => {
-				dictionary = new Set(fileContent.split('\r\n').map((word) => word.trim().toUpperCase()));
+				dictionary = new Set(fileContent.split('\n').map((word) => word.trim().toUpperCase()));
 				console.log('Dictionary loaded:', dictionary);
 			})
 			.catch((error) => console.error('There was a problem with the fetch operation:', error));
