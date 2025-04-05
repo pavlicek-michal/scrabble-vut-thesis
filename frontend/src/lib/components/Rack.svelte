@@ -143,6 +143,8 @@
 					moveTileOwnership();
 
 					sendPlayToOpponent(words, points, playedTiles, scrabbleNotation);
+				} else {
+					console.log('Invalid placement');
 				}
 			}}
 			class:opponentTurn={!yourTurn}
