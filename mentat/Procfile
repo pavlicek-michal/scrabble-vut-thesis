@@ -1,1 +1,1 @@
-web: ./target/release/mentat combined.dic
+web: /app/bin/mentat combined.dic
