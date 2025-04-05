@@ -16,6 +16,16 @@ use mentat::ScrabblePlay;
 use mentat::{load_dictionary, Config};
 use serde::{Deserialize, Serialize};
 
+use dotenv::dotenv;
+use lazy_static::lazy_static;
+
+lazy_static! {
+    static ref PORT: String = {
+        dotenv().ok();
+        env::var("PORT").unwrap_or_else(|_| "8080".to_string())
+    };
+}
+
 #[derive(Deserialize)]
 struct MoveRequest {
     board: Vec<Vec<char>>,
@@ -161,7 +171,7 @@ async fn main() -> std::io::Result<()> {
             .service(find_moves)
             .service(test_route)
     })
-    .bind(("127.0.0.1", 8080))?
+    .bind(format!("0.0.0.0:{}", *PORT))?
     .run()
     .await
 }

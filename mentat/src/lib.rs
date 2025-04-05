@@ -27,7 +27,7 @@ pub struct ScrabblePlay {
 }
 
 pub fn load_dictionary(path: &str) -> Dictionary {
-    println("Path to dictionary: {}", path);
+    println!("Path to dictionary: {}", path);
     let dict_file = fs::read_to_string(path).unwrap();
     let mut dict = Dictionary::gaddag();
 
