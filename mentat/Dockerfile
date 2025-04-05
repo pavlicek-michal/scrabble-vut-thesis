@@ -1,8 +1,11 @@
-FROM rust:latest as builder
-WORKDIR /usr/src/app
+FROM rust:1.75
+
+WORKDIR /app
 COPY . .
+
 RUN cargo build --release
 
-FROM debian:bullseye-slim
-COPY --from=builder /usr/src/app/target/release/mentat /usr/local/bin/
-CMD ["mentat", "combined.dic"]
+# Expose Actix-web port (default is 8080)
+EXPOSE 8080
+
+CMD ["./target/release/mentat", "combined.dic"]
