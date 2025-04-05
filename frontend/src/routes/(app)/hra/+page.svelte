@@ -164,6 +164,7 @@
 		tiles.forEach((tile) => {
 			tile.justPlaced = false;
 		});
+		tiles = tiles;
 
 		ws.send(
 			JSON.stringify({
@@ -196,6 +197,7 @@
 	}
 
 	let tiles = $state([]);
+	let placedTiles = $derived(tiles.filter((tile) => tile.isPlaced()));
 	let gameInfo = $state({
 		yourTurn: false,
 		playerOne: {
@@ -359,7 +361,7 @@
 <main>
 	<div class="game-container">
 		<section class="gameplay-area">
-			<GameBoard tiles={tiles.filter((tile) => tile.isPlaced())} />
+			<GameBoard tiles={placedTiles} />
 			<Rack
 				tiles={tiles.filter((tile) => tile.isInRack() || tile.isOnBoard())}
 				{shuffleRackTiles}

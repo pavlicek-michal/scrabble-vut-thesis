@@ -68,7 +68,7 @@
 				>
 					{#each tiles as tile}
 						{#if parseInt(tile.getPosition().row) === parseInt(x) && parseInt(tile.getPosition().col) === parseInt(y)}
-							<Tile letter={tile.getLetter()} placed={true} {tile} />
+							<Tile letter={tile.getLetter()} placed={true} {tile} justPlaced={tile.justPlaced} />
 						{/if}
 					{/each}
 				</div>

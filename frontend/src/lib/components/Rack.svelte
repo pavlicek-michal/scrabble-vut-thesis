@@ -132,10 +132,9 @@
 		<button
 			id="confirm-play"
 			onclick={() => {
-				let result = playTiles(
-					tiles.filter((tile) => tile.isOnBoard()),
-					dictionary
-				);
+				let tilesOnBoard = tiles.filter((tile) => tile.isOnBoard());
+
+				let result = playTiles(tilesOnBoard, dictionary);
 
 				if (result) {
 					let { words, points, playedTiles, scrabbleNotation } = result;
@@ -145,6 +144,15 @@
 					sendPlayToOpponent(words, points, playedTiles, scrabbleNotation);
 				} else {
 					console.log('Invalid placement');
+					// find all DOM that have class on-board
+					let DOMTilesOnBoard = document.querySelectorAll('.on-board');
+					// for each tile add class .wrong-word and remove it after 0.5s
+					DOMTilesOnBoard.forEach((tile) => {
+						tile.classList.add('wrong-word');
+						setTimeout(() => {
+							tile.classList.remove('wrong-word');
+						}, 550);
+					});
 				}
 			}}
 			class:opponentTurn={!yourTurn}
