@@ -203,13 +203,13 @@ class WebSocketHandler:
                 current_rack=game.player1_rack if is_player1 else game.player2_rack,
             )
 
+            await db.refresh(game)  # Refresh game object to get updated state
+
             # Update points
             if is_player1:
                 game.player1_points += points
             else:
                 game.player2_points += points
-
-            await db.refresh(game)  # Refresh game object to get updated state
 
             # Update letter bag and racks
             played_tiles = message.get("playedTiles", "")
