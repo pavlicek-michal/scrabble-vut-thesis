@@ -1,1 +1,1 @@
-web: /app/bin/mentat combined.dic
+web: /app/bin/mentat /app/combined.dic
