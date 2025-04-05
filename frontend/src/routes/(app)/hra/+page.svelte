@@ -12,14 +12,18 @@
 	import { userStore } from '$lib/stores/userStore.svelte';
 	import { setTile } from '$lib/game/tilePlacement.js';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/stores';
 
 	let { data } = $props();
 
 	var dictionary = $state(null);
 	let ws = $state(null);
+
 	onMount(() => {
 		const wsServer = import.meta.env.VITE_WS_SERVER;
-		ws = new WebSocket(`${wsServer}/ws/game/${data.gameId}/${userStore.id}/`);
+		ws = new WebSocket(
+			`${wsServer}/ws/game/${$page.url.searchParams.get('gameId')}/${userStore.id}/`
+		);
 		ws.onopen = () => {
 			console.log('WebSocket connection opened');
 		};
