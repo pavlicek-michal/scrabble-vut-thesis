@@ -13,7 +13,10 @@
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ id: id.toString() })
 		})
-			.then((response) => response.json())
+			.then((response) => {
+				console.log('Response:', response);
+				return response.json();
+			})
 			.then((data) => {
 				if (data.status === 'matched') {
 					currentMilestone = 2;
