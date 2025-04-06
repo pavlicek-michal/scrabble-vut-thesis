@@ -1,63 +1,191 @@
 <script>
+	import { goto } from '$app/navigation';
 	import logo from '$lib/images/skrebl.png';
+	import { userStore } from '$lib/stores/userStore.svelte';
+	import { onMount } from 'svelte';
 
-	/* TODO: Show errors on wrong form submission */
+	onMount(() => {
+		console.log(userStore);
+		if (userStore.email) {
+			// User is already logged in, redirect to homepage
+			goto('/');
+		}
+	});
 
-	function handleFormSubmit(event) {
-		event.preventDefault(); // Prevent the default form submission
+	let loading = false;
+	let errors = {
+		nickname: '',
+		email: '',
+		password: '',
+		general: ''
+	};
+
+	// Form validation state
+	let touched = {
+		nickname: false,
+		email: false,
+		password: false
+	};
+
+	async function handleFormSubmit(event) {
+		event.preventDefault();
 
 		const nickname = event.target.nickname.value;
 		const email = event.target.email.value;
 		const password = event.target.password.value;
 
-		// Perform validation and send data to the server
-		if (nickname && email && password) {
-			console.log('Form submitted:', { nickname, email, password });
-			// Here you can add your logic to send the data to the server
-			fetch(`${import.meta.env.VITE_API_SERVER}/register/`, {
+		// Reset errors
+		errors = {
+			nickname: '',
+			email: '',
+			password: '',
+			general: ''
+		};
+
+		// Client-side validation
+		let isValid = true;
+
+		if (!email) {
+			errors.email = 'Email je povinný';
+			isValid = false;
+		} else if (!/^\S+@\S+\.\S+$/.test(email)) {
+			errors.email = 'Neplatný formát emailu';
+			isValid = false;
+		}
+
+		if (!nickname || nickname.length < 3) {
+			errors.nickname = 'Přezdívka musí mít alespoň 3 znaky';
+			isValid = false;
+		} else if (nickname.length > 20) {
+			errors.nickname = 'Přezdívka může mít maximálně 20 znaků';
+			isValid = false;
+		}
+
+		if (!password) {
+			errors.password = 'Heslo je povinné';
+			isValid = false;
+		} else if (password.length < 6) {
+			errors.password = 'Heslo musí mít alespoň 6 znaků';
+			isValid = false;
+		}
+
+		if (!isValid) return;
+
+		// Set loading state
+		loading = true;
+
+		try {
+			const response = await fetch(`${import.meta.env.VITE_API_SERVER}/register/`, {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json'
 				},
 				body: JSON.stringify({ nickname, email, password })
-			})
-				.then((response) => {
-					if (!response.ok) {
-						throw new Error('Network response was not ok');
+			});
+
+			const data = await response.json();
+
+			if (!response.ok) {
+				// Handle specific API errors
+				if (data.detail === 'Email already registered') {
+					errors.general = 'Email je již zaregistrovaný';
+					const detailLower = data.detail.toLowerCase();
+					if (detailLower.includes('email')) {
+						errors.email = 'Email je již používán';
 					}
-					return response.json();
-				})
-				.then((data) => {
-					window.location.href = '/prihlaseni';
-				})
-				.catch((error) => {
-					console.error('Error:', error);
-					alert('Nastala chyba při registraci.');
-				});
-		} else {
-			alert('Prosím vyplňte všechna pole.');
+				} else if (data.detail === 'Nickname already taken') {
+					errors.general = 'Přezdívka je již zaregistrovaná';
+					const detailLower = data.detail.toLowerCase();
+					if (detailLower.includes('nickname')) {
+						errors.nickname = 'Přezdívka je již používána';
+					}
+				} else {
+					errors.general = data.detail || 'Nastala chyba při registraci';
+				}
+			} else {
+				// Success! Redirect
+				goto('/prihlaseni');
+			}
+		} catch (error) {
+			console.error('Error:', error);
+			errors.general = 'Nelze se připojit k serveru. Zkuste to prosím později.';
+		} finally {
+			loading = false;
 		}
+	}
+
+	function handleBlur(field) {
+		touched[field] = true;
 	}
 </script>
 
-<!-- Two sided register form. On the left there are the input fields (Přezdívka, Email, Heslo), on the right is some text -->
 <section>
 	<div class="left">
 		<a href="/">
 			<img src={logo} alt="Logo Skrebl.cz" class="logo" />
 		</a>
 		<h2>Hrej Skrebl s námi!</h2>
-		<form onsubmit={handleFormSubmit}>
-			<label for="nickname">Jakou chceš mít <b>přezdívku</b>? <i>*</i></label>
-			<input type="text" id="nickname" name="nickname" required placeholder="např. Švejk123" />
 
-			<label for="email">Email: <i>*</i></label>
-			<input type="email" id="email" name="email" required placeholder="jan@novak.cz" />
+		{#if errors.general}
+			<div class="error-message general">{errors.general}</div>
+		{/if}
 
-			<label for="password">Heslo: <i>*</i></label>
-			<input type="password" id="password" name="password" required />
+		<form on:submit={handleFormSubmit}>
+			<div class="form-group">
+				<label for="nickname">Jakou chceš mít <b>přezdívku</b>? <i>*</i></label>
+				<input
+					type="text"
+					id="nickname"
+					name="nickname"
+					required
+					placeholder="např. Švejk123"
+					class={touched.nickname && errors.nickname ? 'error' : ''}
+					on:blur={() => handleBlur('nickname')}
+				/>
+				{#if touched.nickname && errors.nickname}
+					<div class="error-message">{errors.nickname}</div>
+				{/if}
+			</div>
 
-			<button type="submit">Registrovat</button>
+			<div class="form-group">
+				<label for="email">Email: <i>*</i></label>
+				<input
+					type="email"
+					id="email"
+					name="email"
+					required
+					placeholder="jan@novak.cz"
+					class={touched.email && errors.email ? 'error' : ''}
+					on:blur={() => handleBlur('email')}
+				/>
+				{#if touched.email && errors.email}
+					<div class="error-message">{errors.email}</div>
+				{/if}
+			</div>
+
+			<div class="form-group">
+				<label for="password">Heslo: <i>*</i></label>
+				<input
+					type="password"
+					id="password"
+					name="password"
+					required
+					class={touched.password && errors.password ? 'error' : ''}
+					on:blur={() => handleBlur('password')}
+				/>
+				{#if touched.password && errors.password}
+					<div class="error-message">{errors.password}</div>
+				{/if}
+			</div>
+
+			<button type="submit" disabled={loading}>
+				{#if loading}
+					Registruji...
+				{:else}
+					Registrovat
+				{/if}
+			</button>
+
 			<p>
 				Již máte účet? <a href="/prihlaseni">Přihlásit se</a>
 			</p>
@@ -82,6 +210,15 @@
 	</div>
 </section>
 
+{#if loading}
+	<div class="overlay">
+		<div class="loading-spinner">
+			<div class="spinner"></div>
+			<p>Registruji uživatele...</p>
+		</div>
+	</div>
+{/if}
+
 <style>
 	section {
 		display: flex;
@@ -94,30 +231,35 @@
 	.left {
 		max-width: 50%;
 		min-width: 50%;
-
 		height: 100%;
-
 		display: flex;
 		flex-direction: column;
 		justify-content: center;
-
 		align-items: center;
 	}
+
 	.left .logo {
 		width: 300px;
 		margin: 20px auto;
 		display: block;
 		padding: 10px;
 	}
+
 	.left h2 {
 		font-size: 2.25rem;
 		margin-bottom: 20px;
 		font-weight: 700;
 		text-align: center;
 	}
+
 	.left form {
 		width: 70%;
 	}
+
+	.form-group {
+		margin-bottom: 15px;
+	}
+
 	.left label {
 		font-size: 1.2rem;
 		font-weight: 600;
@@ -126,12 +268,14 @@
 		text-align: left;
 		color: var(--text-color);
 	}
+
 	.left label i {
 		color: red;
 		font-size: 1.2rem;
 		font-style: normal;
 		font-weight: 900;
 	}
+
 	.left input {
 		width: 100%;
 		padding: 12px;
@@ -141,11 +285,34 @@
 		box-sizing: border-box;
 		font-size: 1.15rem;
 	}
+
 	.left input:focus {
 		outline: none;
 		border-color: var(--letter-green);
 		box-shadow: 0 0 5px var(--letter-green);
 	}
+
+	.left input.error {
+		border-color: #ff3e3e;
+		box-shadow: 0 0 5px rgba(255, 62, 62, 0.5);
+	}
+
+	.error-message {
+		color: #ff3e3e;
+		font-size: 1rem;
+		text-align: left;
+		font-weight: 600;
+	}
+
+	.error-message.general {
+		margin-bottom: 15px;
+		padding: 10px;
+		background-color: rgba(255, 62, 62, 0.1);
+		border-radius: 4px;
+		width: 70%;
+		text-align: center;
+	}
+
 	.left button {
 		width: 100%;
 		padding: 10px;
@@ -156,17 +323,24 @@
 		cursor: pointer;
 		font-size: 1.2rem;
 		margin-top: 10px;
-
 		transition: background-color 0.3s ease;
 	}
-	.left button:hover {
+
+	.left button:hover:not([disabled]) {
 		background-color: #4caf50;
 	}
+
+	.left button[disabled] {
+		background-color: #a5d6a7;
+		cursor: not-allowed;
+	}
+
 	.left p {
 		margin-top: 20px;
 		font-size: 1.2rem;
 		color: var(--text-color);
 	}
+
 	.left p a {
 		color: var(--letter-green);
 		font-weight: 600;
@@ -176,30 +350,29 @@
 		max-width: 50%;
 		min-width: 50%;
 		text-align: left;
-
 		background-color: var(--letter-green);
 		color: white;
-
 		height: 100%;
-
 		box-sizing: border-box;
 		padding: 0 120px;
-
 		display: flex;
 		flex-direction: column;
 		justify-content: center;
 		align-items: flex-start;
 	}
+
 	.right h2 {
 		font-size: 2.5rem;
 		margin-bottom: 5px;
 		font-weight: 900;
 	}
+
 	.right p {
 		font-size: 1.3rem;
 		font-weight: 400;
 		line-height: 1.5;
 	}
+
 	.right .community {
 		display: flex;
 		justify-content: center;
@@ -207,25 +380,70 @@
 		gap: 15px;
 		margin-top: 20px;
 	}
+
 	.right .community .divider {
 		width: 1px;
 		height: 30px;
 		background-color: #aaa;
 	}
+
 	.right .community p {
 		color: #ddd;
 		font-size: 1.2rem;
 	}
+
 	.right .profile-pictures {
 		display: flex;
 		justify-content: center;
 		align-items: center;
 		margin-left: 15px;
 	}
+
 	.right .profile-pictures img {
 		width: 45px;
 		height: 45px;
 		border-radius: 50%;
 		margin-left: -15px;
+	}
+
+	/* Loading overlay styles */
+	.overlay {
+		position: fixed;
+		top: 0;
+		left: 0;
+		width: 100%;
+		height: 100%;
+		background-color: rgba(0, 0, 0, 0.5);
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		z-index: 1000;
+	}
+
+	.loading-spinner {
+		background-color: white;
+		padding: 30px;
+		border-radius: 8px;
+		text-align: center;
+		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+	}
+
+	.spinner {
+		border: 4px solid #f3f3f3;
+		border-top: 4px solid var(--letter-green);
+		border-radius: 50%;
+		width: 40px;
+		height: 40px;
+		margin: 0 auto 15px auto;
+		animation: spin 1s linear infinite;
+	}
+
+	@keyframes spin {
+		0% {
+			transform: rotate(0deg);
+		}
+		100% {
+			transform: rotate(360deg);
+		}
 	}
 </style>
