@@ -20,6 +20,7 @@
 					type: 'resign'
 				})
 			);
+			isOpen = false;
 		}}>Vzdát se</button
 	>
 	<button

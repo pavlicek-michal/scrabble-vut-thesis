@@ -184,7 +184,7 @@
 
 	#player-letters {
 		display: flex;
-		justify-content: space-around;
+		justify-content: space-between;
 		align-items: center;
 		max-width: calc((var(--letter-size) * 15) + var(--tile-gap) * 14);
 		width: 100%;
@@ -218,15 +218,15 @@
 		background-color: #ffcb2f;
 	}
 	#game-options #confirm-play {
-		background-color: var(--p3);
+		background-color: #1e90ff;
 		color: white;
 		font-weight: bold;
 		transition: background-color 0.2s ease;
 		border: 2px solid white;
-		box-shadow: 0 0 0 1px var(--p3);
+		box-shadow: 0 0 0 1px #1e90ff;
 	}
 	#game-options #confirm-play:hover {
-		background-color: #ff2828f0;
+		background-color: #1e90ffcc;
 	}
 
 	.player-letter-wrapper {
@@ -293,7 +293,7 @@
 		cursor: not-allowed !important;
 	}
 	#confirm-play:disabled {
-		background-color: #ff2828f0 !important;
+		background-color: #1e90ff !important;
 		filter: brightness(50%) !important;
 	}
 	button:disabled:hover {

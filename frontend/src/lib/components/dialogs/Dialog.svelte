@@ -71,8 +71,13 @@
 		cursor: pointer;
 		transition: background-color 0.2s ease;
 	}
+	:global(.dialog-button-confirm:disabled) {
+		cursor: not-allowed !important;
+
+		filter: opacity(0.5);
+	}
 	:global(.dialog-button-confirm) {
-		background-color: var(--p3);
+		background-color: #1e90ff;
 		color: white;
 
 		font-weight: bold;
@@ -81,13 +86,10 @@
 
 		border: 2px solid white;
 		/* box shadow as another border */
-		box-shadow: 0 0 0 1px var(--p3);
+		box-shadow: 0 0 0 1px #1e90ff;
 
 		margin-top: 20px;
 		margin-bottom: 5px;
-	}
-	:global(.dialog-button-confirm) {
-		background-color: #ff2828f0;
 	}
 	:global(.dialog-button-cancel) {
 		background-color: transparent;

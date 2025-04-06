@@ -1,7 +1,11 @@
 <script>
+	import Tile from '../Tile.svelte';
 	import Dialog from './Dialog.svelte';
 
-	let { isOpen = $bindable() } = $props();
+	let { isOpen = $bindable(), tiles, sendExchange } = $props();
+
+	let chosenForExchange = $state([false, false, false, false, false, false, false]);
+	let chosenForExchangeLength = $derived(chosenForExchange.filter((chosen) => chosen).length);
 </script>
 
 <Dialog {isOpen}>
@@ -9,9 +13,30 @@
 	<h4 class="dialog-title">Vyber písmena k výměně</h4>
 	<p class="dialog-text">
 		Vybráno
-		<span id="num-selected-dialog-letters">0</span> písmen
+		<span id="num-selected-dialog-letters">{chosenForExchangeLength}</span>
+		{chosenForExchangeLength === 0 || chosenForExchangeLength > 4
+			? 'písmen'
+			: chosenForExchangeLength === 1
+				? 'písmeno'
+				: 'písmena'}
 	</p>
-	<button id="exchange-letters-confirm" class="dialog-button dialog-button-confirm">
+	<button
+		id="exchange-letters-confirm"
+		class="dialog-button dialog-button-confirm"
+		onclick={() => {
+			isOpen = false;
+
+			let chosenTiles = '';
+			for (let i = 0; i < tiles.length; i++) {
+				if (chosenForExchange[i]) {
+					chosenTiles += tiles[i].letter;
+				}
+			}
+
+			sendExchange(chosenTiles);
+		}}
+		disabled={chosenForExchangeLength === 0}
+	>
 		Vyměnit písmena
 	</button>
 	<button
@@ -25,13 +50,26 @@
 	</button>
 
 	<div id="dialog-letters">
-		<div class="dialog-letter letter" id="dl1">A</div>
-		<div class="dialog-letter letter" id="dl2">A</div>
-		<div class="dialog-letter letter" id="dl3">A</div>
-		<div class="dialog-letter letter" id="dl4">A</div>
-		<div class="dialog-letter letter" id="dl5">A</div>
-		<div class="dialog-letter letter" id="dl6">A</div>
-		<div class="dialog-letter letter" id="dl7">A</div>
+		{#each tiles as tile, index (tile.id)}
+			<div
+				class="dialog-letter letter"
+				id="dl7"
+				onclick={() => {
+					chosenForExchange[index] = !chosenForExchange[index];
+				}}
+				onkeydown={() => {
+					if (event.key === 'Enter') {
+						chosenForExchange[index] = !chosenForExchange[index];
+					}
+				}}
+				tabindex="0"
+				aria-checked={chosenForExchange[index]}
+				role="checkbox"
+				class:chosen={chosenForExchange[index]}
+			>
+				{tile.getLetter()}
+			</div>
+		{/each}
 	</div>
 </Dialog>
 
@@ -41,7 +79,6 @@
 		display: flex;
 		justify-content: center;
 		gap: 8px;
-		height: var(--letter-size);
 	}
 	.dialog-letter {
 		position: static !important;
@@ -50,14 +87,11 @@
 		cursor: pointer;
 	}
 	.dialog-letter:hover {
-		transform: scale(1.2);
-	}
-	.selected-dialog-letter {
-		margin-top: -30px;
+		transform: scale(1.05);
 	}
 	.letter {
-		width: var(--letter-size);
-		height: var(--letter-size);
+		width: 46px;
+		height: 46px;
 
 		background-color: var(--letter-green);
 
@@ -80,5 +114,13 @@
 		transition: 0.2s;
 
 		position: absolute;
+	}
+	.letter.chosen {
+		background-color: #ff1e1e;
+		border: 1px solid #d31a1a;
+		border-bottom: 8px solid #d31a1a;
+
+		transform: scale(1.1);
+		margin-top: -20px;
 	}
 </style>

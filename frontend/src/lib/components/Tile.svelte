@@ -340,9 +340,6 @@
 	}
 
 	@media (max-width: 1470px) {
-		.letter {
-			font-size: 1.7rem;
-		}
 		.letter-score {
 			width: 25px;
 			height: 20px;
