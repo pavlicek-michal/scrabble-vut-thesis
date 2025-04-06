@@ -33,17 +33,22 @@ class UserRegisterBody(BaseModel):
 @account_router.post("/register/")
 async def register(user: UserRegisterBody, db: AsyncSession = Depends(get_db)):
     print(f"Registering user: {user.email}, {user.nickname}, {user.password}")
-    result = await db.execute(
-        select(User).where(
-            (User.email == user.email) | (User.nickname == user.nickname)
-        )
-    )
-    db_user = result.scalars().first()
 
-    if db_user:
-        raise HTTPException(
-            status_code=400, detail="Email or nickname already registered"
-        )
+    # Check for email existence
+    email_result = await db.execute(select(User).where(User.email == user.email))
+    email_exists = email_result.scalars().first()
+
+    if email_exists:
+        raise HTTPException(status_code=400, detail="Email already registered")
+
+    # Check for nickname existence
+    nickname_result = await db.execute(
+        select(User).where(User.nickname == user.nickname)
+    )
+    nickname_exists = nickname_result.scalars().first()
+
+    if nickname_exists:
+        raise HTTPException(status_code=400, detail="Nickname already taken")
 
     hashed_password = get_password_hash(user.password)
     new_user = User(
