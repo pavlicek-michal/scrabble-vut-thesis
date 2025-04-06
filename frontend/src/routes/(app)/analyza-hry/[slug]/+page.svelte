@@ -137,41 +137,43 @@
 
 		if (currentMove < gameMoves.length) {
 			let currentPlay = gameMoves[currentMove];
-			if (currentPlay.player_nickname == userStore.nickname) {
-				playerOnePoints += currentPlay.points;
-				playerOnePointsIncrement = currentPlay.points;
-			} else {
-				playerTwoPoints += currentPlay.points;
-				playerTwoPointsIncrement = currentPlay.points;
-			}
-
-			let row = parseInt(currentPlay.row);
-			let col = parseInt(currentPlay.col);
-			for (const letter of currentPlay.word) {
-				if (letter == ')' || letter == '(') {
-					continue;
+			if (currentPlay.move_type == 'PLAY') {
+				if (currentPlay.player_nickname == userStore.nickname) {
+					playerOnePoints += currentPlay.points;
+					playerOnePointsIncrement = currentPlay.points;
+				} else {
+					playerTwoPoints += currentPlay.points;
+					playerTwoPointsIncrement = currentPlay.points;
 				}
-				if (letter == letter.toLowerCase()) {
+
+				let row = parseInt(currentPlay.row);
+				let col = parseInt(currentPlay.col);
+				for (const letter of currentPlay.word) {
+					if (letter == ')' || letter == '(') {
+						continue;
+					}
+					if (letter == letter.toLowerCase()) {
+						if (currentPlay.direction.toLowerCase() == 'horizontal') {
+							col++;
+						} else {
+							row++;
+						}
+						continue;
+					}
+
+					board[row][col] = letter.toUpperCase();
+					const newTile = createTile(letter.toUpperCase(), 1, row, col);
+					newTile.place();
+					tiles.push(newTile);
+
 					if (currentPlay.direction.toLowerCase() == 'horizontal') {
 						col++;
 					} else {
 						row++;
 					}
-					continue;
 				}
-
-				board[row][col] = letter.toUpperCase();
-				const newTile = createTile(letter.toUpperCase(), 1, row, col);
-				newTile.place();
-				tiles.push(newTile);
-
-				if (currentPlay.direction.toLowerCase() == 'horizontal') {
-					col++;
-				} else {
-					row++;
-				}
+				tiles = tiles;
 			}
-			tiles = tiles;
 
 			currentMove++;
 

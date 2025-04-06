@@ -16,10 +16,7 @@ export async function load({ fetch, url, request, params }) {
 	try {
 		const response = await fetch(`${endpoint}/${gameId}/`, {
 			method: 'GET',
-			credentials: 'include',
-			headers: {
-				'Content-Type': 'application/json'
-			}
+			credentials: 'include'
 		});
 
 		if (!response.ok) {
