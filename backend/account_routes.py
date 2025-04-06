@@ -1,5 +1,6 @@
 from datetime import timedelta
 import json
+import uuid
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
