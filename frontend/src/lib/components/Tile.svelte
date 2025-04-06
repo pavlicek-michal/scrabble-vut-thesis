@@ -338,4 +338,24 @@
 		border: 1px solid #2d5f9a !important;
 		border-bottom: 8px solid #2d5f9a !important;
 	}
+
+	@media (max-width: 1470px) {
+		.letter {
+			font-size: 1.7rem;
+		}
+		.letter-score {
+			width: 25px;
+			height: 20px;
+			top: 95%;
+			font-size: 16px;
+			line-height: 17px;
+		}
+		.on-board .letter-score {
+			width: 14px;
+			height: 20px;
+			top: 95%;
+			font-size: 16px;
+			line-height: 17px;
+		}
+	}
 </style>

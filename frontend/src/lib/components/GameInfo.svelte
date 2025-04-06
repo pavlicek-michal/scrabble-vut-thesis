@@ -299,4 +299,54 @@
 		font-weight: 400;
 		color: #333;
 	}
+
+	@media (max-width: 1300px) {
+		.game-sidebar {
+			width: 100%;
+			max-width: 400px;
+			padding: 15px;
+		}
+		.player-card {
+			padding: 10px;
+		}
+		.player-name {
+			font-size: 1rem;
+		}
+		.player-rating {
+			font-size: 0.8rem;
+		}
+		.score-value {
+			font-size: 2rem;
+		}
+		.bag-title {
+			font-size: 1rem;
+		}
+		.remaining-letters {
+			font-size: 0.9rem;
+		}
+		.move-history-item {
+			font-size: 16px;
+			gap: 5px;
+			padding: 5px;
+			border-radius: var(--border-radius);
+			background-color: #f9f9f9;
+			border: 2px solid var(--grey-border);
+			cursor: pointer;
+			user-select: none;
+			box-sizing: border-box;
+			width: calc(100% - 20px);
+			margin-left: auto;
+			margin-right: auto;
+			text-align: center;
+			text-overflow: ellipsis;
+			max-width: calc(100% - 20px);
+			word-break: break-word;
+			line-height: 1.4em;
+		}
+	}
+	@media (max-width: 1200px) {
+		.game-sidebar {
+			display: none;
+		}
+	}
 </style>
