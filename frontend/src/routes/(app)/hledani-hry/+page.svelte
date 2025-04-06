@@ -41,7 +41,6 @@
 				failedMilestone = 0;
 			} else if (data.status === 'matched') {
 				currentMilestone = 2;
-				startGame(data.game_id);
 				// close the WebSocket connection
 				ws.close();
 
