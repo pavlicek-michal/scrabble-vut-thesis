@@ -51,8 +51,14 @@ async def register(user: UserRegisterBody, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Nickname already taken")
 
     hashed_password = get_password_hash(user.password)
+
+    # random ID for the user
+    user_id = str(uuid.uuid4())
     new_user = User(
-        email=user.email, hashed_password=hashed_password, nickname=user.nickname
+        id=user_id,
+        email=user.email,
+        hashed_password=hashed_password,
+        nickname=user.nickname,
     )
     db.add(new_user)
     await db.commit()
@@ -215,7 +221,10 @@ async def create_default_users(db: AsyncSession = Depends(get_db)):
 
         # Create new user
         hashed_password = get_password_hash(user_data["password"])
+        # random ID for the user
+        user_id = str(uuid.uuid4())
         new_user = User(
+            id=user_id,
             email=user_data["email"],
             hashed_password=hashed_password,
             nickname=user_data["nickname"],

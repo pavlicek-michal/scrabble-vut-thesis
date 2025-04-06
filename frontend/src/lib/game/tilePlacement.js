@@ -192,8 +192,6 @@ export function isPlacementValid(tiles) {
 	const continuous = areTilesContinuous(sortedTiles);
 	const connects = doTilesConnect(tiles);
 
-	console.log(empty, aligned, continuous, connects);
-
 	return empty && aligned && continuous && connects;
 }
 
@@ -206,7 +204,6 @@ export function playTiles(tiles, dictionary) {
 	// check if the tiles are placed correctly
 	// e.g., if they are aligned, continuous, etc.
 	if (!isPlacementValid(tiles)) {
-		console.log('Tiles are not placed correctly');
 		return false;
 	}
 
@@ -215,10 +212,7 @@ export function playTiles(tiles, dictionary) {
 	let { words, wordsCoords, scrabbleNotation } = findAllWords(scrabbleBoard, tiles);
 	for (let word of words) {
 		if (!isWordInDict(word.toUpperCase(), dictionary)) {
-			console.log('Word ' + word + ' is not in the dictionary');
 			return false;
-		} else {
-			console.log('Word ' + word + ' is in the dictionary');
 		}
 	}
 

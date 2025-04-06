@@ -143,7 +143,6 @@
 
 					sendPlayToOpponent(words, points, playedTiles, scrabbleNotation);
 				} else {
-					console.log('Invalid placement');
 					// find all DOM that have class on-board
 					let DOMTilesOnBoard = document.querySelectorAll('.on-board');
 					// for each tile add class .wrong-word and remove it after 0.5s

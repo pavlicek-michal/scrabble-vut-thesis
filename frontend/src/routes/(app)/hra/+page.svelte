@@ -115,7 +115,6 @@
 				gameInfo.yourTurn = true;
 				break;
 			case 'rack_update':
-				console.log('Rack update:', message);
 				// message has rack, addnewtile to the rack
 				for (let i = 0; i < message.rack.length; i++) {
 					const letter = message.rack[i];

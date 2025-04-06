@@ -42,7 +42,7 @@
 			<p>Bakalářská práce Michala Pavlíčka, studenta VUT FIT v Brně.</p>
 			{#if userStore.nickname}
 				<a href="/hledani-hry">Najít online hru</a>
-				<a href="/analyza-hry/asd">Analyzovat hru</a>
+				<a href="/seznam-her">Analyzovat hru</a>
 				<a href="">Hra proti počítači</a>
 			{:else}
 				<a href="/registrace">Zaregistrovat se</a>

@@ -1,4 +1,5 @@
 <script>
+	import { LETTER_VALUES } from '$lib/game/scoreCalculation';
 	import Tile from './Tile.svelte';
 
 	let { rack, name, pointsTotal, pointsIncrement, turn } = $props();
@@ -16,7 +17,11 @@
 		{#if rack}
 			{#if typeof rack == 'string'}
 				{#each rack as letter}
-					<Tile {letter} onBoard={true} tile={{ getValue: () => 1 }} />
+					<Tile
+						{letter}
+						onBoard={true}
+						tile={{ getValue: () => LETTER_VALUES[letter.toUpperCase()] }}
+					/>
 				{/each}
 			{:else}
 				{#each Object.entries(rack) as [letter, num]}

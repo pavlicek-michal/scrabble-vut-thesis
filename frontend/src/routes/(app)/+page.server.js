@@ -17,8 +17,6 @@ export async function load({ fetch, url, request }) {
 		}
 	});
 
-	console.log(response);
-
 	let game_id = response.game_id;
 	if (game_id) {
 		return {

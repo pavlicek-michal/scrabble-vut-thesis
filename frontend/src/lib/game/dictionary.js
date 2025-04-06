@@ -197,6 +197,5 @@ export function findAllWords(board, tileObjects) {
 		wordsCoords = [verticalWordCoords, ...horizontalWordsCoords];
 	}
 
-	console.log('Words found:', words);
 	return { words, wordsCoords, scrabbleNotation };
 }

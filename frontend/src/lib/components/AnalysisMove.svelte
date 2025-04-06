@@ -30,7 +30,6 @@
 		{/each}
 	</td>
 	<td class="center-align">{move.score}</td>
-	<td class="center-align">51 %</td>
 </tr>
 
 <style>
