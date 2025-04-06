@@ -8,7 +8,6 @@
 	import { onMount } from 'svelte';
 
 	let { data } = $props();
-	console.log(data);
 
 	let gameMoves = data.moves;
 	let tiles = $state([]);
@@ -138,8 +137,6 @@
 
 		if (currentMove < gameMoves.length) {
 			let currentPlay = gameMoves[currentMove];
-			console.log('play:', currentPlay);
-			console.log('currentMove:', currentMove);
 			if (currentPlay.player_nickname == userStore.nickname) {
 				playerOnePoints += currentPlay.points;
 				playerOnePointsIncrement = currentPlay.points;

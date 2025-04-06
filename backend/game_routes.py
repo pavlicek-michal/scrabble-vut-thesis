@@ -1,4 +1,5 @@
 import asyncio
+from operator import or_
 from typing import Annotated, Dict, List, Set, Tuple
 from fastapi import (
     APIRouter,
@@ -448,3 +449,35 @@ async def get_game(
         "moves": moves_list,
         "letter_bag": letter_bag,
     }
+
+
+@game_router.get("/get_user_games/")
+async def get_user_games(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Get all games for the current user."""
+    print(f"player {current_user.nickname} is trying to get all games.")
+
+    games_result = await db.execute(
+        select(Game).where(
+            or_(Game.player1_id == current_user.id, Game.player2_id == current_user.id)
+        )
+    )
+    games = games_result.scalars().all()
+
+    # Format games
+    formatted_games = [
+        {
+            "game_id": game.id,
+            "player1_id": game.player1_id,
+            "player2_id": game.player2_id,
+            "player1_points": game.player1_points,
+            "player2_points": game.player2_points,
+            "player1_nickname": game.player1.nickname,
+            "player2_nickname": game.player2.nickname,
+        }
+        for game in games
+    ]
+
+    return {"games": formatted_games}

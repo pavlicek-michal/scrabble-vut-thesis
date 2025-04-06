@@ -1,5 +1,4 @@
 export async function load({ fetch, url, request, params }) {
-	console.log(params.slug);
 	const gameId = params.slug;
 
 	if (!gameId) {
@@ -42,8 +41,6 @@ export async function load({ fetch, url, request, params }) {
 		const moves = body.moves;
 		const opponentNickname = body.opponent_nickname;
 		const letterBag = body.letter_bag;
-
-		console.log(rack, moves, opponentNickname, letterBag);
 
 		return {
 			rack: rack,

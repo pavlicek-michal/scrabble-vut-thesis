@@ -23,7 +23,6 @@
 					<th class="center-align">Souř.</th>
 					<th class="center-align">Slovo</th>
 					<th class="center-align">Skóre</th>
-					<th class="center-align">Výhra %</th>
 				</tr>
 			</thead>
 			<tbody>

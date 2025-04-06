@@ -5,7 +5,6 @@
 	import { onMount } from 'svelte';
 
 	onMount(() => {
-		console.log(userStore);
 		if (userStore.email) {
 			// User is already logged in, redirect to homepage
 			goto('/');

@@ -162,7 +162,6 @@ export function getScoreForPlay(tiles) {
 	if (tiles.length === 0) return 0;
 
 	if (!isPlacementValid(tiles)) {
-		console.log('Tiles are not placed correctly');
 		return 0;
 	}
 

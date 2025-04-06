@@ -6,7 +6,7 @@ from db import Base
 class User(Base):
     __tablename__ = "users"
 
-    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    id = Column(String, primary_key=True, index=True)
     nickname = Column(String, unique=True, index=True)
     email = Column(String, unique=True, index=True)
     hashed_password = Column(String, nullable=False)
@@ -65,4 +65,4 @@ class Move(Base):
 
     # Relationships
     game = relationship("Game", back_populates="moves", lazy="selectin")
-    player = relationship("User", lazy="selectin")
+    player = relationship("User", back_populates="moves", lazy="selectin")

@@ -14,7 +14,6 @@
 			body: JSON.stringify({ id: id.toString() })
 		})
 			.then((response) => {
-				console.log('Response:', response);
 				return response.json();
 			})
 			.then((data) => {
@@ -64,10 +63,6 @@
 			ws.close();
 		}
 	});
-
-	function startGame(gameId) {
-		console.log('Starting game with ID:', gameId);
-	}
 
 	let milestones = [
 		{ name: 'Připojení k serveru' },
