@@ -407,6 +407,9 @@ async def get_game(
     for move in moves_list:
         # convert current rack from string to dict
         current_rack = move["current_rack"]
+        if current_rack is None:
+            move["current_rack"] = {}
+            continue
         current_rack_dict = {}
         for letter in current_rack:
             if letter in current_rack_dict:
