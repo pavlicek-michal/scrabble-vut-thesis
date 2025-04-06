@@ -104,6 +104,10 @@
 							<span class="move-history-points"> +{move.points}</span>
 						{:else if move.moveType == 'PASS'}
 							<span class="move-history-word">PASS</span>
+						{:else if move.moveType == 'EXCHANGE'}
+							<span class="move-history-word">VÝMĚNA PÍSMEN</span>
+						{:else if move.moveType == 'RESIGN'}
+							<span class="move-history-word">VZDÁNÍ</span>
 						{/if}
 					</div>
 				{/each}

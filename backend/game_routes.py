@@ -114,22 +114,108 @@ class WebSocketHandler:
         db: AsyncSession,
     ):
         """Handle incoming messages from players."""
+        # Determine which player and their opponent
+        is_player1 = current_user.id == player1_id
+        opponent_id = player2_id if is_player1 else player1_id
+
         # Handle the message based on its type
         if message["type"] == "skip":
+            # check if last 6 successive move have been skip or exchange
+            # if yes game is over
+            if await check_game_over(game, current_user, player1_id, player2_id):
+                return
+
             # Add play to db
             new_move = Move(
                 game_id=game.id,
                 player_id=current_user.id,
                 move_type="PASS",
+                current_rack=(game.player1_rack if is_player1 else game.player2_rack),
             )
-
-            # Notify the other player
-            opponent_id = player2_id if current_user.id == player1_id else player1_id
 
             await connections[opponent_id].send_json(
                 {
                     "type": "opponent_passed",
                     "opponent_id": current_user.id,
+                }
+            )
+
+            db.add(new_move)
+            db.add(game)
+            try:
+                await db.commit()
+                await db.refresh(game)  # Refresh game object to get updated state
+            except Exception as e:
+                await db.rollback()
+                print(f"Database update failed: {e}")
+                return
+
+        elif message["type"] == "exchange":
+            # check if last 6 successive move have been skip or exchange
+            # if yes game is over
+            if await check_game_over(game, current_user, player1_id, player2_id):
+                return
+
+            removed_letters: List[str] = message["exchangedLetters"]
+            print(removed_letters)
+            temp_letter_bag = game.letter_bag
+
+            print(f"Letter bag before giving letters: {temp_letter_bag}")
+            temp_letter_bag += removed_letters
+            print(f"Letter bag after giving letters: {temp_letter_bag}")
+            # shake letter bag
+            temp_letter_bag = "".join(
+                sorted(temp_letter_bag, key=lambda x: uuid.uuid4().int)
+            )
+            print(f"Letter bag after shaking: {temp_letter_bag}")
+
+            gained_letters: List[str] = temp_letter_bag[: len(removed_letters)]
+            game.letter_bag = temp_letter_bag[len(removed_letters) :]
+            print(f"Letter bag after exchange: {game.letter_bag}")
+
+            # Add play to db
+            new_move = Move(
+                game_id=game.id,
+                player_id=current_user.id,
+                move_type="EXCHANGE",
+                current_rack=(game.player1_rack if is_player1 else game.player2_rack),
+            )
+
+            # update current player racks in db
+            if is_player1:
+                # remove the exchanged
+                for letter in removed_letters:
+                    game.player1_rack = game.player1_rack.replace(letter, "", 1)
+
+                game.player1_rack = "".join(
+                    sorted(
+                        game.player1_rack + "".join(gained_letters),
+                        key=lambda x: uuid.uuid4().int,
+                    )
+                )
+            else:
+                # remove the exchanged
+                for letter in removed_letters:
+                    game.player2_rack = game.player2_rack.replace(letter, "", 1)
+
+                game.player2_rack = "".join(
+                    sorted(
+                        game.player2_rack + "".join(gained_letters),
+                        key=lambda x: uuid.uuid4().int,
+                    )
+                )
+
+            await connections[opponent_id].send_json(
+                {
+                    "type": "opponent_exchanged",
+                    "opponent_id": current_user.id,
+                }
+            )
+
+            await connections[current_user.id].send_json(
+                {
+                    "type": "exchanged_letters",
+                    "new_letters": gained_letters,
                 }
             )
 
@@ -151,16 +237,34 @@ class WebSocketHandler:
                 del active_games[game_id]
 
             # Notify both players about the resignation
+            winner = (
+                game.player2.nickname
+                if current_user.id == player1_id
+                else game.player1.nickname
+            )
+            player1_message = (
+                f"Vzdal jsi hru. Vyhrál hráč {winner}."
+                if current_user.id == player1_id
+                else f"Hráč {current_user.nickname} vzdal hru. Vyhrál jsi."
+            )
+            player2_message = (
+                f"Hráč {current_user.nickname} vzdal hru. Vyhrál jsi."
+                if current_user.id == player1_id
+                else f"Vzdal jsi hru. Vyhrál hráč {winner}."
+            )
+
             await connections[player1_id].send_json(
                 {
                     "type": "game_over",
-                    "message": f"Hráč {current_user.nickname} hru vzdal.",
+                    "message": player1_message,
+                    "winner": winner,
                 }
             )
             await connections[player2_id].send_json(
                 {
                     "type": "game_over",
-                    "message": f"Hráč {current_user.nickname} hru vzdal.",
+                    "message": player2_message,
+                    "winner": winner,
                 }
             )
 
@@ -187,10 +291,6 @@ class WebSocketHandler:
                 print("Invalid player for this game")
                 return
 
-            # Determine which player and their opponent
-            is_player1 = current_user.id == player1_id
-            opponent_id = player2_id if is_player1 else player1_id
-
             # Create new Move object
             new_move = Move(
                 game_id=game.id,
@@ -214,21 +314,20 @@ class WebSocketHandler:
 
             # Update letter bag and racks
             played_tiles = message.get("playedTiles", "")
-            if len(played_tiles) > len(game.letter_bag):
-                print("Not enough tiles in letter bag")
-                await db.rollback()
-                return
+            number_of_new_tiles = len(played_tiles)
+            letter_bag = game.letter_bag
+            if len(played_tiles) > len(letter_bag):
+                # Here either give the player remaining letters,
+                number_of_new_tiles = len(letter_bag)
 
             # Update letter bag and racks
-            letter_bag = game.letter_bag
-            is_player1 = current_user.id == game.player1_id
             player_rack: str = game.player1_rack if is_player1 else game.player2_rack
             print(
                 f"Before move - Bag: {letter_bag}, Rack: {player_rack}, Played: {played_tiles}"
             )
 
-            new_tiles = letter_bag[: len(played_tiles)]
-            updated_letter_bag = letter_bag[len(played_tiles) :]
+            new_tiles = letter_bag[:number_of_new_tiles]
+            updated_letter_bag = letter_bag[number_of_new_tiles:]
 
             for tile in played_tiles:
                 letter = tile["letter"]
@@ -266,29 +365,147 @@ class WebSocketHandler:
                 print(f"Database update failed: {e}")
                 return
 
-            # Notify opponent
-            await connections[opponent_id].send_json(
-                {
-                    "type": "opponent_played",
-                    "opponent_id": current_user.id,
-                    "played_tiles": message["playedTiles"],
-                    "points": message["points"],
-                    "word": word,
-                    "row": row,
-                    "col": col,
-                    "move_type": "PLAY",
-                }
-            )
+            if len(player_rack) == 0:
+                # remove game id from active games
+                game_id = game.id
+                print(f"GameId {game_id}, active games: {active_games}")
+                if game_id in active_games:
+                    del active_games[game_id]
 
-            # Notify the current player with their new rack
-            await connections[current_user.id].send_json(
-                {
-                    "type": "rack_update",
-                    "rack": new_tiles,
-                }
-            )
+                winner = (
+                    game.player1.nickname
+                    if game.player1_points > game.player2_points
+                    else (
+                        game.player2.nickname
+                        if game.player1_points < game.player2_points
+                        else "Draw"
+                    )
+                )
+
+                you_message = (
+                    f"Hra skončila a ty máš více bodů než tvůj soupeř."
+                    if winner == current_user.nickname
+                    else (
+                        f"Hra skončila a ty máš méně bodů než tvůj soupeř. {winner} vyhrál."
+                        if winner != "Draw"
+                        else "Hra skončila remízou. Oba hráči mají stejně bodů."
+                    )
+                )
+                opponent_message = (
+                    f"Hra skončila a ty máš více bodů než tvůj soupeř."
+                    if winner != current_user.nickname
+                    else (
+                        f"Hra skončila a ty máš méně bodů než tvůj soupeř. {winner} vyhrál."
+                        if winner != "Draw"
+                        else "Hra skončila remízou. Oba hráči mají stejně bodů."
+                    )
+                )
+
+                await connections[opponent_id].send_json(
+                    {
+                        "type": "game_over",
+                        "message": opponent_message,
+                        "winner": winner,
+                    }
+                )
+                await connections[current_user.id].send_json(
+                    {
+                        "type": "game_over",
+                        "message": you_message,
+                        "winner": winner,
+                    }
+                )
+
+            else:
+                # Notify opponent
+                await connections[opponent_id].send_json(
+                    {
+                        "type": "opponent_played",
+                        "opponent_id": current_user.id,
+                        "played_tiles": message["playedTiles"],
+                        "points": message["points"],
+                        "word": word,
+                        "row": row,
+                        "col": col,
+                        "move_type": "PLAY",
+                    }
+                )
+
+                # Notify the current player with their new rack
+                await connections[current_user.id].send_json(
+                    {
+                        "type": "rack_update",
+                        "rack": new_tiles,
+                    }
+                )
         else:
             print("Unknown message type")
+
+
+async def check_game_over(
+    game: Game, current_user: User, player1_id: str, player2_id: str
+) -> bool:
+    # check if last 6 successive move have been skip or exchange
+    # if yes game is over
+    if len(game.moves) >= 4:
+        last_moves = game.moves[-4:]
+        print(last_moves)
+        if all(
+            move.move_type in ["EXCHANGE", "PASS"]
+            for move in last_moves
+            if move.player_id != current_user.id
+        ):
+            # remove game id from active games
+            game_id = game.id
+            print(f"GameId {game_id}, active games: {active_games}")
+            if game_id in active_games:
+                del active_games[game_id]
+
+            winner = (
+                game.player1.nickname
+                if game.player1_points > game.player2_points
+                else (
+                    game.player2.nickname
+                    if game.player1_points < game.player2_points
+                    else "Draw"
+                )
+            )
+
+            player1_message = (
+                "Hra skončila remízou. 6 po sobě jdoucích tahů bylo přeskočeno, hra proto končí a bodový zisk je stejný."
+                if winner == "Draw"
+                else (
+                    f"6 po sobě jdoucích tahů bylo přeskočeno, hra proto končí. Vyhrál hráč {winner}."
+                    if current_user.id == player1_id
+                    else f"6 po sobě jdoucích tahů bylo přeskočeno, hra proto končí. Vyhrál jsi."
+                )
+            )
+            player2_message = (
+                "Hra skončila remízou. 6 po sobě jdoucích tahů bylo přeskočeno, hra proto končí a bodový zisk je stejný."
+                if winner == "Draw"
+                else (
+                    f"6 po sobě jdoucích tahů bylo přeskočeno, hra proto končí. Vyhrál jsi."
+                    if current_user.id == player1_id
+                    else f"6 po sobě jdoucích tahů bylo přeskočeno, hra proto končí. Vyhrál hráč {winner}."
+                )
+            )
+
+            await connections[player1_id].send_json(
+                {
+                    "type": "game_over",
+                    "message": player1_message,
+                    "winner": winner,
+                }
+            )
+            await connections[player2_id].send_json(
+                {
+                    "type": "game_over",
+                    "message": player2_message,
+                    "winner": winner,
+                }
+            )
+            return True
+    return False
 
 
 async def get_cookie_or_token(websocket: WebSocket):

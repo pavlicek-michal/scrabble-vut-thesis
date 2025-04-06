@@ -13,11 +13,15 @@
 	import { setTile } from '$lib/game/tilePlacement.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
+	import GameOverDialog from '$lib/components/dialogs/GameOverDialog.svelte';
 
 	let { data } = $props();
 
 	var dictionary = $state(null);
 	let ws = $state(null);
+
+	let won = $state(null);
+	let gameOverDialogMessage = $state('');
 
 	onMount(() => {
 		const wsServer = import.meta.env.VITE_WS_SERVER;
@@ -71,6 +75,34 @@
 					moveType: 'PASS'
 				});
 				break;
+			case 'exchanged_letters':
+				// message has rack, addnewtile to the rack
+				for (let i = 0; i < message.new_letters.length; i++) {
+					const letter = message.new_letters[i];
+					addNewTile(letter);
+				}
+
+				// remove each new letter from gameInfo.letters.letterBag
+				for (let i = 0; i < message.new_letters.length; i++) {
+					const letter = message.new_letters[i];
+					gameInfo.letters.letterBag = gameInfo.letters.letterBag.replace(letter, '');
+				}
+
+				break;
+			case 'opponent_exchanged':
+				document.title = 'Jsi na tahu!';
+				gameInfo.playerOne.pointsRound = 0;
+				gameInfo.playerTwo.pointsRound = 0;
+				gameInfo.yourTurn = true;
+				gameInfo.moveHistory.push({
+					order: gameInfo.moveHistory.length + 1,
+					player: data.opponentNickname,
+					word: 'exchange',
+					points: 0,
+					coords: '',
+					moveType: 'EXCHANGE'
+				});
+				break;
 			case 'opponent_played':
 				document.title = 'Jsi na tahu!';
 
@@ -115,6 +147,7 @@
 				gameInfo.yourTurn = true;
 				break;
 			case 'rack_update':
+				tiles = [...tiles.filter((tile) => tile)];
 				// message has rack, addnewtile to the rack
 				for (let i = 0; i < message.rack.length; i++) {
 					const letter = message.rack[i];
@@ -128,8 +161,14 @@
 				}
 				break;
 			case 'game_over':
-				alert('Konec hry! ' + message.message);
-				goto('/');
+				document.title = 'Skrebl: Zahrej si Scrabble!';
+				gameInfo.yourTurn = false;
+
+				openDialogs.gameOver = true;
+				won =
+					message.winner == userStore.nickname ? 'won' : message.winner == 'Draw' ? 'draw' : 'lost';
+				gameOverDialogMessage = message.message;
+
 				break;
 			default:
 				console.error('Unknown message type:', message.type);
@@ -163,7 +202,7 @@
 		tiles.forEach((tile) => {
 			tile.justPlaced = false;
 		});
-		tiles = tiles;
+		tiles.map((tile) => tile);
 
 		ws.send(
 			JSON.stringify({
@@ -271,13 +310,14 @@
 			}
 		}
 	}
-	for (let i = 0; i < 7; i++) {
-		if (data.rack) {
+	if (data.rack) {
+		for (let i = 0; i < data.rack.length; i++) {
 			tiles.push(new Tile(data?.rack[i], LETTER_VALUES[data?.rack[i]]));
 		}
 	}
 
 	function addNewTile(letter) {
+		if (letter == '') return;
 		tiles.push(new Tile(letter, LETTER_VALUES[letter]));
 	}
 
@@ -303,7 +343,8 @@
 	let openDialogs = $state({
 		resign: false,
 		skip: false,
-		exchange: false
+		exchange: false,
+		gameOver: false
 	});
 
 	function openDialog(dialogName) {
@@ -338,11 +379,67 @@
 			moveType: 'PASS'
 		});
 	}
+
+	function sendExchange(chosenTiles) {
+		tiles.forEach((tile) => {
+			tile.justPlaced = false;
+		});
+		tiles = tiles;
+
+		ws.send(
+			JSON.stringify({
+				type: 'exchange',
+				playerId: userStore.id,
+				exchangedLetters: chosenTiles
+			})
+		);
+
+		// remove the letters from rack
+		for (let i = 0; i < chosenTiles.length; i++) {
+			const letter = chosenTiles[i];
+
+			for (let j = 0; j < tiles.length; j++) {
+				// has to be in rack
+				if (tiles[j].isInRack() && tiles[j].letter == letter) {
+					tiles.splice(j, 1);
+					break;
+				}
+			}
+		}
+		// add the letters to letter bag
+		for (let i = 0; i < chosenTiles.length; i++) {
+			const letter = chosenTiles[i];
+			gameInfo.letters.letterBag += letter;
+		}
+		// sort letterBag
+		gameInfo.letters.letterBag = gameInfo.letters.letterBag.split('').sort().join(' ');
+
+		gameInfo.yourTurn = false;
+		gameInfo.playerOne.pointsRound = 0;
+		gameInfo.playerTwo.pointsRound = 0;
+
+		gameInfo.moveHistory.push({
+			order: gameInfo.moveHistory.length + 1,
+			player: userStore.nickname,
+			word: 'exchange',
+			points: 0,
+			coords: '',
+			moveType: 'EXCHANGE'
+		});
+	}
 </script>
 
 {#if Object.values(openDialogs).some((dialog) => dialog)}
 	<div
 		id="dialogs"
+		onkeydown={(e) => {
+			if (e.key === 'Escape') {
+				for (const dialog in openDialogs) {
+					openDialogs[dialog] = false;
+				}
+			}
+		}}
+		aria-hidden={!openDialogs.exchange && !openDialogs.resign && !openDialogs.skip}
 		onclick={(e) => {
 			if (e.target.id !== 'dialogs') {
 				return;
@@ -354,7 +451,12 @@
 	>
 		<ResignDialog bind:isOpen={openDialogs.resign} {ws} />
 		<SkipDialog bind:isOpen={openDialogs.skip} {sendSkip} />
-		<ExchangeDialog bind:isOpen={openDialogs.exchange} />
+		<ExchangeDialog
+			bind:isOpen={openDialogs.exchange}
+			tiles={tiles.filter((tile) => tile.isInRack() || tile.isOnBoard())}
+			{sendExchange}
+		/>
+		<GameOverDialog bind:isOpen={openDialogs.gameOver} {won} message={gameOverDialogMessage} />
 	</div>
 {/if}
 
