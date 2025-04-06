@@ -28,6 +28,21 @@
 	--text-color: #333; /* Text color */
 }
 
+@media (max-width: 1550px) {
+	:root {
+		--letter-size: 40px;
+		--tile-gap: 2px;
+		--enlarged-letter-size: 60px;
+	}
+}
+@media (max-width: 1470px) {
+	:root {
+		--letter-size: 35px;
+		--tile-gap: 1px;
+		--enlarged-letter-size: 50px;
+	}
+}
+
 html,
 body {
 	height: 100%;

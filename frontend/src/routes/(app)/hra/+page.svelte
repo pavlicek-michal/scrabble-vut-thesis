@@ -379,7 +379,7 @@
 
 <style>
 	:global(body) {
-		overflow-y: hidden;
+		overflow-y: auto;
 	}
 	#dialogs {
 		display: flex;
@@ -402,7 +402,6 @@
 	main {
 		background-color: var(--bg-color);
 		padding-top: 5px;
-		height: 100vh;
 		width: 100%;
 
 		display: flex;
@@ -425,5 +424,15 @@
 		display: flex;
 		flex-direction: column;
 		gap: 20px;
+	}
+
+	@media (max-width: 1000px) {
+		.game-container {
+			display: flex;
+			flex-direction: column;
+		}
+		:global(body) {
+			overflow-y: auto;
+		}
 	}
 </style>

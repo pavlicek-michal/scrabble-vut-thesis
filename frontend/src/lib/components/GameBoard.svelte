@@ -117,6 +117,11 @@
 		font-weight: bold;
 		font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 	}
+	@media (max-width: 1470px) {
+		.tile::after {
+			font-size: 1.2rem;
+		}
+	}
 	.center {
 		background-color: var(--p3) !important;
 	}
