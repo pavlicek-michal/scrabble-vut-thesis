@@ -14,6 +14,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import GameOverDialog from '$lib/components/dialogs/GameOverDialog.svelte';
+	import ChooseJokerLetterDialog from '$lib/components/dialogs/ChooseJokerLetterDialog.svelte';
 
 	let { data } = $props();
 
@@ -41,13 +42,6 @@
 		};
 	});
 
-	/*
-		Types:
-			* message
-			* your_turn
-			* opponent_turn
-			* rack_update
-	*/
 	function handleWebSocketMessage(message) {
 		console.log('Received message:', message);
 		switch (message.type) {
@@ -108,6 +102,7 @@
 
 				gameInfo.playerOne.pointsRound = 0;
 
+				console.log(message);
 				for (let tile of message.played_tiles) {
 					const position = { row: tile.position.row, col: tile.position.col };
 					const letter = tile.letter;
@@ -118,6 +113,9 @@
 						position.row,
 						position.col
 					);
+					if (tile.isJoker) {
+						tileInstance.isJoker = true;
+					}
 					tiles.push(tileInstance);
 					tileInstance.place();
 					tileInstance.justPlaced = true;
@@ -280,6 +278,8 @@
 			let currCol = parseInt(move.col);
 			const direction = move.direction;
 
+			console.log(move);
+
 			let historyMove = {
 				order: order++,
 				player: move.player_nickname,
@@ -291,14 +291,27 @@
 						: String.fromCharCode(65 + parseInt(move.col)) + (move.row + 1),
 				moveType: move.move_type
 			};
+			console.log(historyMove);
 			gameInfo.moveHistory.push(historyMove);
 			if (move.word) {
-				let word = move.word?.replaceAll('(', '').replaceAll(')', '');
+				let word = move.word?.replaceAll(')', '');
+				let nextWasAlreadyPlaced = false;
 				for (const letter of word) {
+					if (letter == '(') {
+						nextWasAlreadyPlaced = true;
+						continue;
+					}
 					if (letter == letter.toUpperCase()) {
 						const tileInstance = createTile(letter, LETTER_VALUES[letter], currRow, currCol);
 						setTile(currRow, currCol, letter);
 						tileInstance.place();
+						tiles.push(tileInstance);
+					} else if (!nextWasAlreadyPlaced && letter == letter.toLowerCase()) {
+						// means this is joker
+						const tileInstance = createTile(letter.toUpperCase(), 0, currRow, currCol);
+						setTile(currRow, currCol, letter.toUpperCase());
+						tileInstance.place();
+						tileInstance.isJoker = true;
 						tiles.push(tileInstance);
 					}
 					if (direction == 'horizontal') {
@@ -306,6 +319,7 @@
 					} else {
 						currRow++;
 					}
+					nextWasAlreadyPlaced = false;
 				}
 			}
 		}
@@ -318,7 +332,11 @@
 
 	function addNewTile(letter) {
 		if (letter == '') return;
-		tiles.push(new Tile(letter, LETTER_VALUES[letter]));
+		let tile = new Tile(letter, LETTER_VALUES[letter]);
+		if (letter == '*') {
+			tile.isJoker = true;
+		}
+		tiles.push(tile);
 	}
 
 	// Shuffle tiles array ()
@@ -344,8 +362,18 @@
 		resign: false,
 		skip: false,
 		exchange: false,
-		gameOver: false
+		gameOver: false,
+		chooseJokerLetter: false
 	});
+
+	let jokerLetterUpdate = $state(null);
+	function toggleChooseJokerLetterDialog(updateLetter) {
+		openDialogs.chooseJokerLetter = !openDialogs.chooseJokerLetter;
+		jokerLetterUpdate = updateLetter;
+	}
+	function onLetterChosen(letter) {
+		jokerLetterUpdate(letter);
+	}
 
 	function openDialog(dialogName) {
 		for (const dialog in openDialogs) {
@@ -457,6 +485,7 @@
 			{sendExchange}
 		/>
 		<GameOverDialog bind:isOpen={openDialogs.gameOver} {won} message={gameOverDialogMessage} />
+		<ChooseJokerLetterDialog bind:isOpen={openDialogs.chooseJokerLetter} {onLetterChosen} />
 	</div>
 {/if}
 
@@ -472,6 +501,7 @@
 				{openDialog}
 				yourTurn={gameInfo.yourTurn}
 				{sendPlayToOpponent}
+				{toggleChooseJokerLetterDialog}
 			/>
 		</section>
 

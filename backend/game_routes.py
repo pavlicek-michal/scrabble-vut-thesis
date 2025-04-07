@@ -330,7 +330,7 @@ class WebSocketHandler:
             updated_letter_bag = letter_bag[number_of_new_tiles:]
 
             for tile in played_tiles:
-                letter = tile["letter"]
+                letter = tile["letter"] if not tile["isJoker"] else "*"
                 if letter in player_rack:
                     player_rack = player_rack.replace(letter, "", 1)
 

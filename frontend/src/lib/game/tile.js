@@ -12,6 +12,7 @@ export class Tile {
 		this.col = col;
 		this.status = Tile.IN_RACK;
 		this.justPlaced = false;
+		this.isJoker = false;
 	}
 
 	place() {

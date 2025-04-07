@@ -10,7 +10,8 @@
 		onBoard = false,
 		calcScoreWrapper,
 		yourTurn,
-		justPlaced = false
+		justPlaced = false,
+		toggleChooseJokerLetterDialog
 	} = $props();
 	// for canceling play
 	onMount(() => {
@@ -18,6 +19,11 @@
 			tile.resetTilePosition = resetTilePosition;
 		}
 	});
+
+	let joker = $state(false);
+	if (letter == '*' || tile.isJoker || tile.getValue() == 0) {
+		joker = true;
+	}
 
 	let isDragging = $state(false);
 
@@ -111,6 +117,15 @@
 
 		onBoard = true;
 		tile.putOnBoard(coordinates[0], coordinates[1]);
+
+		if (joker) {
+			toggleChooseJokerLetterDialog(updateLetter);
+		}
+	}
+
+	function updateLetter(newLetter) {
+		letter = newLetter;
+		tile.letter = newLetter;
 	}
 
 	// Reset tile to its original position
@@ -169,6 +184,7 @@
 	}}
 	class:justPlaced
 	class:temp={tile?.temp}
+	class:joker
 >
 	<div class="letter-score">{tile?.getValue()}</div>
 	{letter}
@@ -177,6 +193,27 @@
 <style>
 	* {
 		user-select: none;
+	}
+	.joker::before {
+		/* red circle inside */
+		content: '';
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		transform: translate(-50%, -50%);
+		width: calc(var(--letter-size) - 12px);
+		height: calc(var(--letter-size) - 12px);
+		background-color: white;
+		border-radius: 50%;
+		pointer-events: none;
+		z-index: -1;
+		user-select: none;
+	}
+	.joker {
+		color: var(--letter-green) !important;
+	}
+	.joker .letter-score {
+		color: #fff;
 	}
 	/* Kept styles unchanged since they might be referenced elsewhere */
 	.letter {
