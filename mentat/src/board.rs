@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::{char_utils, dictionary::Dictionary, notation::AnnotatedGame};
+use crate::{char_utils, dictionary::Dictionary, gaddag::JokerPositions, notation::AnnotatedGame};
 
 pub const GRID_SIZE: usize = 15;
 
@@ -283,7 +283,6 @@ impl<'a> ScrabbleBoard<'a> {
     }
 
     /// Finds all anchors (tiles adjacent to placed open squares) on the board
-    /// TODO: Could be optimized by having a board field "anchors" that is only updated on tile addition
     pub fn get_anchors(&mut self) {
         let mut is_board_empty = true;
 
@@ -398,9 +397,9 @@ impl<'a> ScrabbleBoard<'a> {
         position: &BoardPosition,
         word: &str,
         direction: Direction,
+        joker_positions: &JokerPositions,
         find_perpendicular: bool,
     ) -> usize {
-        // TODO: nepočítat žolíky
         let mut score = 0;
         let mut row = match direction {
             Direction::Horizontal => position.0,
@@ -414,10 +413,21 @@ impl<'a> ScrabbleBoard<'a> {
         let mut word_multiplier = 1;
         let mut perpendicular_score = 0;
         for c in word.chars() {
-            score += char_utils::LETTER_VALUES
-                .iter()
-                .find(|(ch, _)| *ch == c.to_uppercase().next().unwrap())
-                .map_or(0, |(_, value)| *value as usize);
+            if !joker_positions.contains(&(row, col)) {
+                let mut zero_score = false;
+                if let Tile::LetterSquare(letter) = self.grid[row][col] {
+                    if letter.is_lowercase() {
+                        zero_score = true;
+                    }
+                }
+
+                if !zero_score {
+                    score += char_utils::LETTER_VALUES
+                        .iter()
+                        .find(|(ch, _)| *ch == c.to_uppercase().next().unwrap())
+                        .map_or(0, |(_, value)| *value as usize);
+                }
+            }
 
             // user added this letter
             // lowercase were already on board
@@ -433,17 +443,39 @@ impl<'a> ScrabbleBoard<'a> {
                         word_multiplier *= 3;
                     }
                     MultiplierTile::DoubleLetter => {
-                        score += char_utils::LETTER_VALUES
-                            .iter()
-                            .find(|(ch, _)| *ch == c)
-                            .map_or(0, |(_, value)| *value as usize);
+                        if !joker_positions.contains(&(temp_row, col)) {
+                            let mut zero_score = false;
+                            if let Tile::LetterSquare(letter) = self.grid[row][col] {
+                                if letter.is_lowercase() {
+                                    zero_score = true;
+                                }
+                            }
+
+                            if !zero_score {
+                                score += char_utils::LETTER_VALUES
+                                    .iter()
+                                    .find(|(ch, _)| *ch == c.to_uppercase().next().unwrap())
+                                    .map_or(0, |(_, value)| *value as usize);
+                            }
+                        }
                     }
                     MultiplierTile::TripleLetter => {
-                        score += char_utils::LETTER_VALUES
-                            .iter()
-                            .find(|(ch, _)| *ch == c)
-                            .map_or(0, |(_, value)| *value as usize)
-                            * 2;
+                        if !(joker_positions.contains(&(row, col)) || !c.is_lowercase()) {
+                            let mut zero_score = false;
+                            if let Tile::LetterSquare(letter) = self.grid[row][col] {
+                                if letter.is_lowercase() {
+                                    zero_score = true;
+                                }
+                            }
+
+                            if !zero_score {
+                                score += char_utils::LETTER_VALUES
+                                    .iter()
+                                    .find(|(ch, _)| *ch == c.to_uppercase().next().unwrap())
+                                    .map_or(0, |(_, value)| *value as usize)
+                                    * 2;
+                            }
+                        }
                     }
                     MultiplierTile::EmptySquare => {}
                 }
@@ -499,6 +531,7 @@ impl<'a> ScrabbleBoard<'a> {
                             &(start_row, col),
                             &perpendicular_word,
                             Direction::Vertical,
+                            joker_positions,
                             false,
                         );
                     }
@@ -517,6 +550,18 @@ impl<'a> ScrabbleBoard<'a> {
 
         score *= word_multiplier;
         score += perpendicular_score;
+
+        // loop over original word to find out if there is 7 capital letters (bingo +50)
+        let mut count_uppercase = 0;
+        for c in word.chars() {
+            if c.is_uppercase() {
+                count_uppercase += 1;
+            }
+        }
+
+        if count_uppercase == 7 {
+            score += 50;
+        }
 
         score
     }

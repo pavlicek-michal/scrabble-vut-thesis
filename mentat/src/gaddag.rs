@@ -10,6 +10,8 @@ use crate::{
     char_utils,
 };
 
+pub type JokerPositions = Vec<BoardPosition>;
+
 /* Inspiration: https://dev.to/timclicks/two-trie-implementations-in-rust-ones-super-fast-2f3m */
 #[derive(Debug, Clone)]
 pub struct GADDAGNode {
@@ -190,9 +192,9 @@ impl GADDAGNode {
         rack: &HashMap<char, u8>,
         board: &ScrabbleBoard,
         row: usize,
-    ) -> Vec<(String, BoardPosition)> {
+    ) -> Vec<(String, BoardPosition, JokerPositions)> {
         // function heavily inspired from Udacity "Design of Computer Programs" https://learn.udacity.com/courses/cs212
-        let mut plays: Vec<(String, BoardPosition)> = vec![];
+        let mut plays: Vec<(String, BoardPosition, JokerPositions)> = vec![];
 
         'outer: for col in 0..GRID_SIZE {
             if let Tile::Anchor(_) = &board.grid[row][col] {
@@ -241,6 +243,7 @@ impl GADDAGNode {
                             (row, col - prefix.chars().count()),
                             true,
                             &notation_word,
+                            vec![],
                         );
                     }
                 } else {
@@ -258,6 +261,7 @@ impl GADDAGNode {
                             String::new(),
                             (row, col),
                             &mut plays,
+                            vec![],
                         );
                     }
 
@@ -274,6 +278,7 @@ impl GADDAGNode {
                                 (row, col),
                                 true,
                                 &String::new(),
+                                vec![],
                             );
                         }
                         None => {}
@@ -292,9 +297,59 @@ impl GADDAGNode {
         pos: BoardPosition,
         prefix_so_far: String,
         anchor: BoardPosition,
-        plays: &mut Vec<(String, BoardPosition)>,
+        plays: &mut Vec<(String, BoardPosition, JokerPositions)>,
+        joker_positions: JokerPositions,
     ) {
         for letter in rack.keys() {
+            // * in rack means it's a joker.
+            // therefore try every letter in place of it
+            if *letter == '*' {
+                for c in char_utils::LETTERS {
+                    if c == '*' {
+                        continue;
+                    }
+
+                    let index = char_utils::char_to_index(c);
+                    if let Some(next_node) = self.children[index].as_ref() {
+                        let mut new_prefix_so_far = prefix_so_far.clone();
+                        new_prefix_so_far.insert(0, c);
+                        let mut new_rack = rack.clone();
+                        new_rack = self.update_rack(new_rack, *letter);
+                        let mut new_joker_positions = joker_positions.clone();
+                        new_joker_positions.push(pos);
+
+                        if let Some(suffix_node) =
+                            next_node.children[char_utils::char_to_index('*')].as_ref()
+                        {
+                            suffix_node.add_suffixes(
+                                plays,
+                                board,
+                                &new_rack,
+                                (anchor.0, anchor.1),
+                                &new_prefix_so_far,
+                                (anchor.0, pos.1),
+                                false,
+                                &new_prefix_so_far.clone(),
+                                new_joker_positions.clone(),
+                            );
+                        }
+
+                        if pos.1 > 0 {
+                            next_node.generate_prefixes(
+                                board,
+                                &mut new_rack,
+                                (pos.0, pos.1 - 1),
+                                new_prefix_so_far,
+                                anchor,
+                                plays,
+                                new_joker_positions.clone(),
+                            );
+                        }
+                    }
+                }
+                continue;
+            }
+
             let index = char_utils::char_to_index(*letter);
 
             if let Some(next_node) = self.children[index].as_ref() {
@@ -315,6 +370,7 @@ impl GADDAGNode {
                         (anchor.0, pos.1),
                         false,
                         &new_prefix_so_far.clone(),
+                        joker_positions.clone(),
                     );
                 }
 
@@ -326,6 +382,7 @@ impl GADDAGNode {
                         new_prefix_so_far,
                         anchor,
                         plays,
+                        joker_positions.clone(),
                     );
                 }
             }
@@ -340,7 +397,8 @@ impl GADDAGNode {
         pos: BoardPosition,
         prefix_so_far: String,
         anchor: BoardPosition,
-        plays: &mut Vec<(String, BoardPosition)>,
+        plays: &mut Vec<(String, BoardPosition, JokerPositions)>,
+        joker_positions: JokerPositions,
     ) {
         let tile = &board.grid[pos.0][pos.1];
         match tile {
@@ -351,7 +409,15 @@ impl GADDAGNode {
                 return;
             }
             Tile::EmptySquare => {
-                self.process_letters(board, rack, pos, prefix_so_far, anchor, plays);
+                self.process_letters(
+                    board,
+                    rack,
+                    pos,
+                    prefix_so_far,
+                    anchor,
+                    plays,
+                    joker_positions.clone(),
+                );
             }
         }
     }
@@ -360,11 +426,12 @@ impl GADDAGNode {
         &self,
         word_so_far: &String,
         start_pos: BoardPosition,
-        results: &mut Vec<(String, (usize, usize))>,
+        results: &mut Vec<(String, (usize, usize), JokerPositions)>,
         anchored: bool,
         board: &ScrabbleBoard,
         pos: BoardPosition,
         notation_word: &String,
+        joker_positions: JokerPositions,
     ) {
         if anchored && self.is_word {
             let mut right_empty = true;
@@ -374,14 +441,18 @@ impl GADDAGNode {
                 }
             }
             if right_empty {
-                results.push((notation_word.clone(), (start_pos.0, start_pos.1)));
+                results.push((
+                    notation_word.clone(),
+                    (start_pos.0, start_pos.1),
+                    joker_positions.clone(),
+                ));
             }
         }
     }
 
     fn add_suffixes(
         &self,
-        results: &mut Vec<(String, (usize, usize))>,
+        results: &mut Vec<(String, (usize, usize), JokerPositions)>,
         board: &ScrabbleBoard,
         rack: &HashMap<char, u8>,
         pos: BoardPosition,
@@ -389,19 +460,59 @@ impl GADDAGNode {
         start_pos: BoardPosition,
         anchored: bool,
         notation_word: &String,
+        joker_positions: JokerPositions,
     ) {
         if pos.1 >= GRID_SIZE {
             return;
         }
 
-        // Heavy inspiration from Udacity "Design of Computer Programs" https://learn.udacity.com/courses/cs212
-        // check if is word
+        // Inspired by Udacity "Design of Computer Programs" https://learn.udacity.com/courses/cs212
         let tile = &board.grid[pos.0][pos.1];
         match tile {
             Tile::Anchor(allowed_chars_opt) => {
                 // try every allowed char, which also must be in rack
                 if let Some(allowed_chars) = allowed_chars_opt {
                     for letter in allowed_chars.chars.iter() {
+                        if *letter == '*' {
+                            let index = char_utils::char_to_index(*letter);
+                            if let Some(next_node) = self.children[index].as_ref() {
+                                let mut new_word = word_so_far.clone();
+                                new_word.push(*letter);
+                                let mut new_pos = pos.clone();
+                                new_pos.1 += 1;
+                                let mut new_joker_positions = joker_positions.clone();
+                                new_joker_positions.push(pos);
+
+                                let mut new_notation_word = notation_word.clone();
+                                new_notation_word.push(*letter);
+
+                                next_node.check_word_valid(
+                                    &new_word,
+                                    start_pos,
+                                    results,
+                                    true,
+                                    board,
+                                    new_pos,
+                                    &new_notation_word,
+                                    new_joker_positions.clone(),
+                                );
+
+                                next_node.add_suffixes(
+                                    results,
+                                    board,
+                                    &self.update_rack(rack.clone(), *letter),
+                                    new_pos,
+                                    &new_word,
+                                    start_pos,
+                                    true,
+                                    &new_notation_word,
+                                    new_joker_positions.clone(),
+                                );
+                            }
+
+                            return;
+                        }
+
                         if let Some(count) = rack.get(letter) {
                             if *count > 0 {
                                 let index = char_utils::char_to_index(*letter);
@@ -422,6 +533,7 @@ impl GADDAGNode {
                                         board,
                                         new_pos,
                                         &new_notation_word,
+                                        joker_positions.clone(),
                                     );
 
                                     next_node.add_suffixes(
@@ -433,6 +545,7 @@ impl GADDAGNode {
                                         start_pos,
                                         true,
                                         &new_notation_word,
+                                        joker_positions.clone(),
                                     );
                                 }
                             }
@@ -441,6 +554,51 @@ impl GADDAGNode {
                 } else {
                     // try all letters from rack (the anchor has no cross checks)
                     for letter in rack.keys() {
+                        if *letter == '*' {
+                            // joker
+                            for c in char_utils::LETTERS {
+                                if c == '*' {
+                                    continue;
+                                }
+
+                                let index = char_utils::char_to_index(c);
+                                if let Some(next_node) = self.children[index].as_ref() {
+                                    let mut new_word = word_so_far.clone();
+                                    new_word.push(c);
+                                    let mut new_pos = pos.clone();
+                                    new_pos.1 += 1;
+                                    let mut new_joker_positions = joker_positions.clone();
+                                    new_joker_positions.push(pos);
+
+                                    let mut new_notation_word = notation_word.clone();
+                                    new_notation_word.push(c);
+
+                                    next_node.check_word_valid(
+                                        &new_word,
+                                        start_pos,
+                                        results,
+                                        true,
+                                        board,
+                                        new_pos,
+                                        &new_notation_word,
+                                        new_joker_positions.clone(),
+                                    );
+
+                                    next_node.add_suffixes(
+                                        results,
+                                        board,
+                                        &self.update_rack(rack.clone(), *letter),
+                                        new_pos,
+                                        &new_word,
+                                        start_pos,
+                                        true,
+                                        &new_notation_word,
+                                        new_joker_positions.clone(),
+                                    );
+                                }
+                            }
+                        }
+
                         let index = char_utils::char_to_index(*letter);
                         if let Some(next_node) = self.children[index].as_ref() {
                             let mut new_word = word_so_far.clone();
@@ -459,6 +617,7 @@ impl GADDAGNode {
                                 board,
                                 new_pos,
                                 &new_notation_word,
+                                joker_positions.clone(),
                             );
 
                             next_node.add_suffixes(
@@ -470,6 +629,7 @@ impl GADDAGNode {
                                 start_pos,
                                 true,
                                 &new_notation_word,
+                                joker_positions.clone(),
                             );
                         }
                     }
@@ -495,6 +655,7 @@ impl GADDAGNode {
                         board,
                         new_pos,
                         &new_notation_word,
+                        joker_positions.clone(),
                     );
 
                     next_node.add_suffixes(
@@ -506,12 +667,58 @@ impl GADDAGNode {
                         start_pos,
                         true,
                         &new_notation_word,
+                        joker_positions.clone(),
                     );
                 }
             }
             Tile::EmptySquare => {
                 // try every letter from rack
                 for letter in rack.keys() {
+                    if *letter == '*' {
+                        // joker
+                        for c in char_utils::LETTERS {
+                            if c == '*' {
+                                continue;
+                            }
+
+                            let index = char_utils::char_to_index(c);
+                            if let Some(next_node) = self.children[index].as_ref() {
+                                let mut new_word = word_so_far.clone();
+                                new_word.push(c);
+                                let mut new_pos = pos.clone();
+                                new_pos.1 += 1;
+                                let mut new_joker_positions = joker_positions.clone();
+                                new_joker_positions.push(pos);
+
+                                let mut new_notation_word = notation_word.clone();
+                                new_notation_word.push(c);
+
+                                next_node.check_word_valid(
+                                    &new_word,
+                                    start_pos,
+                                    results,
+                                    true,
+                                    board,
+                                    new_pos,
+                                    &new_notation_word,
+                                    new_joker_positions.clone(),
+                                );
+
+                                next_node.add_suffixes(
+                                    results,
+                                    board,
+                                    &self.update_rack(rack.clone(), *letter),
+                                    new_pos,
+                                    &new_word,
+                                    start_pos,
+                                    true,
+                                    &new_notation_word,
+                                    new_joker_positions.clone(),
+                                );
+                            }
+                        }
+                    }
+
                     let index = char_utils::char_to_index(*letter);
                     if let Some(next_node) = self.children[index].as_ref() {
                         let mut new_word = word_so_far.clone();
@@ -530,6 +737,7 @@ impl GADDAGNode {
                             board,
                             new_pos,
                             &new_notation_word,
+                            joker_positions.clone(),
                         );
 
                         next_node.add_suffixes(
@@ -541,6 +749,7 @@ impl GADDAGNode {
                             start_pos,
                             true,
                             &new_notation_word,
+                            joker_positions.clone(),
                         );
                     }
                 }
