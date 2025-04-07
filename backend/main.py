@@ -1,25 +1,20 @@
 import os
-from fastapi import FastAPI, Request, WebSocket, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException
 from sqlalchemy import select
 import uvicorn
 from fastapi.middleware.cors import CORSMiddleware
 
-""" websocket """
-import uuid
-
 """ db """
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession
 from db import Base, engine, get_db
 from sqlalchemy.orm import selectinload
 
 """ models """
-from models import Game, Move, User
+from models import Game, Move
 
 """ routes """
-from matchmaking_routes import GameManager, matchmaking_router, active_games
-from account_routes import account_router, get_current_user
+from matchmaking_routes import matchmaking_router
+from account_routes import account_router
 from game_routes import game_router
 
 app = FastAPI(
@@ -39,58 +34,6 @@ app.add_middleware(
 app.include_router(matchmaking_router)
 app.include_router(account_router)
 app.include_router(game_router)
-
-clients = []
-
-
-async def get_current_user_no_exceptions(
-    request: Request, db: AsyncSession = Depends(get_db)
-):
-    return await get_current_user(request=request, db=db, raise_exceptions=False)
-
-
-@app.get("/")
-async def root(
-    request: Request,
-    current_user: User = Depends(get_current_user_no_exceptions),
-):
-    if current_user:
-        # check if user is in any active games
-        is_busy = GameManager.is_player_busy(current_user.id)
-
-        if is_busy:
-            game_id = None
-            print(active_games.items())
-            for key, val in active_games.items():
-                print(key, val)
-                if str(current_user.id) in val:
-                    game_id = key
-            return {
-                "message": "You are currently busy with a game.",
-                "game_id": game_id,
-            }
-    return {}
-
-
-@app.websocket("/ws")
-async def websocket_endpoint(websocket: WebSocket):
-    await websocket.accept()
-
-    client_uuid = str(uuid.uuid4())
-    client = {"ws": websocket, "uuid": client_uuid}
-    clients.append(client)
-
-    try:
-        while True:
-            data = await websocket.receive_text()
-            print(f"Message received: {data}")
-
-            for c in clients:
-                await c["ws"].send_text(f"Message from {client_uuid}: {data}")
-
-    except Exception as e:
-        print(f"Client {client_uuid} disconnected")
-        clients.remove(client)
 
 
 @app.get("/get_moves/{game_id}")
