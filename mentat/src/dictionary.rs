@@ -4,6 +4,7 @@ use crate::board::BoardPosition;
 use crate::board::ScrabbleBoard;
 use crate::dawg::DAWGNode;
 use crate::gaddag::GADDAGNode;
+use crate::gaddag::JokerPositions;
 use crate::trie::TrieNode;
 
 #[derive(Debug, Clone)]
@@ -68,7 +69,7 @@ impl Dictionary {
         board: &ScrabbleBoard,
         rack: &HashMap<char, u8>,
         row: usize,
-    ) -> Vec<(String, (usize, usize))> {
+    ) -> Vec<(String, (usize, usize), JokerPositions)> {
         match self {
             Dictionary::Trie(t) => todo!("When finishing Trie"),
             Dictionary::DAWG(d) => todo!("When finishing DAWG"),

@@ -16,14 +16,16 @@ use dictionary::Dictionary;
 
 // web
 use actix_web::{post, web, App, HttpResponse, HttpServer, Responder};
+use gaddag::JokerPositions;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize)]
-pub struct ScrabblePlay {
+pub struct ScrabblePlay<'a> {
     pub word: String,
     pub position: BoardPosition,
     pub score: usize,
     pub direction: Direction,
+    pub joker_positions: &'a JokerPositions,
 }
 
 pub fn load_dictionary(path: &str) -> Dictionary {
@@ -45,31 +47,30 @@ pub fn load_dictionary(path: &str) -> Dictionary {
 }
 
 pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
-    let mut dict = Dictionary::gaddag();
-    dict.insert("MŽÍT");
+    /* let mut dict = Dictionary::gaddag();
+    dict.insert("LEN"); */
 
-    /* let annotated_game = notation::load_game_from_file("./recorded_games/mcr_basta_vencl.gdg");
+    let mut dict = load_dictionary(&config.dict_path);
+
+    let annotated_game = notation::load_game_from_file("./recorded_games/mcr_basta_vencl.gdg");
     let mut board = ScrabbleBoard::new(&dict);
     board.load_annotated_game(&annotated_game);
-    board.display(); */
+    board.display();
 
-    let mut board = ScrabbleBoard::new(&dict);
-    /*
-    board.place_tile((6, 7), 'B').unwrap();
-    board.place_tile((7, 6), 'B').unwrap();
-    board.place_tile((7, 7), 'E').unwrap();*/
+    // let mut board = ScrabbleBoard::new(&dict);
+    // board.place_tile((6, 7), 'N').unwrap();
 
     let mut rack: HashMap<char, u8> = HashMap::new();
+    rack.insert('*', 1);
+    rack.insert('S', 1);
     rack.insert('L', 1);
-    rack.insert('N', 1);
-    rack.insert('N', 1);
-    rack.insert('N', 1);
-    rack.insert('T', 1);
-    rack.insert('Í', 1);
-    rack.insert('Ž', 1);
+    rack.insert('I', 1);
+    rack.insert('V', 1);
+    rack.insert('Y', 1);
+    rack.insert('Č', 1);
 
     let mut plays: Vec<ScrabblePlay> = vec![];
-    let mut generated_words: Vec<(String, BoardPosition)> = vec![];
+    let mut generated_words: Vec<(String, BoardPosition, JokerPositions)> = vec![];
 
     board.get_anchors();
     board.display();
@@ -78,23 +79,46 @@ pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
         generated_words.extend(dict.row_plays(&board, &rack, row));
     }
 
-    for (word, pos) in generated_words.iter() {
-        println!(
-            "Calling calculate_score for word: {} at position: {:?}",
-            word, pos
-        );
-        let score = board.calculate_score(pos, &word, Direction::Horizontal, true);
+    for (word, pos, jokers) in generated_words.iter() {
+        let score = board.calculate_score(pos, &word, Direction::Horizontal, jokers, true);
+
+        // notation word represents jokers as lowercase
+        // and already placed tiles in ()
+        let mut notation_word = String::new();
+        let mut curr_pos = *pos;
+        for letter in word.clone().chars() {
+            if letter.is_uppercase() {
+                // check if joker
+                if jokers.contains(&curr_pos) {
+                    notation_word.push(letter.to_ascii_lowercase());
+                } else {
+                    notation_word.push(letter);
+                }
+            } else if letter.is_lowercase() {
+                notation_word.push('(');
+                // check if joker
+                if jokers.contains(&curr_pos) {
+                    notation_word.push(letter.to_ascii_lowercase());
+                } else {
+                    notation_word.push(letter);
+                }
+                notation_word.push(')');
+            }
+
+            curr_pos.1 += 1;
+        }
 
         let play = ScrabblePlay {
-            word: word.clone(),
+            word: notation_word,
             position: *pos,
             direction: Direction::Horizontal,
+            joker_positions: jokers,
             score,
         };
         plays.push(play);
     }
 
-    let mut generated_words: Vec<(String, BoardPosition)> = vec![];
+    let mut generated_words: Vec<(String, BoardPosition, JokerPositions)> = vec![];
     board = board.transpose();
     board.get_anchors();
     board.display();
@@ -103,13 +127,14 @@ pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
         generated_words.extend(dict.row_plays(&board, &rack, col));
     }
 
-    for (word, pos) in generated_words.iter() {
-        let score = board.calculate_score(pos, &word, Direction::Horizontal, true);
+    for (word, pos, jokers) in generated_words.iter() {
+        let score = board.calculate_score(pos, &word, Direction::Horizontal, jokers, true);
 
         let play = ScrabblePlay {
             word: word.clone(),
             position: *pos,
             direction: Direction::Vertical,
+            joker_positions: jokers,
             score,
         };
         plays.push(play);
@@ -120,8 +145,8 @@ pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
 
     for play in plays.iter() {
         println!(
-            "Word: {}, Position: {:?}, Score: {}",
-            play.word, play.position, play.score
+            "Word: {}, Position: {:?}, Score: {}, Jokers: {:?}",
+            play.word, play.position, play.score, play.joker_positions
         );
     }
 

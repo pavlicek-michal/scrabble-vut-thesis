@@ -181,6 +181,6 @@ pub fn char_to_index(chr: char) -> usize {
     } else if chr == '*' {
         return 39;
     } else {
-        panic!("Invalid character: {}", chr);
+        char_to_index(chr.to_uppercase().next().unwrap())
     }
 }

@@ -12,6 +12,7 @@ use mentat::board::ScrabbleBoard;
 use mentat::board::GRID_SIZE;
 use mentat::dictionary;
 use mentat::dictionary::Dictionary;
+use mentat::gaddag::JokerPositions;
 use mentat::ScrabblePlay;
 use mentat::{load_dictionary, Config};
 use serde::{Deserialize, Serialize};
@@ -33,8 +34,8 @@ struct MoveRequest {
 }
 
 #[derive(Serialize)]
-struct MoveResponse {
-    valid_moves: Vec<ScrabblePlay>,
+struct MoveResponse<'a> {
+    valid_moves: Vec<ScrabblePlay<'a>>,
     num_moves: usize,
     message: String,
 }
@@ -57,7 +58,6 @@ async fn find_moves(
             board.place_tile((row, col), c).unwrap();
         }
     }
-    board.display();
 
     for (&c, &count) in &req.rack {
         rack.insert(c, count);
@@ -65,40 +65,97 @@ async fn find_moves(
 
     // 2. Invoke your existing logic from the Scrabble AI.
     let mut plays: Vec<ScrabblePlay> = vec![];
-    let mut generated_words: Vec<(String, BoardPosition)> = vec![];
+    let mut generated_words: Vec<(String, BoardPosition, JokerPositions)> = vec![];
 
     board.get_anchors();
+    board.display();
+
     for row in 0..GRID_SIZE {
         generated_words.extend(dict.row_plays(&board, &rack, row));
     }
 
-    for (word, pos) in generated_words.iter() {
-        let score = board.calculate_score(pos, &word, Direction::Horizontal, true);
+    for (word, pos, jokers) in generated_words.iter() {
+        let score = board.calculate_score(pos, &word, Direction::Horizontal, jokers, true);
+
+        // notation word represents jokers as lowercase
+        // and already placed tiles in ()
+        let mut notation_word = String::new();
+        let mut curr_pos = *pos;
+        for letter in word.clone().chars() {
+            if letter.is_uppercase() {
+                // check if joker
+                if jokers.contains(&curr_pos) {
+                    notation_word.push(letter.to_ascii_lowercase());
+                } else {
+                    notation_word.push(letter);
+                }
+            } else if letter.is_lowercase() {
+                notation_word.push('(');
+                // check if joker
+                if jokers.contains(&curr_pos) {
+                    notation_word.push(letter.to_ascii_lowercase());
+                } else {
+                    notation_word.push(letter);
+                }
+                notation_word.push(')');
+            }
+
+            curr_pos.1 += 1;
+        }
 
         let play = ScrabblePlay {
-            word: word.clone(),
+            word: notation_word,
             position: *pos,
             direction: Direction::Horizontal,
+            joker_positions: jokers,
             score,
         };
         plays.push(play);
     }
 
-    let mut generated_words: Vec<(String, BoardPosition)> = vec![];
+    let mut generated_words: Vec<(String, BoardPosition, JokerPositions)> = vec![];
     board = board.transpose();
     board.get_anchors();
+    board.display();
 
     for col in 0..GRID_SIZE {
         generated_words.extend(dict.row_plays(&board, &rack, col));
     }
 
-    for (word, pos) in generated_words.iter() {
-        let score = board.calculate_score(pos, &word, Direction::Horizontal, true);
+    for (word, pos, jokers) in generated_words.iter() {
+        let score = board.calculate_score(pos, &word, Direction::Horizontal, jokers, true);
+
+        // notation word represents jokers as lowercase
+        // and already placed tiles in ()
+        let mut notation_word = String::new();
+        let mut curr_pos = *pos;
+        for letter in word.clone().chars() {
+            if letter.is_uppercase() {
+                // check if joker
+                if jokers.contains(&curr_pos) {
+                    notation_word.push(letter.to_ascii_lowercase());
+                } else {
+                    notation_word.push(letter);
+                }
+            } else if letter.is_lowercase() {
+                notation_word.push('(');
+                // check if joker
+                if jokers.contains(&curr_pos) {
+                    notation_word.push(letter.to_ascii_lowercase());
+                } else {
+                    notation_word.push(letter);
+                }
+                notation_word.push(')');
+            }
+
+            curr_pos.1 += 1;
+        }
 
         let play = ScrabblePlay {
-            word: word.clone(),
+            word: notation_word,
             position: *pos,
             direction: Direction::Vertical,
+            joker_positions: jokers,
             score,
         };
         plays.push(play);
@@ -106,11 +163,11 @@ async fn find_moves(
 
     // sort by play.
     plays.sort_by(|a, b| b.score.cmp(&a.score));
-    // return only 20 best moves
-    /* if plays.len() > 20 {
-           plays.truncate(20);
-       }
-    */
+    // return only 50 best moves
+    if plays.len() > 50 {
+        plays.truncate(50);
+    }
+
     // print plays
     /* println!("Plays:");
     for play in &plays {
