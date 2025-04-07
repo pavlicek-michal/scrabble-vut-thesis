@@ -1,5 +1,7 @@
 <script>
 	const { gameInfo } = $props();
+
+	const mapString = (str) => str.replace(/\((.)/g, (_, c) => '(' + c.toUpperCase());
 </script>
 
 <section class="game-sidebar">
@@ -99,7 +101,7 @@
 						<span class="move-history-order">{move.order}.</span>
 						<span class="move-history-player">{move.player}</span>
 						{#if move.moveType == 'PLAY' || !move.moveType}
-							<span class="move-history-word">{move.word?.toUpperCase()}</span>
+							<span class="move-history-word">{mapString(move.word)}</span>
 							<span class="move-history-coords">{move.coords}</span>
 							<span class="move-history-points"> +{move.points}</span>
 						{:else if move.moveType == 'PASS'}

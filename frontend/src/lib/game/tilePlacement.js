@@ -198,7 +198,11 @@ export function isPlacementValid(tiles) {
 export function playTiles(tiles, dictionary) {
 	let playedTiles = []; // holds position and letter
 	for (let i = 0; i < tiles.length; i++) {
-		playedTiles.push({ position: tiles[i].getPosition(), letter: tiles[i].getLetter() });
+		playedTiles.push({
+			position: tiles[i].getPosition(),
+			letter: tiles[i].getLetter(),
+			isJoker: tiles[i].value == 0
+		});
 	}
 
 	// check if the tiles are placed correctly
@@ -211,6 +215,7 @@ export function playTiles(tiles, dictionary) {
 	// check if the words are in the dictionary
 	let { words, wordsCoords, scrabbleNotation } = findAllWords(scrabbleBoard, tiles);
 	for (let word of words) {
+		console.log('word', word);
 		if (!isWordInDict(word.toUpperCase(), dictionary)) {
 			return false;
 		}

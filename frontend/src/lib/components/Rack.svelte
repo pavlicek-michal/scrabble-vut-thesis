@@ -15,7 +15,8 @@
 		updatePlayerOneScoreRound,
 		openDialog,
 		yourTurn,
-		sendPlayToOpponent
+		sendPlayToOpponent,
+		toggleChooseJokerLetterDialog
 	} = $props();
 
 	// Store tile instances
@@ -85,7 +86,13 @@
 		</button>
 		{#each tiles as tile (tile.id)}
 			<div class="player-letter-wrapper">
-				<Tile letter={tile.getLetter()} {tile} {calcScoreWrapper} {yourTurn} />
+				<Tile
+					letter={tile.getLetter()}
+					{tile}
+					{calcScoreWrapper}
+					{yourTurn}
+					{toggleChooseJokerLetterDialog}
+				/>
 			</div>
 		{/each}
 		<button
@@ -133,7 +140,6 @@
 			id="confirm-play"
 			onclick={() => {
 				let tilesOnBoard = tiles.filter((tile) => tile.isOnBoard());
-
 				let result = playTiles(tilesOnBoard, dictionary);
 
 				if (result) {

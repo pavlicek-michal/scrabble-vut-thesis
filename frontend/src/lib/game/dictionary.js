@@ -35,7 +35,8 @@ export function findAllWords(board, tileObjects) {
 		const row = tile.getPosition().row;
 		const col = tile.getPosition().col;
 		const letter = tile.getLetter();
-		return { row, col, letter };
+		const isJoker = tile.getValue() === 0;
+		return { row, col, letter, isJoker };
 	});
 
 	// sort tiles
@@ -60,13 +61,21 @@ export function findAllWords(board, tileObjects) {
 
 	let boardCopy = board.map((row) => [...row]);
 
+	let jokers = [];
 	for (let i = 0; i < tiles.length; i++) {
 		const tile = tiles[i];
 		const row = tile.row;
 		const col = tile.col;
 		const letter = tile.letter;
 		boardCopy[row][col] = letter.toLowerCase();
+
+		console.log(tile);
+		if (tile.isJoker) {
+			jokers.push({ row, col });
+		}
 	}
+	console.log(boardCopy);
+	console.log(jokers);
 
 	// boardCopy is same as board + the new word
 	let words = [];
@@ -106,7 +115,12 @@ export function findAllWords(board, tileObjects) {
 			if (board[row][currCol] !== 0) {
 				scrabbleNotation.word += '(' + board[row][currCol].toLowerCase() + ')';
 			} else {
-				scrabbleNotation.word += boardCopy[row][currCol].toUpperCase();
+				// check if joker
+				if (jokers.find((j) => j.row == row && j.col == currCol)) {
+					scrabbleNotation.word += boardCopy[row][currCol].toLowerCase();
+				} else {
+					scrabbleNotation.word += boardCopy[row][currCol].toUpperCase();
+				}
 			}
 
 			currCol++;
@@ -165,7 +179,12 @@ export function findAllWords(board, tileObjects) {
 			if (board[currRow][col] !== 0) {
 				scrabbleNotation.word += '(' + board[currRow][col].toLowerCase() + ')';
 			} else {
-				scrabbleNotation.word += boardCopy[currRow][col].toUpperCase();
+				// check if joker
+				if (jokers.find((j) => j.row == currRow && j.col == col)) {
+					scrabbleNotation.word += boardCopy[currRow][col].toLowerCase();
+				} else {
+					scrabbleNotation.word += boardCopy[currRow][col].toUpperCase();
+				}
 			}
 
 			currRow++;
