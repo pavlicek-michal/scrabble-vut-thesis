@@ -68,7 +68,8 @@
 		display: flex;
 		align-items: baseline;
 		gap: 1rem;
-		justify-content: space-between;
+		justify-content: center;
+		flex-wrap: wrap;
 	}
 
 	.game-item {

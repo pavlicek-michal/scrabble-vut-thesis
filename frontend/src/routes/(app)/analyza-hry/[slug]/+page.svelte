@@ -16,6 +16,8 @@
 	let board = $state(Array.from({ length: 15 }, () => Array(15).fill('.')));
 	let currentRack = $derived(gameMoves ? gameMoves[currentMove]?.current_rack : {});
 
+	let loadingMoves = $state(true);
+
 	let chosenMove = $state(null);
 
 	let playerOnePoints = $state(0);
@@ -25,6 +27,7 @@
 
 	function fetchMoves() {
 		let rack = currentRack;
+		loadingMoves = true;
 
 		if (!currentRack || currentRack.length == 0) {
 			// convert rack to dict
@@ -58,6 +61,7 @@
 			})
 			.then((data) => {
 				validMoves = data.valid_moves;
+				loadingMoves = false;
 			});
 	}
 
@@ -95,7 +99,7 @@
 					let currentCol = col;
 
 					// Check each position of the word
-					for (let i = 0; i < word.length; i++) {
+					for (let i = 0; i < word?.length; i++) {
 						const letter = word[i];
 						if (letter === '(' || letter === ')') {
 							continue;
@@ -269,6 +273,7 @@
 			{chosenMove}
 			{currentMove}
 			{gameMoves}
+			loading={loadingMoves}
 		/>
 	</div>
 </main>

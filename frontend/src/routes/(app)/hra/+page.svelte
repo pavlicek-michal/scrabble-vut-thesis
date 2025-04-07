@@ -430,6 +430,7 @@
 </script>
 
 {#if Object.values(openDialogs).some((dialog) => dialog)}
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		id="dialogs"
 		onkeydown={(e) => {
@@ -439,7 +440,6 @@
 				}
 			}
 		}}
-		aria-hidden={!openDialogs.exchange && !openDialogs.resign && !openDialogs.skip}
 		onclick={(e) => {
 			if (e.target.id !== 'dialogs') {
 				return;
