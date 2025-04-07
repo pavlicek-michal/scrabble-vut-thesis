@@ -1,6 +1,7 @@
 import { BOARD_SIZE, getDirectionCoordsAndSort, getTile } from '$lib/game/tilePlacement';
 
 export function getWordFromTiles(tiles) {
+	console.log(tiles);
 	const { direction, sortedTiles } = getDirectionCoordsAndSort(tiles);
 	if (!direction) return null;
 
@@ -10,8 +11,13 @@ export function getWordFromTiles(tiles) {
 	let word = '';
 	if (direction === 'horizontal') {
 		for (let i = start.col; i <= end.col; i++) {
-			if (tiles.find((tile) => tile.getPosition().col === i)) {
-				word += tiles.find((tile) => tile.getPosition().col === i).getLetter();
+			let tile = tiles.find((tile) => tile.getPosition().col === i);
+			if (tile) {
+				if (tile.getValue() == 0) {
+					word += tile.getLetter().toLowerCase();
+				} else {
+					word += tile.getLetter();
+				}
 			} else {
 				word += getTile(start.row, i);
 			}
@@ -29,7 +35,9 @@ export function getWordFromTiles(tiles) {
 	return word;
 }
 
-export function findAllWords(board, tileObjects) {
+export function findAllWords(board, tileObjects, replaceJokerWithStar = false) {
+	console.log(tileObjects);
+	console.log(board);
 	/* convert tileObjects to tiles, that are { row, col, letter } */
 	const tiles = tileObjects.map((tile) => {
 		const row = tile.getPosition().row;
@@ -74,8 +82,6 @@ export function findAllWords(board, tileObjects) {
 			jokers.push({ row, col });
 		}
 	}
-	console.log(boardCopy);
-	console.log(jokers);
 
 	// boardCopy is same as board + the new word
 	let words = [];
@@ -109,7 +115,12 @@ export function findAllWords(board, tileObjects) {
 		let horizontalWordCoords = [];
 		let currCol = wordStart;
 		while (currCol < BOARD_SIZE && boardCopy[row][currCol] !== 0) {
-			horizontalWord += boardCopy[row][currCol];
+			if (replaceJokerWithStar && jokers.find((j) => j.row == row && j.col == currCol)) {
+				horizontalWord += '*';
+			} else {
+				horizontalWord += boardCopy[row][currCol];
+			}
+
 			horizontalWordCoords.push({ row, col: currCol });
 
 			if (board[row][currCol] !== 0) {
@@ -117,7 +128,11 @@ export function findAllWords(board, tileObjects) {
 			} else {
 				// check if joker
 				if (jokers.find((j) => j.row == row && j.col == currCol)) {
-					scrabbleNotation.word += boardCopy[row][currCol].toLowerCase();
+					if (replaceJokerWithStar) {
+						scrabbleNotation.word += '*';
+					} else {
+						scrabbleNotation.word += boardCopy[row][currCol].toLowerCase();
+					}
 				} else {
 					scrabbleNotation.word += boardCopy[row][currCol].toUpperCase();
 				}
@@ -142,7 +157,11 @@ export function findAllWords(board, tileObjects) {
 
 			// look down
 			while (currRow < BOARD_SIZE && boardCopy[currRow][tile.col]) {
-				verticalWord += boardCopy[currRow][tile.col];
+				if (replaceJokerWithStar && jokers.find((j) => j.row == currRow && j.col == tile.col)) {
+					verticalWord += '*';
+				} else {
+					verticalWord += boardCopy[currRow][tile.col];
+				}
 				verticalWordCoords.push({ row: currRow, col: tile.col });
 				currRow++;
 			}
@@ -173,7 +192,11 @@ export function findAllWords(board, tileObjects) {
 		let verticalWordCoords = [];
 		let currRow = wordStart;
 		while (currRow < BOARD_SIZE && boardCopy[currRow][col] !== 0) {
-			verticalWord += boardCopy[currRow][col];
+			if (replaceJokerWithStar && jokers.find((j) => j.row == currRow && j.col == col)) {
+				verticalWord += '*';
+			} else {
+				verticalWord += boardCopy[currRow][col];
+			}
 			verticalWordCoords.push({ row: currRow, col });
 
 			if (board[currRow][col] !== 0) {
@@ -202,7 +225,11 @@ export function findAllWords(board, tileObjects) {
 			}
 
 			while (currCol < BOARD_SIZE && boardCopy[tile.row][currCol]) {
-				horizontalWord += boardCopy[tile.row][currCol];
+				if (replaceJokerWithStar && jokers.find((j) => j.row == tile.row && j.col == currCol)) {
+					horizontalWord += '*';
+				} else {
+					horizontalWord += boardCopy[tile.row][currCol];
+				}
 				horizontalWordCoords.push({ row: tile.row, col: currCol });
 				currCol++;
 			}

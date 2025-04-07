@@ -5,6 +5,7 @@ import { calculateScore } from './scoreCalculation';
 export const BOARD_SIZE = 15;
 
 export var scrabbleBoard;
+export var jokers = [];
 createBoard();
 
 export function createBoard() {
@@ -34,6 +35,7 @@ export function printBoard() {
 }
 
 function placeWord(word, row, col, isVertical) {
+	console.log(word);
 	for (let i = 0; i < word.length; i++) {
 		const targetRow = isVertical ? row + i : row;
 		const targetCol = isVertical ? col : col + i;
@@ -203,6 +205,10 @@ export function playTiles(tiles, dictionary) {
 			letter: tiles[i].getLetter(),
 			isJoker: tiles[i].value == 0
 		});
+
+		if (tiles[i].value == 0) {
+			jokers.push(tiles[i].getPosition());
+		}
 	}
 
 	// check if the tiles are placed correctly
@@ -214,6 +220,7 @@ export function playTiles(tiles, dictionary) {
 	// find all words the newly placed tiles form
 	// check if the words are in the dictionary
 	let { words, wordsCoords, scrabbleNotation } = findAllWords(scrabbleBoard, tiles);
+	let findAllWithJokers = findAllWords(scrabbleBoard, tiles, true);
 	for (let word of words) {
 		console.log('word', word);
 		if (!isWordInDict(word.toUpperCase(), dictionary)) {
@@ -226,7 +233,14 @@ export function playTiles(tiles, dictionary) {
 	const word = getWordFromTiles(tiles);
 	placeWord(word, coords.row, coords.col, direction == 'vertical');
 
-	const points = calculateScore(wordsCoords, words);
+	console.log('Here1: ', words, wordsCoords, scrabbleNotation);
+	console.log(
+		'Here: ',
+		findAllWithJokers.words,
+		findAllWithJokers.wordsCoords,
+		findAllWithJokers.scrabbleNotation
+	);
+	const points = calculateScore(findAllWithJokers.wordsCoords, findAllWithJokers.words);
 
 	scrabbleNotation.points = points;
 	// return score for the words played
