@@ -1,5 +1,5 @@
 import { findAllWords } from './dictionary';
-import { BOARD_SIZE, isPlacementValid, scrabbleBoard } from './tilePlacement';
+import { BOARD_SIZE, isPlacementValid, jokers, scrabbleBoard } from './tilePlacement';
 
 export const LETTER_VALUES = {
 	A: 1,
@@ -127,6 +127,7 @@ export function calculateScore(wordsCoords, words) {
 	for (let i = 0; i < words.length; i++) {
 		let wordMultiplier = 1;
 		const word = words[i];
+		console.log(word);
 		const coords = wordsCoords[i];
 		let wordScore = 0;
 
@@ -135,7 +136,13 @@ export function calculateScore(wordsCoords, words) {
 			const row = coords[j].row;
 			const col = coords[j].col;
 
-			let letterScore = LETTER_VALUES[letter.toUpperCase()];
+			let letterScore = letter == '*' ? 0 : LETTER_VALUES[letter.toUpperCase()];
+			// if row, col is in jokers
+			if (jokers.some((joker) => joker.row === row && joker.col === col)) {
+				letterScore = 0;
+			}
+
+			console.log(letter, letterScore);
 
 			if (isLowerCase(letter)) {
 				if (TILE_CONFIG.doubleLetter.some(([r, c]) => r === row && c === col)) {
@@ -165,7 +172,7 @@ export function getScoreForPlay(tiles) {
 		return 0;
 	}
 
-	let { words, wordsCoords } = findAllWords(scrabbleBoard, tiles);
+	let { words, wordsCoords } = findAllWords(scrabbleBoard, tiles, true);
 	let score = calculateScore(wordsCoords, words);
 
 	return score;

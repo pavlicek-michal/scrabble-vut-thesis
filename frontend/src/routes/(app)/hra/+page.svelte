@@ -10,7 +10,7 @@
 	import { onMount, onDestroy } from 'svelte';
 	import { createTile, Tile } from '$lib/game/tile';
 	import { userStore } from '$lib/stores/userStore.svelte';
-	import { setTile } from '$lib/game/tilePlacement.js';
+	import { jokers, setTile } from '$lib/game/tilePlacement.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import GameOverDialog from '$lib/components/dialogs/GameOverDialog.svelte';
@@ -119,7 +119,11 @@
 					tiles.push(tileInstance);
 					tileInstance.place();
 					tileInstance.justPlaced = true;
-					setTile(position.row, position.col, letter);
+					if (tile.isJoker) {
+						setTile(position.row, position.col, letter.toLowerCase());
+					} else {
+						setTile(position.row, position.col, letter);
+					}
 				}
 
 				gameInfo.playerTwo.points += message.points;
@@ -291,7 +295,6 @@
 						: String.fromCharCode(65 + parseInt(move.col)) + (move.row + 1),
 				moveType: move.move_type
 			};
-			console.log(historyMove);
 			gameInfo.moveHistory.push(historyMove);
 			if (move.word) {
 				let word = move.word?.replaceAll(')', '');
@@ -309,10 +312,11 @@
 					} else if (!nextWasAlreadyPlaced && letter == letter.toLowerCase()) {
 						// means this is joker
 						const tileInstance = createTile(letter.toUpperCase(), 0, currRow, currCol);
-						setTile(currRow, currCol, letter.toUpperCase());
+						setTile(currRow, currCol, letter);
 						tileInstance.place();
 						tileInstance.isJoker = true;
 						tiles.push(tileInstance);
+						jokers.push({ row: currRow, col: currCol });
 					}
 					if (direction == 'horizontal') {
 						currCol++;
