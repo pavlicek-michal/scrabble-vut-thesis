@@ -99,17 +99,22 @@
 					let currentCol = col;
 
 					// Check each position of the word
+					let skipNext = false;
 					for (let i = 0; i < word?.length; i++) {
 						const letter = word[i];
-						if (letter === '(' || letter === ')') {
+						if (letter === ')') {
+							continue;
+						} else if (letter === '(') {
+							skipNext = true;
 							continue;
 						}
-						if (letter === letter.toLowerCase()) {
+						if (skipNext) {
 							if (nextMove.direction.toLowerCase() === 'horizontal') {
 								currentCol++;
 							} else {
 								currentRow++;
 							}
+							skipNext = false;
 							continue;
 						}
 
@@ -152,21 +157,27 @@
 
 				let row = parseInt(currentPlay.row);
 				let col = parseInt(currentPlay.col);
-				for (const letter of currentPlay.word) {
-					if (letter == ')' || letter == '(') {
+				let skipNext = false;
+				for (const letter of currentPlay.word.replaceAll(')', '')) {
+					if (letter == '(') {
+						skipNext = true;
 						continue;
 					}
-					if (letter == letter.toLowerCase()) {
+					if (skipNext) {
 						if (currentPlay.direction.toLowerCase() == 'horizontal') {
 							col++;
 						} else {
 							row++;
 						}
+						skipNext = false;
 						continue;
 					}
 
-					board[row][col] = letter.toUpperCase();
+					board[row][col] = letter;
 					const newTile = createTile(letter.toUpperCase(), 1, row, col);
+					if (letter == letter.toLowerCase()) {
+						newTile.isJoker = true;
+					}
 					newTile.place();
 					tiles.push(newTile);
 
@@ -186,6 +197,7 @@
 	}
 
 	function tryWord(word, position, direction, points) {
+		console.log(word);
 		// remove all temp tiles
 		tiles = tiles.filter((tile) => !tile.temp);
 
@@ -205,7 +217,7 @@
 			} else if (letter == ')') {
 				skipNext = false;
 				continue;
-			} else if (skipNext || letter == letter.toLowerCase()) {
+			} else if (skipNext) {
 				if (direction.toLowerCase() == 'horizontal') {
 					currCol++;
 				} else {
@@ -217,6 +229,9 @@
 			const newTile = createTile(letter.toUpperCase(), 1, currRow, currCol);
 			newTile.temp = true;
 			newTile.place();
+			if (letter == letter.toLowerCase()) {
+				newTile.isJoker = true;
+			}
 			tiles.push(newTile);
 
 			if (direction.toLowerCase() == 'horizontal') {

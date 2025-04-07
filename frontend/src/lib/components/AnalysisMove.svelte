@@ -1,6 +1,52 @@
 <script>
 	let { move, chosenMove, setChosenMove, tryWord } = $props();
 
+	let notationMove = $state([]);
+	class Blank {
+		constructor(letter) {
+			this.letter = letter;
+			this.type = 'Blank';
+		}
+	}
+
+	class NewLetter {
+		constructor(letter) {
+			this.letter = letter;
+			this.type = 'NewLetter';
+		}
+	}
+
+	class PlacedLetter {
+		constructor(letter) {
+			this.letter = letter;
+			this.type = 'PlacedLetter';
+		}
+	}
+
+	let nextUsed = $state(false);
+	for (const letter of move.word.replaceAll(')', '')) {
+		if (letter == '(') {
+			nextUsed = true;
+		} else if (letter == letter.toUpperCase()) {
+			if (nextUsed) {
+				notationMove.push(new PlacedLetter(letter));
+			} else {
+				notationMove.push(new NewLetter(letter));
+			}
+
+			nextUsed = false;
+		} else if (letter == letter.toLowerCase()) {
+			if (nextUsed) {
+				notationMove.push(new PlacedLetter(letter));
+			} else {
+				notationMove.push(new Blank(letter));
+			}
+
+			nextUsed = false;
+		}
+	}
+	console.log(notationMove);
+
 	// random
 	let id = Math.floor(Math.random() * 1000000);
 </script>
@@ -21,11 +67,13 @@
 		{/if}
 	</td>
 	<td class="table-word">
-		{#each move.word as letter}
-			{#if letter == letter.toUpperCase()}
-				<span class="letter-box user-added">{letter}</span>
-			{:else}
-				<span class="letter-box already-on-board">{letter}</span>
+		{#each notationMove as letter}
+			{#if letter instanceof NewLetter}
+				<span class="letter-box user-added">{letter.letter}</span>
+			{:else if letter instanceof PlacedLetter}
+				<span class="letter-box already-on-board">{letter.letter.toUpperCase()}</span>
+			{:else if letter instanceof Blank}
+				<span class="letter-box blank">{letter.letter}</span>
 			{/if}
 		{/each}
 	</td>
@@ -86,6 +134,9 @@
 		background-color: #1d9718;
 		border: 1.5px solid var(--letter-green);
 		border-bottom: 4px solid var(--letter-green);
+	}
+	.blank {
+		color: red;
 	}
 
 	.center-align {
