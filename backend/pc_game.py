@@ -164,7 +164,7 @@ class GameManager:
 
             async with httpx.AsyncClient() as client:
                 response = await client.post(
-                    "http://localhost:8080/find_moves", json=payload
+                    "https://mentat.skrebl.cz/find_moves", json=payload
                 )
 
             result = response.json()
