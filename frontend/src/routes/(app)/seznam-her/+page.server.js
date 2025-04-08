@@ -5,7 +5,9 @@ export async function load({ fetch, url, request }) {
 	});
 
 	if (!response.ok) {
-		throw new Error('Failed to fetch games');
+		return {
+			games: []
+		};
 	}
 
 	const data = await response.json();
