@@ -171,6 +171,13 @@
 					message.winner == userStore.nickname ? 'won' : message.winner == 'Draw' ? 'draw' : 'lost';
 				gameOverDialogMessage = message.message;
 
+				if (message.total_points_player) {
+					gameInfo.playerOne.points = message.total_points_player;
+				}
+				if (message.total_points_opponent) {
+					gameInfo.playerTwo.points = message.total_points_opponent;
+				}
+
 				break;
 			default:
 				console.error('Unknown message type:', message.type);

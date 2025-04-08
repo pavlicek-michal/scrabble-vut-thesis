@@ -20,6 +20,8 @@ from models import Game, Move, User
 from account_routes import get_current_user
 from matchmaking_routes import active_games
 
+from char_utils import LETTER_VALUES
+
 game_router = APIRouter()
 
 # Type aliases for clarity
@@ -394,11 +396,25 @@ class WebSocketHandler:
                     )
                 )
 
+                # add value of all letters in opponent rack to score. use LETTER_VALUES
+                if is_player1:
+                    for letter in game.player2_rack:
+                        game.player1_points += LETTER_VALUES.get(letter, 0)
+                else:
+                    for letter in game.player1_rack:
+                        game.player2_points += LETTER_VALUES.get(letter, 0)
+
                 await connections[opponent_id].send_json(
                     {
                         "type": "game_over",
                         "message": opponent_message,
                         "winner": winner,
+                        "total_points_player": (
+                            game.player1_points if is_player1 else game.player2_points
+                        ),
+                        "total_points_opponent": (
+                            game.player2_points if is_player1 else game.player1_points
+                        ),
                     }
                 )
                 await connections[current_user.id].send_json(
@@ -406,6 +422,12 @@ class WebSocketHandler:
                         "type": "game_over",
                         "message": you_message,
                         "winner": winner,
+                        "total_points_player": (
+                            game.player1_points if is_player1 else game.player2_points
+                        ),
+                        "total_points_opponent": (
+                            game.player2_points if is_player1 else game.player1_points
+                        ),
                     }
                 )
 
