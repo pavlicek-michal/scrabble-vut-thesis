@@ -1,4 +1,5 @@
 <script>
+	import UserHeader from '$lib/components/UserHeader.svelte';
 	import { onMount } from 'svelte';
 
 	let { data } = $props();
@@ -10,8 +11,10 @@
 	{#if error}
 		<p class="error">Error: {error}</p>
 	{:else if games.length === 0}
+		<UserHeader />
 		<p class="no-games">Nenalezena žádná hra.</p>
 	{:else}
+		<UserHeader />
 		<h1>Tvé odehrané hry</h1>
 		<div class="games-list">
 			{#each games as game}
@@ -26,7 +29,7 @@
 						</div>
 						<div class="vs">VS</div>
 						<div class="player">
-							<h3>{game.player2_nickname}</h3>
+							<h3>{game.player2_nickname || 'Počítač'}</h3>
 							<p>Body: <strong>{game.player2_points}</strong></p>
 						</div>
 					</div>
@@ -44,6 +47,8 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
+
+		width: 100%;
 	}
 
 	h1 {
