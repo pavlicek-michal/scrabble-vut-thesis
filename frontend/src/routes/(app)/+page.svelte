@@ -43,7 +43,7 @@
 			{#if userStore.nickname}
 				<a href="/hledani-hry">Najít online hru</a>
 				<a href="/seznam-her">Analyzovat hru</a>
-				<a href="">Hra proti počítači</a>
+				<a href="/hra-pc">Hra proti počítači</a>
 			{:else}
 				<a href="/registrace">Zaregistrovat se</a>
 				<a href="/prihlaseni">Přihlásit se</a>

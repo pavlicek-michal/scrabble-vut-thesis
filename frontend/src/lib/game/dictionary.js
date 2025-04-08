@@ -1,4 +1,9 @@
-import { BOARD_SIZE, getDirectionCoordsAndSort, getTile } from '$lib/game/tilePlacement';
+import {
+	BOARD_SIZE,
+	getDirectionCoordsAndSort,
+	getTile,
+	scrabbleBoard
+} from '$lib/game/tilePlacement';
 
 export function getWordFromTiles(tiles) {
 	console.log(tiles);

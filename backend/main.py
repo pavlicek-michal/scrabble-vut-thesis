@@ -16,6 +16,7 @@ from models import Game, Move, User
 from matchmaking_routes import GameManager, matchmaking_router, active_games
 from account_routes import account_router, get_current_user
 from game_routes import game_router
+from pc_game import pc_game_router
 
 app = FastAPI(
     title="Skrebl Backend",
@@ -34,6 +35,7 @@ app.add_middleware(
 app.include_router(matchmaking_router)
 app.include_router(account_router)
 app.include_router(game_router)
+app.include_router(pc_game_router)
 
 
 async def get_current_user_no_exceptions(

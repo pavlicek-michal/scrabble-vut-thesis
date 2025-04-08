@@ -110,6 +110,11 @@
 							<span class="move-history-word">VÝMĚNA PÍSMEN</span>
 						{:else if move.moveType == 'RESIGN'}
 							<span class="move-history-word">VZDÁNÍ</span>
+						{:else if move.moveType == 'GAME_OVER'}
+							<span class="move-history-word">KONEC HRY</span>
+						{/if}
+						{#if move?.bonusPoints > 0}
+							<span class="move-history-bonus">{move.bonusPoints}</span>
 						{/if}
 					</div>
 				{/each}

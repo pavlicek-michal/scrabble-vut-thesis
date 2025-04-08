@@ -589,17 +589,21 @@ async def get_game(
         raise HTTPException(status_code=404, detail="Game not found")
 
     # Determine player's rack and validate participation
-    opponent_nickname = None
-    if current_user.id == game.player1_id:
+    opponent_nickname = ""
+    if not game.player2:
+        # PC Game
         rack = game.player1_rack
-        opponent_nickname = game.player2.nickname
-    elif current_user.id == game.player2_id:
-        rack = game.player2_rack
-        opponent_nickname = game.player1.nickname
     else:
-        raise HTTPException(
-            status_code=403, detail="Player not authorized for this game"
-        )
+        if current_user.id == game.player1_id:
+            rack = game.player1_rack
+            opponent_nickname = game.player2.nickname
+        elif current_user.id == game.player2_id:
+            rack = game.player2_rack
+            opponent_nickname = game.player1.nickname
+        else:
+            raise HTTPException(
+                status_code=403, detail="Player not authorized for this game"
+            )
 
     # Format moves
     moves_list = [
@@ -612,7 +616,7 @@ async def get_game(
             "word": move.word,
             "move_type": move.move_type,
             "player_id": move.player_id,
-            "player_nickname": move.player.nickname,
+            "player_nickname": move.player.nickname if move.player else "",
             "current_rack": move.current_rack,
         }
         for move in game.moves
