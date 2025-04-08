@@ -444,8 +444,9 @@ async def check_game_over(
 ) -> bool:
     # check if last 6 successive move have been skip or exchange
     # if yes game is over
-    if len(game.moves) >= 4:
-        last_moves = game.moves[-4:]
+    # TODO: Fix, weird behaviour
+    if len(game.moves) >= 6:
+        last_moves = game.moves[-6:]
         print(last_moves)
         if all(
             move.move_type in ["EXCHANGE", "PASS"]
