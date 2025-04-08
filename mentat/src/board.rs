@@ -403,11 +403,11 @@ impl<'a> ScrabbleBoard<'a> {
         let mut score = 0;
         let mut row = match direction {
             Direction::Horizontal => position.0,
-            Direction::Vertical => position.1,
+            Direction::Vertical => position.0,
         };
         let mut col = match direction {
             Direction::Horizontal => position.1,
-            Direction::Vertical => position.0,
+            Direction::Vertical => position.1,
         };
 
         let mut word_multiplier = 1;
@@ -415,10 +415,7 @@ impl<'a> ScrabbleBoard<'a> {
         for c in word.chars() {
             if !joker_positions.contains(&(row, col)) {
                 let mut zero_score = false;
-                if row < GRID_SIZE &&
-                    col < GRID_SIZE &&
-                    row >= 0 &&
-                    col >= 0 {
+                if row < GRID_SIZE && col < GRID_SIZE && row >= 0 && col >= 0 {
                     if let Tile::LetterSquare(letter) = self.grid[row][col] {
                         if letter.is_lowercase() {
                             zero_score = true;
@@ -443,6 +440,7 @@ impl<'a> ScrabbleBoard<'a> {
                 match self.multiplier_board.grid[temp_row][col] {
                     MultiplierTile::DoubleWord => {
                         word_multiplier *= 2;
+                        println!("double word multiplier for letter: {} at {:?}", c, position);
                     }
                     MultiplierTile::TripleWord => {
                         word_multiplier *= 3;

@@ -29,7 +29,7 @@ impl TrieNode {
                 // V,    X,    Y,    Z,    Á     Č     Ď     É,    Ě,    Í,
                 None, None, None, None, None, None, None, None, None, None,
                 // Ň,    Ó,    Ř,    Š,    Ť,    Ů,    Ú,    Ý,    Ž,    *
-                None, None, None, None, None, None, None, None, None, None,
+                None, None, None, None, None, None, None, None, None, None, None, None,
             ],
             is_word: false,
             has_children: false,

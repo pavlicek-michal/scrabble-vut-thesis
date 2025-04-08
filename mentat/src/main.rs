@@ -31,6 +31,7 @@ lazy_static! {
 struct MoveRequest {
     board: Vec<Vec<char>>,
     rack: std::collections::HashMap<char, u8>,
+    num_moves: usize,
 }
 
 #[derive(Serialize)]
@@ -163,9 +164,9 @@ async fn find_moves(
 
     // sort by play.
     plays.sort_by(|a, b| b.score.cmp(&a.score));
-    // return only 50 best moves
-    if plays.len() > 50 {
-        plays.truncate(50);
+    // return only num_moves best moves
+    if plays.len() > req.num_moves {
+        plays.truncate(req.num_moves);
     }
 
     // print plays

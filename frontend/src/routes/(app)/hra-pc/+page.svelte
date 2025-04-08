@@ -327,6 +327,7 @@
 
 			gameInfo.playerOne.points = totalPointsPlayer;
 			gameInfo.playerTwo.points = totalPointsPC;
+			gameInfo.letters.letterBag = '';
 
 			tiles.forEach((tile) => {
 				tile.justPlaced = false;
@@ -475,6 +476,8 @@
 				tileInstance.place();
 				tileInstance.justPlaced = true;
 				tiles.push(tileInstance);
+
+				gameInfo.letters.letterBag = gameInfo.letters.letterBag.replace(letter, '');
 			} else if (letter == letter.toLowerCase()) {
 				// means this is joker
 				const tileInstance = createTile(letter.toUpperCase(), 0, currRow, currCol);
@@ -484,6 +487,7 @@
 				tileInstance.justPlaced = true;
 				tiles.push(tileInstance);
 				jokers.push({ row: currRow, col: currCol });
+				gameInfo.letters.letterBag = gameInfo.letters.letterBag.replace(letter.toUpperCase(), '');
 			}
 
 			if (directionPC.toLowerCase() == 'horizontal') {

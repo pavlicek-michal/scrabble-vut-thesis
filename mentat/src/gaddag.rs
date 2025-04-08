@@ -36,8 +36,9 @@ impl GADDAGNode {
                 None, None, None, None, None, None, None, None, None, None,
                 // V,    X,    Y,    Z,    Á     Č     Ď     É,    Ě,    Í,
                 None, None, None, None, None, None, None, None, None, None,
-                // Ň,    Ó,    Ř,    Š,    Ť,    Ů,    Ú,    Ý,    Ž,    *
-                None, None, None, None, None, None, None, None, None, None,
+                // Ň,    Ó,    Ř,    Š,    Ť,    Ů,    Ú,    Ý,    Ž,    W
+                None, None, None, None, None, None, None, None, None, None, None,
+                None, // Q,    *
             ],
             is_word: false,
             has_children: false,
