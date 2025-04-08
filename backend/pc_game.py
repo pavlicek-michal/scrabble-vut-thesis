@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 import httpx
 from fastapi import APIRouter, Body, WebSocket, WebSocketDisconnect, Depends
 from pydantic import BaseModel
@@ -28,321 +28,507 @@ class GameManager:
         current_user: User,
         db: AsyncSession,
         game_id: GameId,
-    ) -> Dict[str, str]:
-        game = await db.execute(
+    ) -> Dict[str, Any]:
+        """Handle a player's move in the game"""
+        # Fetch game from database with preloaded moves
+        game = await GameManager._get_game(db, game_id)
+        if not game:
+            return {"error": "Game not found"}
+
+        # Verify player is part of the game
+        if not GameManager._verify_player(game, current_user.id):
+            return {"error": "Invalid player for this game"}
+
+        # Process player move based on type
+        if move["type"] == "play":
+            return await GameManager._handle_play_move(move, current_user, db, game)
+        elif move["type"] == "pass":
+            return await GameManager._handle_pass_move(move, current_user, db, game)
+        elif move["type"] == "exchange":
+            return await GameManager._handle_exchange_move(move, current_user, db, game)
+        else:
+            return {"error": f"Unknown move type: {move['type']}"}
+
+    @staticmethod
+    async def _get_game(db: AsyncSession, game_id: GameId):
+        """Retrieve game from database with preloaded moves"""
+        result = await db.execute(
             select(Game).where(Game.id == game_id).options(selectinload(Game.moves))
         )
-        game = game.scalars().first()
-        print(move)
-        print(game)
+        return result.scalars().first()
 
-        if move["type"] == "play":
-            scrabble_notation = move["scrabbleNotation"]
-            word = scrabble_notation["word"]
-            row = scrabble_notation["coords"]["row"]
-            col = scrabble_notation["coords"]["col"]
-            direction = scrabble_notation["direction"]
-            points = scrabble_notation["points"]
+    @staticmethod
+    def _verify_player(game: Game, user_id) -> bool:
+        """Verify that the user is a player in this game"""
+        return user_id in (game.player1_id, game.player2_id)
 
-            # Create a readable move string for logging
-            move_str = f"{word} {row}{col} +{points}"
-            print(f"Player {move['playerId']} played move \"{move_str}\".")
+    @staticmethod
+    def _is_player1(game: Game, user_id) -> bool:
+        """Check if the user is player 1"""
+        return user_id == game.player1_id
 
-            # Verify player is part of the game
-            player1_id = game.player1_id
-            player2_id = game.player2_id
+    @staticmethod
+    async def _handle_play_move(
+        move, current_user: User, db: AsyncSession, game: Game
+    ) -> Dict[str, Any]:
+        """Handle a 'play' move where a player places tiles on the board"""
+        is_player1 = GameManager._is_player1(game, current_user.id)
 
-            if current_user.id not in (player1_id, player2_id):
-                print("Invalid player for this game")
-                return
+        # Extract move details
+        scrabble_notation = move["scrabbleNotation"]
+        word = scrabble_notation["word"]
+        row = scrabble_notation["coords"]["row"]
+        col = scrabble_notation["coords"]["col"]
+        direction = scrabble_notation["direction"]
+        points = scrabble_notation["points"]
+        played_tiles = move.get("playedTiles", "")
 
-            # Create new Move object
-            new_move = Move(
-                game_id=game.id,
-                row=row,
-                col=col,
-                direction=direction,
-                points=points,
-                word=word,
-                move_type="PLAY",
-                player_id=current_user.id,
-                current_rack=game.player1_rack,
+        # Create a readable move string for logging
+        move_str = f"{word} {row}{col} +{points}"
+        print(f"Player {move['playerId']} played move \"{move_str}\".")
+
+        # Create and add player's move
+        player_move = Move(
+            game_id=game.id,
+            row=row,
+            col=col,
+            direction=direction,
+            points=points,
+            word=word,
+            move_type="PLAY",
+            player_id=current_user.id,
+            current_rack=game.player1_rack if is_player1 else game.player2_rack,
+        )
+        game.moves.append(player_move)
+        db.add(player_move)
+
+        # Update player stats and rack
+        player_rack, letter_bag = await GameManager._update_player_after_play(
+            game, is_player1, points, played_tiles
+        )
+
+        # Check for game over by empty rack
+        game_over_result = await GameManager._check_game_over_empty_rack(
+            game, is_player1, player_rack, db
+        )
+        if game_over_result:
+            return game_over_result
+
+        # If game continues, make opponent's move (AI)
+        if is_player1:  # Only make AI move if current player is human player1
+            opponent_move_result = await GameManager._make_opponent_move(
+                game, move, letter_bag, player_rack, db
             )
 
-            await db.refresh(game)  # Refresh game object to get updated state
+            # Try to commit all changes
+            try:
+                await db.commit()
+                await db.refresh(game)
+                print(f"Move recorded successfully: {move_str}")
+                return opponent_move_result
+            except Exception as e:
+                await db.rollback()
+                print(f"Database update failed: {e}")
+                return {"error": str(e)}
+        else:
+            # If player2 is human (not AI), just save their move
+            try:
+                await db.commit()
+                await db.refresh(game)
+                print(f"Move recorded successfully: {move_str}")
+                return {"type": "move_completed", "rack": player_rack}
+            except Exception as e:
+                await db.rollback()
+                print(f"Database update failed: {e}")
+                return {"error": str(e)}
 
-            # Update points
+    @staticmethod
+    async def _handle_pass_move(
+        move, current_user: User, db: AsyncSession, game: Game
+    ) -> Dict[str, Any]:
+        """Handle a 'pass' move where a player skips their turn"""
+        is_player1 = GameManager._is_player1(game, current_user.id)
+
+        # Create pass move record
+        pass_move = Move(
+            game_id=game.id,
+            move_type="PASS",
+            player_id=current_user.id,
+            current_rack=game.player1_rack if is_player1 else game.player2_rack,
+        )
+        game.moves.append(pass_move)
+        db.add(pass_move)
+
+        # If player1 passes, make opponent AI move
+        if is_player1:
+            opponent_move_result = await GameManager._make_opponent_move(
+                game, move, game.letter_bag, game.player1_rack, db
+            )
+
+            # Commit changes
+            try:
+                await db.commit()
+                await db.refresh(game)
+                return opponent_move_result
+            except Exception as e:
+                await db.rollback()
+                print(f"Database update failed: {e}")
+                return {"error": str(e)}
+        else:
+            # If player2 passes, just save the move
+            try:
+                await db.commit()
+                await db.refresh(game)
+                return {"type": "move_completed"}
+            except Exception as e:
+                await db.rollback()
+                print(f"Database update failed: {e}")
+                return {"error": str(e)}
+
+    @staticmethod
+    async def _handle_exchange_move(
+        move, current_user: User, db: AsyncSession, game: Game
+    ) -> Dict[str, Any]:
+        """Handle an 'exchange' move where a player swaps tiles from their rack"""
+        is_player1 = GameManager._is_player1(game, current_user.id)
+        tiles_to_exchange = move.get("tilesToExchange", "")
+
+        if not tiles_to_exchange:
+            return {"error": "No tiles specified for exchange"}
+
+        # Get player's current rack and letter bag
+        player_rack = game.player1_rack if is_player1 else game.player2_rack
+        letter_bag = game.letter_bag
+
+        # Verify player has these tiles
+        for letter in tiles_to_exchange:
+            if letter not in player_rack:
+                return {"error": f"Letter {letter} not in player's rack"}
+            player_rack = player_rack.replace(letter, "", 1)
+
+        # Exchange tiles
+        temp_letter_bag = letter_bag
+        temp_letter_bag += tiles_to_exchange
+        # shake letter bag
+        temp_letter_bag = "".join(
+            sorted(temp_letter_bag, key=lambda x: uuid.uuid4().int)
+        )
+
+        # Get new tiles from bag
+        new_tiles = letter_bag[: len(tiles_to_exchange)]
+        letter_bag = letter_bag[len(tiles_to_exchange) :]
+
+        # Update player's rack with new tiles
+        player_rack += new_tiles
+
+        # Update game state
+        if is_player1:
+            game.player1_rack = player_rack
+        else:
+            game.player2_rack = player_rack
+        game.letter_bag = letter_bag
+
+        # Create exchange move record
+        exchange_move = Move(
+            game_id=game.id,
+            move_type="EXCHANGE",
+            player_id=current_user.id,
+            current_rack=player_rack,
+        )
+        game.moves.append(exchange_move)
+        db.add(exchange_move)
+
+        # If player1 exchanges, make opponent AI move
+        if is_player1:
+            opponent_move_result = await GameManager._make_opponent_move(
+                game, move, letter_bag, player_rack, db
+            )
+
+            # Commit changes
+            try:
+                await db.commit()
+                await db.refresh(game)
+                return {
+                    **opponent_move_result,
+                    "rack": new_tiles,  # Return only the new tiles received
+                }
+            except Exception as e:
+                await db.rollback()
+                print(f"Database update failed: {e}")
+                return {"error": str(e)}
+        else:
+            # If player2 exchanges, just save the move
+            try:
+                await db.commit()
+                await db.refresh(game)
+                return {"type": "move_completed", "rack": new_tiles}
+            except Exception as e:
+                await db.rollback()
+                print(f"Database update failed: {e}")
+                return {"error": str(e)}
+
+    @staticmethod
+    async def _update_player_after_play(
+        game: Game, is_player1: bool, points: int, played_tiles: str
+    ) -> Tuple[str, str]:
+        """Update player points and rack after playing a move"""
+        # Update points
+        if is_player1:
             game.player1_points += points
+            player_rack = game.player1_rack
+        else:
+            game.player2_points += points
+            player_rack = game.player2_rack
 
-            # Update letter bag and racks
-            played_tiles = move.get("playedTiles", "")
-            number_of_new_tiles = len(played_tiles)
-            letter_bag = game.letter_bag
-            if len(played_tiles) > len(letter_bag):
-                # Here either give the player remaining letters,
-                number_of_new_tiles = len(letter_bag)
+        # Update letter bag and rack
+        letter_bag = game.letter_bag
+        number_of_new_tiles = len(played_tiles)
 
-            # Update letter bag and racks
-            player_rack: str = game.player1_rack
+        if number_of_new_tiles > len(letter_bag):
+            number_of_new_tiles = len(letter_bag)
 
-            new_tiles = letter_bag[:number_of_new_tiles]
-            updated_letter_bag = letter_bag[number_of_new_tiles:]
+        # Get new tiles from bag
+        new_tiles = letter_bag[:number_of_new_tiles]
+        updated_letter_bag = letter_bag[number_of_new_tiles:]
 
-            for tile in played_tiles:
-                letter = tile["letter"] if not tile["isJoker"] else "*"
-                if letter in player_rack:
-                    player_rack = player_rack.replace(letter, "", 1)
+        # Remove played tiles from rack
+        for tile in played_tiles:
+            letter = tile["letter"] if not tile["isJoker"] else "*"
+            if letter in player_rack:
+                player_rack = player_rack.replace(letter, "", 1)
 
-            for letter in new_tiles:
-                player_rack += letter
+        # Add new tiles to rack
+        for letter in new_tiles:
+            player_rack += letter
 
-            player_new_tiles = new_tiles
+        # Update game state
+        if is_player1:
+            game.player1_rack = player_rack
+        else:
+            game.player2_rack = player_rack
+        game.letter_bag = updated_letter_bag
 
-            if len(player_rack) == 0:
-                # for each letter in pc_rack, add letter values to player and decrease pc score
-                gained_points = 0
-                for letter in game.player2_rack:
-                    letter_value = LETTER_VALUES.get(letter, 0)
+        return player_rack, updated_letter_bag
+
+    @staticmethod
+    async def _check_game_over_empty_rack(
+        game: Game, is_player1: bool, player_rack: str, db: AsyncSession
+    ) -> Optional[Dict[str, Any]]:
+        """Check if the game is over due to an empty rack"""
+        if len(player_rack) == 0:
+            # Player has used all tiles - game over
+            gained_points = 0
+            opponent_rack = game.player2_rack if is_player1 else game.player1_rack
+
+            # Add letter values from opponent's rack to player's score
+            for letter in opponent_rack:
+                letter_value = LETTER_VALUES.get(letter, 0)
+                if is_player1:
                     game.player1_points += letter_value
                     gained_points += letter_value
                     game.player2_points -= letter_value
-
-                winner = (
-                    game.player1.nickname
-                    if game.player1_points > game.player2_points
-                    else (
-                        game.player2.nickname
-                        if game.player1_points < game.player2_points
-                        else "Draw"
-                    )
-                )
-
-                # add game_over Move
-                game_over_move = Move(
-                    game_id=game.id,
-                    move_type="GAME_OVER",
-                    points=gained_points,
-                    player_id=current_user.id,
-                    current_rack=game.player1_rack,
-                )
-                game.letter_bag = updated_letter_bag
-                game.player1_rack = player_rack
-                # Add the move to the game
-                game.moves.append(new_move)
-                game.moves.append(game_over_move)
-
-                db.add(new_move)
-                db.add(game_over_move)
-                db.add(game)
-
-                try:
-                    await db.commit()
-                    await db.refresh(game)
-                    print(f"Move recorded successfully: {move_str}")
-
-                except Exception as e:
-                    await db.rollback()
-                    print(f"Database update failed: {e}")
-                    return
-
-                return {
-                    "type": "game_over",
-                    "winner": winner,
-                    "total_points_player": game.player1_points,
-                    "total_points_pc": game.player2_points,
-                    "rack": player_rack,
-                }
-
-            # ---------------- PC MOVE -------------------
-            pc_rack = game.player2_rack
-            # Ask Rust API to generate one most scoring move
-            payload = {
-                "board": move["board"],
-                "rack": {letter: pc_rack.count(letter) for letter in set(pc_rack)},
-                "num_moves": 1,
-            }
-
-            async with httpx.AsyncClient() as client:
-                response = await client.post(
-                    "https://mentat.skrebl.cz/find_moves", json=payload
-                )
-
-            result = response.json()
-            valid_move = result["valid_moves"][0] if result["valid_moves"] else None
-
-            if not valid_move:
-                # PC has to pass
-                pc_move = Move(
-                    game_id=game.id,
-                    move_type="PASS",
-                    player_id=game.player2_id,
-                )
-            else:
-
-                pc_move = Move(
-                    game_id=game.id,
-                    row=(
-                        valid_move["position"][0]
-                        if valid_move["direction"].lower() == "horizontal"
-                        else valid_move["position"][1]
-                    ),
-                    col=(
-                        valid_move["position"][1]
-                        if valid_move["direction"].lower() == "horizontal"
-                        else valid_move["position"][0]
-                    ),
-                    direction=valid_move["direction"],
-                    points=valid_move["score"],
-                    word=valid_move["word"],
-                    move_type="PLAY",
-                    player_id=game.player2_id,
-                    current_rack=game.player2_rack,
-                )
-
-                # Update points for the opponent
-                game.player2_points += valid_move["score"]
-
-                # Update letter bag and racks for the opponent
-                played_word = valid_move["word"].replace(")", "")
-                played_tiles = ""
-                skip_next = False
-                for letter in played_word:
-                    if skip_next:
-                        skip_next = False
-                        continue
-                    elif letter == "(":
-                        skip_next = True
-                        continue
-                    elif letter.isupper():
-                        played_tiles += letter
-                    elif letter.islower():
-                        played_tiles += "*"
-
-                # only keep uppercase
-                number_of_new_tiles = len(played_tiles)
-
-                if len(played_tiles) > len(updated_letter_bag):
-                    # Here either give the player remaining letters,
-                    number_of_new_tiles = len(updated_letter_bag)
-                # Update letter bag and racks
-                pc_rack: str = game.player2_rack
-                print(
-                    f"Before move - Bag: {updated_letter_bag}, Rack: {pc_rack}, Played: {played_tiles}"
-                )
-                new_tiles = updated_letter_bag[:number_of_new_tiles]
-                updated_letter_bag = updated_letter_bag[number_of_new_tiles:]
-                for letter in played_tiles:
-                    if letter in pc_rack:
-                        pc_rack = pc_rack.replace(letter, "", 1)
-                for letter in new_tiles:
-                    pc_rack += letter
-                # Update the game record in the database
-                game.player2_rack = pc_rack
-
-            game.letter_bag = updated_letter_bag
-            game.player1_rack = player_rack
-            # Add the move to the game
-            game.moves.append(new_move)
-            game.moves.append(pc_move)
-
-            db.add(new_move)
-            db.add(pc_move)
-
-            # TODO: finish
-            game_over = False
-
-            if len(pc_rack) == 0:
-                # for each letter in player_rack, add letter values to player and decrease pc score
-                gained_points = 0
-                for letter in player_rack:
-                    letter_value = LETTER_VALUES.get(letter, 0)
+                else:
                     game.player2_points += letter_value
-                    game.player2_points += letter_value
+                    gained_points += letter_value
                     game.player1_points -= letter_value
 
-                winner = (
-                    game.player2 and game.player2.nickname
-                    if game.player1_points < game.player2_points
-                    else (
-                        game.player1.nickname
-                        if game.player1_points > game.player2_points
-                        else "Draw"
-                    )
-                )
+            # Determine winner
+            if game.player1_points > game.player2_points:
+                winner = game.player1.nickname
+            elif game.player1_points < game.player2_points:
+                winner = game.player2.nickname if game.player2 else "Computer"
+            else:
+                winner = "Draw"
 
-                game_over_move = Move(
-                    game_id=game.id,
-                    move_type="GAME_OVER",
-                    points=gained_points,
-                    player_id=None,
-                    current_rack=game.player2_rack,
-                )
-                game.moves.append(game_over_move)
-                db.add(game_over_move)
-                game_over = True
-
+            # Record game over move
+            game_over_move = Move(
+                game_id=game.id,
+                move_type="GAME_OVER",
+                points=gained_points,
+                player_id=game.player1_id if is_player1 else game.player2_id,
+                current_rack=player_rack,
+            )
+            game.moves.append(game_over_move)
+            db.add(game_over_move)
             db.add(game)
 
             try:
                 await db.commit()
                 await db.refresh(game)
-                print(f"Move recorded successfully: {move_str}")
-
             except Exception as e:
                 await db.rollback()
                 print(f"Database update failed: {e}")
-                return
+                return {"error": str(e)}
 
-            if game_over:
-                return {
-                    "type": "game_over",
-                    "winner": winner,
-                    "total_points_player": game.player1_points,
-                    "total_points_pc": game.player2_points,
-                    "word": valid_move["word"] if valid_move else "",
-                    "rack": player_rack,
-                    "row": (
-                        valid_move["position"][0]
-                        if valid_move["direction"].lower() == "horizontal"
-                        else valid_move["position"][1]
-                    ),
-                    "col": (
-                        valid_move["position"][1]
-                        if valid_move["direction"].lower() == "horizontal"
-                        else valid_move["position"][0]
-                    ),
-                    "direction": valid_move["direction"],
-                    "joker_positions": valid_move["joker_positions"],
-                    "points": valid_move["score"],
-                }
+            return {
+                "type": "game_over",
+                "winner": winner,
+                "total_points_player": game.player1_points,
+                "total_points_pc": game.player2_points,
+                "rack": player_rack,
+            }
+
+        return None  # Game not over
+
+    @staticmethod
+    async def _make_opponent_move(
+        game: Game, player_move, letter_bag: str, player_rack: str, db: AsyncSession
+    ) -> Dict[str, Any]:
+        """Generate and process opponent (PC) move"""
+        pc_rack = game.player2_rack
+
+        # Ask Rust API to generate the most scoring move
+        payload = {
+            "board": player_move["board"],
+            "rack": {letter: pc_rack.count(letter) for letter in set(pc_rack)},
+            "num_moves": 1,
+        }
+
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                "https://mentat.skrebl.cz/find_moves", json=payload
+            )
+
+        result = response.json()
+        valid_move = (
+            result["valid_moves"][0] if result.get("valid_moves", None) else None
+        )
+
+        if not valid_move:
+            # PC has to pass
+            pc_move = Move(
+                game_id=game.id,
+                move_type="PASS",
+                player_id=game.player2_id,
+                current_rack=pc_rack,
+            )
+            game.moves.append(pc_move)
+            db.add(pc_move)
 
             return {
                 "type": "opponent_played",
-                "points": valid_move["score"] if valid_move else 0,
-                "word": valid_move["word"] if valid_move else "",
-                "row": (
-                    ""
-                    if not valid_move
-                    else (
-                        valid_move["position"][0]
-                        if valid_move["direction"].lower() == "horizontal"
-                        else valid_move["position"][1]
-                    )
-                ),
-                "col": (
-                    ""
-                    if not valid_move
-                    else (
-                        valid_move["position"][1]
-                        if valid_move["direction"].lower() == "horizontal"
-                        else valid_move["position"][0]
-                    )
-                ),
-                "direction": valid_move["direction"] if valid_move else "",
-                "joker_positions": valid_move["joker_positions"] if valid_move else [],
-                "move_type": "PLAY" if valid_move else "PASS",
-                "rack": player_new_tiles,
+                "move_type": "PASS",
+                "rack": letter_bag[: len(player_move.get("playedTiles", ""))],
             }
+
+        # Parse valid move from AI
+        is_horizontal = valid_move["direction"].lower() == "horizontal"
+        row = valid_move["position"][0] if is_horizontal else valid_move["position"][1]
+        col = valid_move["position"][1] if is_horizontal else valid_move["position"][0]
+
+        # Create PC move record
+        pc_move = Move(
+            game_id=game.id,
+            row=row,
+            col=col,
+            direction=valid_move["direction"],
+            points=valid_move["score"],
+            word=valid_move["word"],
+            move_type="PLAY",
+            player_id=game.player2_id,
+            current_rack=pc_rack,
+        )
+
+        # Update points for PC
+        game.player2_points += valid_move["score"]
+
+        # Update PC's rack and letter bag
+        played_word = valid_move["word"].replace(")", "")
+        played_tiles = ""
+        skip_next = False
+
+        for letter in played_word:
+            if skip_next:
+                skip_next = False
+                continue
+            elif letter == "(":
+                skip_next = True
+                continue
+            elif letter.isupper():
+                played_tiles += letter
+            elif letter.islower():
+                played_tiles += "*"
+
+        number_of_new_tiles = len(played_tiles)
+        if number_of_new_tiles > len(letter_bag):
+            number_of_new_tiles = len(letter_bag)
+
+        # Get new tiles from bag for PC
+        new_tiles = letter_bag[:number_of_new_tiles]
+        updated_letter_bag = letter_bag[number_of_new_tiles:]
+
+        # Remove played tiles from PC rack
+        for letter in played_tiles:
+            if letter in pc_rack:
+                pc_rack = pc_rack.replace(letter, "", 1)
+
+        # Add new tiles to PC rack
+        for letter in new_tiles:
+            pc_rack += letter
+
+        # Update game state
+        game.player2_rack = pc_rack
+        game.letter_bag = updated_letter_bag
+        game.moves.append(pc_move)
+        db.add(pc_move)
+
+        # Check if PC's move ends the game
+        if len(pc_rack) == 0:
+            # PC has used all tiles - game over
+            gained_points = 0
+
+            # Add letter values from player's rack to PC's score
+            for letter in player_rack:
+                letter_value = LETTER_VALUES.get(letter, 0)
+                game.player2_points += letter_value
+                gained_points += letter_value
+                game.player1_points -= letter_value
+
+            # Determine winner
+            if game.player1_points > game.player2_points:
+                winner = game.player1.nickname
+            elif game.player1_points < game.player2_points:
+                winner = game.player2.nickname if game.player2 else "Computer"
+            else:
+                winner = "Draw"
+
+            # Record game over move
+            game_over_move = Move(
+                game_id=game.id,
+                move_type="GAME_OVER",
+                points=gained_points,
+                player_id=game.player2_id,
+                current_rack=pc_rack,
+            )
+            game.moves.append(game_over_move)
+            db.add(game_over_move)
+
+            return {
+                "type": "game_over",
+                "winner": winner,
+                "total_points_player": game.player1_points,
+                "total_points_pc": game.player2_points,
+                "word": valid_move["word"],
+                "rack": letter_bag[: len(player_move.get("playedTiles", ""))],
+                "row": row,
+                "col": col,
+                "direction": valid_move["direction"],
+                "joker_positions": valid_move["joker_positions"],
+                "points": valid_move["score"],
+            }
+
+        # Game continues
+        return {
+            "type": "opponent_played",
+            "points": valid_move["score"],
+            "word": valid_move["word"],
+            "row": row,
+            "col": col,
+            "direction": valid_move["direction"],
+            "joker_positions": valid_move["joker_positions"],
+            "move_type": "PLAY",
+            "rack": letter_bag[: len(player_move.get("playedTiles", ""))],
+        }
 
 
 import random
@@ -408,29 +594,3 @@ async def send_move(
     game_id = body.get("gameId")
     move = body.get("move")
     return await GameManager.handle_move(move, current_user, db, game_id)
-
-
-@pc_game_router.post("/test_rust")
-async def test_rust():
-    # call Rust app for best move
-    """format:
-    struct MoveRequest {
-        board: Vec<Vec<char>>,
-        rack: std::collections::HashMap<char, u8>,
-    }
-    """
-    board = [["." for _ in range(15)] for _ in range(15)]
-    board[7][7] = "A"
-    payload = {
-        "board": board,
-        "rack": {"A": 1, "B": 1, "E": 1, "I": 1, "N": 2},
-        "num_moves": 1,
-    }
-
-    async with httpx.AsyncClient() as client:
-        response = await client.post(
-            "https://mentat.skrebl.cz/find_moves", json=payload
-        )
-
-    result = response.json()
-    return result
