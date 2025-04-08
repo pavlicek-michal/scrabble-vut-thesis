@@ -1,13 +1,13 @@
 use std::collections::HashMap;
 
 /* There is 39 distinct letters in Czech version of Scrabble */
-pub const NUM_LETTERS: usize = 40;
+pub const NUM_LETTERS: usize = 42;
 
 /* these are the letters */
 pub const LETTERS: [char; NUM_LETTERS] = [
     'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'R', 'S', 'T',
     'U', 'V', 'X', 'Y', 'Z', 'Á', 'Č', 'Ď', 'É', 'Ě', 'Í', 'Ň', 'Ó', 'Ř', 'Š', 'Ť', 'Ů', 'Ú', 'Ý',
-    'Ž', '*',
+    'Ž', 'W', 'Q', '*',
 ];
 
 pub const LETTER_VALUES: [(char, u8); NUM_LETTERS] = [
@@ -50,6 +50,8 @@ pub const LETTER_VALUES: [(char, u8); NUM_LETTERS] = [
     ('Ú', 5),
     ('Ý', 4),
     ('Ž', 4),
+    ('W', 0),
+    ('Q', 0),
     ('*', 0),
 ];
 
@@ -94,6 +96,8 @@ pub const LETTER_COUNTS: [(char, u8); NUM_LETTERS] = [
     ('Ú', 1),
     ('Ý', 2),
     ('Ž', 1),
+    ('W', 0),
+    ('Q', 0),
     ('*', 2),
 ];
 
@@ -135,6 +139,10 @@ pub fn index_to_char(index: usize) -> char {
     } else if index == 38 {
         return 'Ž';
     } else if index == 39 {
+        return 'W';
+    } else if index == 40 {
+        return 'Q';
+    } else if index == 41 {
         return '*';
     } else {
         panic!("Invalid index: {}", index);
@@ -178,8 +186,12 @@ pub fn char_to_index(chr: char) -> usize {
         return 37;
     } else if chr == 'Ž' {
         return 38;
-    } else if chr == '*' {
+    } else if chr == 'W' {
         return 39;
+    } else if chr == 'Q' {
+        return 40;
+    } else if chr == '*' {
+        return 41;
     } else {
         char_to_index(chr.to_uppercase().next().unwrap())
     }
