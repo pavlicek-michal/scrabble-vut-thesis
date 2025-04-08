@@ -250,7 +250,6 @@
 		yourTurn: false,
 		playerOne: {
 			name: userStore.nickname ? userStore.nickname : 'Host',
-			elo: 1234,
 			points: data.playerPoints,
 			pointsRound: 0,
 			timeRemaining: null,
@@ -260,7 +259,6 @@
 		},
 		playerTwo: {
 			name: data.opponentNickname,
-			elo: 1321,
 			points: data.opponentPoints,
 			pointsRound: 0,
 			timeRemaining: null,

@@ -64,7 +64,6 @@
 		yourTurn: true,
 		playerOne: {
 			name: userStore.nickname,
-			elo: 1234,
 			points: Math.max(0, data.playerPoints),
 			pointsRound: 0,
 			timeRemaining: null,
@@ -74,7 +73,6 @@
 		},
 		playerTwo: {
 			name: 'Počítač',
-			elo: 1321,
 			points: Math.max(0, data.opponentPoints),
 			pointsRound: 0,
 			timeRemaining: null,

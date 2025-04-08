@@ -11,7 +11,6 @@
 				<img src={gameInfo?.playerOne?.profilePicture} alt="" width="40" />
 				<div>
 					<span class="player-name">{gameInfo?.playerOne?.name}</span>
-					<span class="player-rating">Elo: -{false ? gameInfo?.playerOne?.elo : ''}</span>
 				</div>
 			</div>
 			<hr />
@@ -32,7 +31,6 @@
 				<img src={gameInfo?.playerTwo?.profilePicture} alt="" width="40" />
 				<div>
 					<span class="player-name">{gameInfo?.playerTwo?.name}</span>
-					<span class="player-rating">Elo: -{false ? gameInfo?.playerOne?.elo : ''}</span>
 				</div>
 			</div>
 			<hr />

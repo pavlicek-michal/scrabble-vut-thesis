@@ -12,13 +12,12 @@
 			alt="Guest Icon"
 		/>
 		<span id="nickname">{userStore.nickname}</span>
-		<span id="elo">ELO: 1500</span>
 	</div>
 	<div class="user-actions">
 		<button class="logout-btn" onclick={() => goto('/odhlasit')}>
 			<img src="log-out.svg" alt="" />
 		</button>
-		<button class="settings-btn" onclick={() => goto('/settings')}>
+		<button class="settings-btn" onclick={() => goto('/nastaveni')}>
 			<img src="settings.svg" alt="" />
 		</button>
 	</div>
@@ -53,10 +52,6 @@
 	.header .user-info #nickname {
 		font-size: 1.4rem;
 		font-weight: 700;
-	}
-	.header .user-info #elo {
-		font-size: 1rem;
-		color: #999;
 	}
 	.header .user-actions {
 		display: flex;

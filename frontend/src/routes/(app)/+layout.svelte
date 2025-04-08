@@ -24,7 +24,6 @@
 		<a href="/">Domů</a>
 
 		<div class="down-section">
-			<a href="/profil">Profil</a>
 			<a href="/nastaveni">Nastavení</a>
 			<a href="/odhlasit">Odhlásit se</a>
 		</div>
