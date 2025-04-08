@@ -103,8 +103,10 @@ class GameManager:
         db.add(player_move)
 
         # Update player stats and rack
-        player_rack, letter_bag = await GameManager._update_player_after_play(
-            game, is_player1, points, played_tiles
+        player_rack, letter_bag, new_tiles = (
+            await GameManager._update_player_after_play(
+                game, is_player1, points, played_tiles
+            )
         )
 
         # Check for game over by empty rack
@@ -125,7 +127,7 @@ class GameManager:
                 await db.commit()
                 await db.refresh(game)
                 print(f"Move recorded successfully: {move_str}")
-                return opponent_move_result
+                return {"rack": new_tiles, **opponent_move_result}
             except Exception as e:
                 await db.rollback()
                 print(f"Database update failed: {e}")
@@ -308,7 +310,7 @@ class GameManager:
             game.player2_rack = player_rack
         game.letter_bag = updated_letter_bag
 
-        return player_rack, updated_letter_bag
+        return player_rack, updated_letter_bag, new_tiles
 
     @staticmethod
     async def _check_game_over_empty_rack(
@@ -408,7 +410,6 @@ class GameManager:
             return {
                 "type": "opponent_played",
                 "move_type": "PASS",
-                "rack": letter_bag[: len(player_move.get("playedTiles", ""))],
             }
 
         # Parse valid move from AI
@@ -527,7 +528,6 @@ class GameManager:
             "direction": valid_move["direction"],
             "joker_positions": valid_move["joker_positions"],
             "move_type": "PLAY",
-            "rack": letter_bag[: len(player_move.get("playedTiles", ""))],
         }
 
 
