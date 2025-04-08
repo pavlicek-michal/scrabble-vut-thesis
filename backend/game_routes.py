@@ -157,18 +157,14 @@ class WebSocketHandler:
             print(removed_letters)
             temp_letter_bag = game.letter_bag
 
-            print(f"Letter bag before giving letters: {temp_letter_bag}")
             temp_letter_bag += removed_letters
-            print(f"Letter bag after giving letters: {temp_letter_bag}")
             # shake letter bag
             temp_letter_bag = "".join(
                 sorted(temp_letter_bag, key=lambda x: uuid.uuid4().int)
             )
-            print(f"Letter bag after shaking: {temp_letter_bag}")
 
             gained_letters: List[str] = temp_letter_bag[: len(removed_letters)]
             game.letter_bag = temp_letter_bag[len(removed_letters) :]
-            print(f"Letter bag after exchange: {game.letter_bag}")
 
             # Add play to db
             new_move = Move(
@@ -696,8 +692,8 @@ async def get_user_games(
             "player2_id": game.player2_id,
             "player1_points": game.player1_points,
             "player2_points": game.player2_points,
-            "player1_nickname": game.player1.nickname,
-            "player2_nickname": game.player2.nickname,
+            "player1_nickname": game.player1.nickname if game.player1 else "",
+            "player2_nickname": game.player2.nickname if game.player2 else "",
         }
         for game in games
     ]
