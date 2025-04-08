@@ -429,7 +429,9 @@ async def test_rust():
     }
 
     async with httpx.AsyncClient() as client:
-        response = await client.post("http://localhost:8080/find_moves", json=payload)
+        response = await client.post(
+            "https://mentat.skrebl.cz/find_moves", json=payload
+        )
 
     result = response.json()
     return result
