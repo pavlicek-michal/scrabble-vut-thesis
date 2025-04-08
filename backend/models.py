@@ -49,14 +49,12 @@ class Move(Base):
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     game_id = Column(String, ForeignKey("games.id"), nullable=False, index=True)
 
-    row = Column(Integer)  # Row coordinate
-    col = Column(
-        String
-    )  # Column coordinate (keeping as string since your example uses 'H')
+    row = Column(Integer)
+    col = Column(String)
     direction = Column(String)  # "vertical" or "horizontal"
     points = Column(Integer)
     word = Column(String)
-    move_type = Column(String)  # To store PASS, EXCHANGE, RESIGN, or PLAY
+    move_type = Column(String)  # To store PASS, EXCHANGE, RESIGN, PLAY, or GAME_OVER
     player_id = Column(
         Integer, ForeignKey("users.id")
     )  # Track which player made the move

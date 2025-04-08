@@ -415,9 +415,14 @@ impl<'a> ScrabbleBoard<'a> {
         for c in word.chars() {
             if !joker_positions.contains(&(row, col)) {
                 let mut zero_score = false;
-                if let Tile::LetterSquare(letter) = self.grid[row][col] {
-                    if letter.is_lowercase() {
-                        zero_score = true;
+                if row < GRID_SIZE &&
+                    col < GRID_SIZE &&
+                    row >= 0 &&
+                    col >= 0 {
+                    if let Tile::LetterSquare(letter) = self.grid[row][col] {
+                        if letter.is_lowercase() {
+                            zero_score = true;
+                        }
                     }
                 }
 

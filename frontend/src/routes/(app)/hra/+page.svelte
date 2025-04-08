@@ -10,7 +10,7 @@
 	import { onMount, onDestroy } from 'svelte';
 	import { createTile, Tile } from '$lib/game/tile';
 	import { userStore } from '$lib/stores/userStore.svelte';
-	import { jokers, setTile } from '$lib/game/tilePlacement.js';
+	import { createBoard, jokers, setTile } from '$lib/game/tilePlacement.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import GameOverDialog from '$lib/components/dialogs/GameOverDialog.svelte';
@@ -196,6 +196,7 @@
 		if (ws) {
 			ws.close();
 		}
+		createBoard();
 	});
 
 	function sendPlayToOpponent(words, points, playedTiles, scrabbleNotation) {

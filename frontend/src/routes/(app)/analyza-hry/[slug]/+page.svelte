@@ -49,7 +49,8 @@
 			},
 			body: JSON.stringify({
 				board: board,
-				rack: rack
+				rack: rack,
+				num_moves: 50
 			})
 		})
 			.then((response) => {
