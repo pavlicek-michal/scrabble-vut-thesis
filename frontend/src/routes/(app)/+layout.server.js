@@ -20,11 +20,16 @@ export async function load({ fetch, cookies }) {
 			if (response.ok) {
 				return response.json();
 			} else {
-				throw new Error('Network response was not ok');
+				return {
+					user: null
+				};
 			}
 		})
 		.catch((error) => {
 			console.error('There has been a problem with your fetch operation:', error);
+			return {
+				user: null
+			};
 		});
 
 	if (response) {

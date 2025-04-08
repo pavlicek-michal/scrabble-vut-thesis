@@ -13,7 +13,7 @@ export async function load({ fetch, url, request }) {
 		if (response.ok) {
 			return response.json();
 		} else {
-			throw new Error('Network response was not ok');
+			return {};
 		}
 	});
 
