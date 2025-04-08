@@ -97,7 +97,7 @@ class MatchmakingService:
 
             # shuffle randomly the rack
             letter_bag_list = list(
-                "AAAAAÁÁBBCCCČDDDĎEEEEEÉÉĚĚFGHHHIIIIÍÍÍJJKKKLLLMMMNNNNNŇOOOOOOÓPPPRRRŘŘSSSSŠŠTTTTŤUUUÚŮVVVVXYYÝÝZZŽ"
+                "AAAAAÁÁBBCCCČDDDĎEEEEEÉÉĚĚFGHHHIIIIÍÍÍJJKKKLLLMMMNNNNNŇOOOOOOÓPPPRRRŘŘSSSSŠŠTTTTŤUUUÚŮVVVVXYYÝÝZZŽ**"
             )
             random.shuffle(letter_bag_list)
             letter_bag_str = "".join(letter_bag_list)
