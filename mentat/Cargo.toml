@@ -9,6 +9,7 @@ actix-web = "4.10.2"
 actix-cors = "0.7.0"
 dotenv = "0.15.0"
 lazy_static = "1.4.0"
+rand = "0.8.5"
 
 [profile.dev]
 incremental = true
