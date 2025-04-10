@@ -6,6 +6,7 @@ pub const GRID_SIZE: usize = 15;
 
 type Board = [[Tile; GRID_SIZE]; GRID_SIZE];
 
+#[derive(Clone)]
 pub struct MultiplierBoard {
     grid: [[MultiplierTile; GRID_SIZE]; GRID_SIZE],
 }
@@ -141,13 +142,14 @@ pub enum Tile {
     EmptySquare,
 }
 
+#[derive(Clone)]
 pub struct ScrabbleBoard<'a> {
     pub grid: Board,
     dict: &'a Dictionary,
-    multiplier_board: MultiplierBoard,
+    multiplier_board: &'a MultiplierBoard,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone, Debug, Copy)]
 pub enum Direction {
     Horizontal,
     Vertical,
@@ -162,9 +164,8 @@ pub enum WordPlacement {
 }
 
 impl<'a> ScrabbleBoard<'a> {
-    pub fn new(dict: &'a Dictionary) -> Self {
+    pub fn new(dict: &'a Dictionary, multiplier_board: &'a MultiplierBoard) -> Self {
         let grid: Board = std::array::from_fn(|_| std::array::from_fn(|_| Tile::EmptySquare));
-        let multiplier_board = create_multiplier_board();
 
         ScrabbleBoard {
             grid: grid,
@@ -363,8 +364,8 @@ impl<'a> ScrabbleBoard<'a> {
         }));
     }
 
-    pub fn transpose(&self) -> Self {
-        let mut new_board = ScrabbleBoard::new(self.dict);
+    pub fn transpose(&self) -> ScrabbleBoard<'a> {
+        let mut new_board = ScrabbleBoard::new(self.dict, self.multiplier_board);
 
         for row in 0..GRID_SIZE {
             for col in 0..GRID_SIZE {
@@ -440,7 +441,6 @@ impl<'a> ScrabbleBoard<'a> {
                 match self.multiplier_board.grid[temp_row][col] {
                     MultiplierTile::DoubleWord => {
                         word_multiplier *= 2;
-                        println!("double word multiplier for letter: {} at {:?}", c, position);
                     }
                     MultiplierTile::TripleWord => {
                         word_multiplier *= 3;

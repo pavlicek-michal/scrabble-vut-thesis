@@ -1,0 +1,476 @@
+use std::collections::HashMap;
+
+use crate::{
+    board::{
+        create_multiplier_board, BoardPosition, Direction, MultiplierBoard, ScrabbleBoard,
+        GRID_SIZE,
+    },
+    char_utils::LETTER_VALUES,
+    dictionary::Dictionary,
+    gaddag::JokerPositions,
+    Rack, ScrabblePlay,
+};
+use rand::seq::SliceRandom;
+use rand::thread_rng;
+
+pub enum MoveType {
+    PlaceWord(ScrabblePlay),
+    Exchange,
+    Pass,
+    GameOver,
+}
+
+pub struct GameState<'a> {
+    pub dictionary: &'a Dictionary,
+    pub current_board: ScrabbleBoard<'a>,
+    pub racks: (Rack, Rack),
+    pub scores: (usize, usize),
+    pub turn: usize,
+    pub letter_bag: Vec<char>,
+}
+
+impl<'a> GameState<'a> {
+    pub fn new(
+        dictionary: &'a Dictionary,
+        current_board: ScrabbleBoard<'a>,
+        racks: (Rack, Rack),
+        scores: (usize, usize),
+        turn: usize,
+    ) -> Self {
+        let mut letter_bag = vec![
+            'A', 'A', 'A', 'A', 'A', 'Á', 'Á', 'B', 'B', 'C', 'C', 'C', 'Č', 'D', 'D', 'D', 'Ď',
+            'E', 'E', 'E', 'E', 'E', 'É', 'É', 'Ě', 'Ě', 'F', 'G', 'H', 'H', 'H', 'I', 'I', 'I',
+            'I', 'Í', 'Í', 'Í', 'J', 'J', 'K', 'K', 'K', 'L', 'L', 'L', 'M', 'M', 'M', 'N', 'N',
+            'N', 'N', 'N', 'Ň', 'O', 'O', 'O', 'O', 'O', 'O', 'Ó', 'P', 'P', 'P', 'R', 'R', 'R',
+            'Ř', 'Ř', 'S', 'S', 'S', 'S', 'Š', 'Š', 'T', 'T', 'T', 'T', 'Ť', 'U', 'U', 'U', 'Ú',
+            'Ů', 'V', 'V', 'V', 'V', 'X', 'Y', 'Y', 'Ý', 'Ý', 'Z', 'Z', 'Ž', '*', '*',
+        ];
+
+        let mut rng = thread_rng();
+        letter_bag.shuffle(&mut rng);
+
+        // shuffle the letter bag
+
+        GameState {
+            dictionary,
+            current_board,
+            racks,
+            scores,
+            turn,
+            letter_bag,
+        }
+    }
+}
+
+pub fn init_game<'a>(dict: &'a Dictionary, multiplier_board: &'a MultiplierBoard) -> GameState<'a> {
+    let board = ScrabbleBoard::new(dict, multiplier_board);
+    let rack_1: Rack = HashMap::new();
+    let rack_2: Rack = HashMap::new();
+
+    let mut game_state = GameState::new(dict, board, (rack_1, rack_2), (0, 0), 0);
+
+    // generate racks for both players
+    for _ in 0..7 {
+        let letter = game_state.letter_bag.pop().unwrap();
+        let mut rack = game_state.racks.0.clone();
+        if let Some(count) = rack.get_mut(&letter) {
+            *count += 1;
+        } else {
+            rack.insert(letter, 1);
+        }
+
+        game_state.racks.0 = rack;
+    }
+    for _ in 0..7 {
+        let letter = game_state.letter_bag.pop().unwrap();
+        let mut rack = game_state.racks.1.clone();
+        if let Some(count) = rack.get_mut(&letter) {
+            *count += 1;
+        } else {
+            rack.insert(letter, 1);
+        }
+
+        game_state.racks.1 = rack;
+    }
+
+    game_state
+}
+
+// Function works with GameState regardless of its lifetime parameter
+pub fn play_move(game_info: &mut GameState<'_>, player_move: &ScrabblePlay) {
+    // get player's rack whose turn it is
+    let player_rack = if game_info.turn == 0 {
+        &mut game_info.racks.0
+    } else {
+        &mut game_info.racks.1
+    };
+
+    // extract board word from notation word
+    // and remove letters from rack
+    let mut word = String::new();
+    let mut curr_pos = player_move.position;
+    let mut skip_next = false;
+    let mut used_tiles = 0;
+    for letter in player_move.word.chars() {
+        if letter == '(' {
+            skip_next = true;
+            continue;
+        } else if letter == ')' {
+            continue;
+        }
+
+        // check if letter was already placed
+        if skip_next {
+            skip_next = false;
+            word.push('.');
+            continue;
+        } else {
+            used_tiles += 1;
+            word.push(letter);
+        }
+        // remove letter from rack
+        let char_to_remove = if letter.is_lowercase() {
+            '*' // Remove joker for lowercase letters
+        } else {
+            letter // Remove the actual letter for uppercase
+        };
+
+        if let Some(count) = player_rack.get_mut(&char_to_remove) {
+            *count -= 1;
+            if *count == 0 {
+                player_rack.remove(&char_to_remove);
+            }
+        } else {
+            panic!(
+                "Letter {} not found in rack {:?}",
+                char_to_remove, player_rack
+            );
+        }
+
+        curr_pos.1 += 1;
+    }
+
+    let word_position = match player_move.direction {
+        Direction::Horizontal => (player_move.position.0, player_move.position.1),
+        Direction::Vertical => (player_move.position.1, player_move.position.0),
+    };
+    game_info
+        .current_board
+        .place_word(word_position, &word, player_move.direction)
+        .unwrap();
+
+    // add score
+    if game_info.turn == 0 {
+        game_info.scores.0 += player_move.score;
+    } else {
+        game_info.scores.1 += player_move.score;
+    }
+
+    // add to rack letters such that rack has 7 letters
+    for _ in 0..used_tiles {
+        if game_info.letter_bag.len() == 0 {
+            break;
+        }
+        let letter = game_info.letter_bag.pop().unwrap();
+        if let Some(count) = player_rack.get_mut(&letter) {
+            *count += 1;
+        } else {
+            player_rack.insert(letter, 1);
+        }
+    }
+}
+
+// Function works with GameState regardless of its lifetime parameter
+pub fn play_best_play<'a, 'b>(game_info: &'a mut GameState<'b>) -> MoveType {
+    let mut plays: Vec<ScrabblePlay> = vec![];
+    let mut generated_words: Vec<(String, BoardPosition, JokerPositions)> = vec![];
+
+    game_info.current_board.get_anchors();
+
+    let rack = if game_info.turn == 0 {
+        game_info.racks.0.clone()
+    } else {
+        game_info.racks.1.clone()
+    };
+
+    for row in 0..GRID_SIZE {
+        generated_words.extend(game_info.dictionary.row_plays(
+            &game_info.current_board,
+            &rack,
+            row,
+        ));
+    }
+
+    for (word, pos, jokers) in generated_words.iter() {
+        let score = game_info.current_board.calculate_score(
+            pos,
+            &word,
+            Direction::Horizontal,
+            jokers,
+            true,
+        );
+
+        // notation word represents jokers as lowercase
+        // and already placed tiles in ()
+        let mut notation_word = String::new();
+        let mut curr_pos = *pos;
+        for letter in word.chars() {
+            if letter.is_uppercase() {
+                // check if joker
+                if jokers.contains(&curr_pos) {
+                    notation_word.push(letter.to_lowercase().next().unwrap());
+                } else {
+                    notation_word.push(letter.to_uppercase().next().unwrap());
+                }
+            } else if letter.is_lowercase() {
+                notation_word.push('(');
+                // check if joker
+                if jokers.contains(&curr_pos) {
+                    notation_word.push(letter.to_lowercase().next().unwrap());
+                } else {
+                    notation_word.push(letter.to_uppercase().next().unwrap());
+                }
+                notation_word.push(')');
+            }
+
+            curr_pos.1 += 1;
+        }
+
+        let play = ScrabblePlay {
+            word: notation_word,
+            position: *pos,
+            direction: Direction::Horizontal,
+            joker_positions: jokers.to_vec(),
+            score,
+        };
+        plays.push(play);
+    }
+
+    let mut generated_words: Vec<(String, BoardPosition, JokerPositions)> = vec![];
+    game_info.current_board = game_info.current_board.transpose();
+    game_info.current_board.get_anchors();
+
+    for col in 0..GRID_SIZE {
+        generated_words.extend(game_info.dictionary.row_plays(
+            &game_info.current_board,
+            &rack,
+            col,
+        ));
+    }
+
+    for (word, pos, jokers) in generated_words.iter() {
+        let score = game_info.current_board.calculate_score(
+            pos,
+            &word,
+            Direction::Horizontal,
+            jokers,
+            true,
+        );
+
+        // notation word represents jokers as lowercase
+        // and already placed tiles in ()
+        let mut notation_word = String::new();
+        let mut curr_pos = *pos;
+        for letter in word.chars() {
+            if letter.is_uppercase() {
+                // check if joker
+                if jokers.contains(&curr_pos) {
+                    notation_word.push(letter.to_lowercase().next().unwrap());
+                } else {
+                    notation_word.push(letter.to_uppercase().next().unwrap());
+                }
+            } else if letter.is_lowercase() {
+                notation_word.push('(');
+                // check if joker
+                if jokers.contains(&curr_pos) {
+                    notation_word.push(letter.to_lowercase().next().unwrap());
+                } else {
+                    notation_word.push(letter.to_uppercase().next().unwrap());
+                }
+                notation_word.push(')');
+            }
+
+            curr_pos.1 += 1;
+        }
+
+        let play = ScrabblePlay {
+            word: notation_word,
+            position: *pos,
+            direction: Direction::Vertical,
+            joker_positions: jokers.to_vec(),
+            score,
+        };
+        plays.push(play);
+    }
+
+    // transpose board back
+    game_info.current_board = game_info.current_board.transpose();
+
+    // sort by play.
+    plays.sort_by(|a, b| b.score.cmp(&a.score));
+
+    // clone best play
+    if plays.len() > 0 {
+        let best_play = plays[0].clone();
+        play_move(game_info, &best_play);
+
+        // if player used all letters, game ends and they get all points from opponent's rack
+        if game_info.racks.0.len() == 0 || game_info.racks.1.len() == 0 {
+            let (current_player_score, other_player_score) = match game_info.turn {
+                0 => (&mut game_info.scores.0, &mut game_info.scores.1),
+                _ => (&mut game_info.scores.1, &mut game_info.scores.0),
+            };
+
+            let opponent_rack = if game_info.turn == 0 {
+                &game_info.racks.1
+            } else {
+                &game_info.racks.0
+            };
+
+            for (letter, count) in opponent_rack.iter() {
+                if letter == &'*' {
+                    continue;
+                }
+                // use LETTER_VALUES
+                let value = LETTER_VALUES
+                    .iter()
+                    .find(|(ch, _)| *ch == letter.to_uppercase().next().unwrap())
+                    .map_or(0, |(_, value)| *value as usize * count);
+
+                *current_player_score += value;
+                *other_player_score -= value;
+            }
+
+            return MoveType::GameOver;
+        }
+
+        // change turn
+        if game_info.turn == 0 {
+            game_info.turn = 1;
+        } else {
+            game_info.turn = 0;
+        }
+
+        MoveType::PlaceWord(best_play)
+    } else {
+        if game_info.letter_bag.len() > 7 {
+            // TODO: For now exchanges all letters
+
+            let player_rack = if game_info.turn == 0 {
+                &mut game_info.racks.0
+            } else {
+                &mut game_info.racks.1
+            };
+            let mut letters_to_remove = Vec::new();
+
+            // find which letters to exchange
+            for (letter, count) in player_rack.iter() {
+                for _ in 0..*count {
+                    letters_to_remove.push(*letter);
+                }
+            }
+
+            // exchange letters in rack
+            for letter in &letters_to_remove {
+                player_rack.remove(letter);
+
+                let new_letter = game_info.letter_bag.pop().unwrap();
+                if let Some(count) = player_rack.get_mut(&new_letter) {
+                    *count += 1;
+                } else {
+                    player_rack.insert(new_letter, 1);
+                }
+            }
+
+            // add letters to letter bag
+            for letter in letters_to_remove {
+                game_info.letter_bag.push(letter);
+            }
+
+            // shuffle the letter bag
+            let mut rng = thread_rng();
+            game_info.letter_bag.shuffle(&mut rng);
+
+            // change turns
+            if game_info.turn == 0 {
+                game_info.turn = 1;
+            } else {
+                game_info.turn = 0;
+            }
+
+            return MoveType::Exchange;
+        }
+
+        // change turns
+        if game_info.turn == 0 {
+            game_info.turn = 1;
+        } else {
+            game_info.turn = 0;
+        }
+
+        return MoveType::Pass;
+    }
+}
+
+pub fn simulate(dict: &Dictionary, num_of_games: usize) {
+    let multiplier_board = create_multiplier_board();
+
+    let mut pass_count = 0;
+    let mut p1_wins = 0;
+    let mut p2_wins = 0;
+    let mut draws = 0;
+    let mut total_p1_score = 0;
+    let mut total_p2_score = 0;
+    // simulate 100 games
+    for n in 0..num_of_games {
+        let mut game_state: GameState = init_game(&dict, &multiplier_board);
+        loop {
+            let result = play_best_play(&mut game_state);
+            let mut game_over = false;
+
+            match result {
+                MoveType::PlaceWord(_) => {
+                    // println!("Player {} played a word", game_state.turn + 1);
+                    pass_count = 0;
+                }
+                MoveType::Exchange => {
+                    // println!("Player {} exchanged letters", game_state.turn + 1);
+                    pass_count = 0;
+                }
+                MoveType::Pass => {
+                    // println!("Player {} passed", game_state.turn + 1);
+                    pass_count += 1;
+                }
+                MoveType::GameOver => {
+                    game_over = true;
+                }
+            }
+            if pass_count >= 2 || game_over {
+                println!("GAME {} OVER", n + 1);
+                /* println!("Player 1 score: {}", game_state.scores.0);
+                println!("Player 2 score: {}", game_state.scores.1);
+                println!("Player 1 rack: {:?}", game_state.racks.0);
+                println!("Player 2 rack: {:?}", game_state.racks.1);
+                println!("Letter bag: {:?}", game_state.letter_bag); */
+
+                total_p1_score += game_state.scores.0;
+                total_p2_score += game_state.scores.1;
+                if game_state.scores.0 > game_state.scores.1 {
+                    p1_wins += 1;
+                } else if game_state.scores.1 > game_state.scores.0 {
+                    p2_wins += 1;
+                } else {
+                    draws += 1;
+                }
+                break;
+            }
+        }
+    }
+
+    println!("------------------------------------------");
+    println!("Player 1 wins: {}", p1_wins);
+    println!("Player 2 wins: {}", p2_wins);
+    println!("Draws: {}", draws);
+    println!("Average Player 1 score: {}", total_p1_score / num_of_games);
+    println!("Average Player 2 score: {}", total_p2_score / num_of_games);
+}

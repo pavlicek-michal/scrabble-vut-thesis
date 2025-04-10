@@ -6,6 +6,7 @@ use std::sync::Arc;
 use actix_cors::Cors;
 use actix_web::http::Error;
 use actix_web::{post, web, App, HttpResponse, HttpServer, Responder};
+use mentat::board::create_multiplier_board;
 use mentat::board::BoardPosition;
 use mentat::board::Direction;
 use mentat::board::ScrabbleBoard;
@@ -13,6 +14,7 @@ use mentat::board::GRID_SIZE;
 use mentat::dictionary;
 use mentat::dictionary::Dictionary;
 use mentat::gaddag::JokerPositions;
+use mentat::simulation::simulate;
 use mentat::ScrabblePlay;
 use mentat::{load_dictionary, Config};
 use serde::{Deserialize, Serialize};
@@ -30,13 +32,13 @@ lazy_static! {
 #[derive(Deserialize)]
 struct MoveRequest {
     board: Vec<Vec<char>>,
-    rack: std::collections::HashMap<char, u8>,
+    rack: std::collections::HashMap<char, usize>,
     num_moves: usize,
 }
 
 #[derive(Serialize)]
-struct MoveResponse<'a> {
-    valid_moves: Vec<ScrabblePlay<'a>>,
+struct MoveResponse {
+    valid_moves: Vec<ScrabblePlay>,
     num_moves: usize,
     message: String,
 }
@@ -47,8 +49,9 @@ async fn find_moves(
     req: web::Json<MoveRequest>,
 ) -> impl Responder {
     // 1. Reconstruct board and rack from the request.
-    let mut board = ScrabbleBoard::new(&dict);
-    let mut rack: HashMap<char, u8> = HashMap::new();
+    let mut multiplier_board = create_multiplier_board();
+    let mut board = ScrabbleBoard::new(&dict, &multiplier_board);
+    let mut rack: HashMap<char, usize> = HashMap::new();
 
     for row in 0..req.board.len() {
         for col in 0..req.board[row].len() {
@@ -86,7 +89,7 @@ async fn find_moves(
             if letter.is_uppercase() {
                 // check if joker
                 if jokers.contains(&curr_pos) {
-                    notation_word.push(letter.to_ascii_lowercase());
+                    notation_word.push(letter.to_lowercase().next().unwrap());
                 } else {
                     notation_word.push(letter);
                 }
@@ -94,7 +97,7 @@ async fn find_moves(
                 notation_word.push('(');
                 // check if joker
                 if jokers.contains(&curr_pos) {
-                    notation_word.push(letter.to_ascii_lowercase());
+                    notation_word.push(letter.to_lowercase().next().unwrap());
                 } else {
                     notation_word.push(letter);
                 }
@@ -108,7 +111,7 @@ async fn find_moves(
             word: notation_word,
             position: *pos,
             direction: Direction::Horizontal,
-            joker_positions: jokers,
+            joker_positions: jokers.to_vec(),
             score,
         };
         plays.push(play);
@@ -134,7 +137,7 @@ async fn find_moves(
             if letter.is_uppercase() {
                 // check if joker
                 if jokers.contains(&curr_pos) {
-                    notation_word.push(letter.to_ascii_lowercase());
+                    notation_word.push(letter.to_lowercase().next().unwrap());
                 } else {
                     notation_word.push(letter);
                 }
@@ -142,7 +145,7 @@ async fn find_moves(
                 notation_word.push('(');
                 // check if joker
                 if jokers.contains(&curr_pos) {
-                    notation_word.push(letter.to_ascii_lowercase());
+                    notation_word.push(letter.to_lowercase().next().unwrap());
                 } else {
                     notation_word.push(letter);
                 }
@@ -156,7 +159,7 @@ async fn find_moves(
             word: notation_word,
             position: *pos,
             direction: Direction::Vertical,
-            joker_positions: jokers,
+            joker_positions: jokers.to_vec(),
             score,
         };
         plays.push(play);
@@ -194,6 +197,17 @@ async fn find_moves(
     HttpResponse::Ok().json(response)
 }
 
+#[post("/simulate/{num_of_times}")]
+async fn simulate_moves(
+    path: web::Path<usize>,
+    dict: web::Data<Arc<Dictionary>>,
+) -> impl Responder {
+    let num_of_times = path.into_inner();
+    simulate(&dict, num_of_times);
+
+    HttpResponse::Ok().body("Simulation complete.")
+}
+
 #[derive(Deserialize)]
 struct WordRequest {
     word: String,
@@ -228,6 +242,7 @@ async fn main() -> std::io::Result<()> {
             .wrap(Cors::permissive())
             .service(find_moves)
             .service(test_route)
+            .service(simulate_moves)
     })
     .bind(format!("0.0.0.0:{}", *PORT))?
     .run()
