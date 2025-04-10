@@ -4,13 +4,14 @@ pub mod dawg;
 pub mod dictionary;
 pub mod gaddag;
 pub mod notation;
+pub mod simulation;
 pub mod trie;
 
 use std::collections::HashMap;
 use std::error::Error;
 use std::fs::{self};
 
-use board::ScrabbleBoard;
+use board::{create_multiplier_board, ScrabbleBoard};
 use board::{BoardPosition, Direction, GRID_SIZE};
 use dictionary::Dictionary;
 
@@ -18,15 +19,19 @@ use dictionary::Dictionary;
 use actix_web::{post, web, App, HttpResponse, HttpServer, Responder};
 use gaddag::JokerPositions;
 use serde::{Deserialize, Serialize};
+use simulation::{init_game, simulate, GameState};
 
-#[derive(Serialize)]
-pub struct ScrabblePlay<'a> {
+#[derive(Serialize, Clone, Debug)]
+pub struct ScrabblePlay {
     pub word: String,
     pub position: BoardPosition,
     pub score: usize,
     pub direction: Direction,
-    pub joker_positions: &'a JokerPositions,
+    pub joker_positions: JokerPositions,
 }
+
+//                  letter, how many of them
+type Rack = HashMap<char, usize>;
 
 pub fn load_dictionary(path: &str) -> Dictionary {
     println!("Path to dictionary: {}", path);
@@ -47,108 +52,10 @@ pub fn load_dictionary(path: &str) -> Dictionary {
 }
 
 pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
-    /* let mut dict = Dictionary::gaddag();
-    dict.insert("LEN"); */
+    let dict = load_dictionary(&config.dict_path);
+    // let dict = Dictionary::gaddag();
 
-    let mut dict = load_dictionary(&config.dict_path);
-
-    let annotated_game = notation::load_game_from_file("./recorded_games/mcr_basta_vencl.gdg");
-    let mut board = ScrabbleBoard::new(&dict);
-    board.load_annotated_game(&annotated_game);
-    board.display();
-
-    // let mut board = ScrabbleBoard::new(&dict);
-    // board.place_tile((6, 7), 'N').unwrap();
-
-    let mut rack: HashMap<char, u8> = HashMap::new();
-    rack.insert('*', 1);
-    rack.insert('S', 1);
-    rack.insert('L', 1);
-    rack.insert('I', 1);
-    rack.insert('V', 1);
-    rack.insert('Y', 1);
-    rack.insert('Č', 1);
-
-    let mut plays: Vec<ScrabblePlay> = vec![];
-    let mut generated_words: Vec<(String, BoardPosition, JokerPositions)> = vec![];
-
-    board.get_anchors();
-    board.display();
-
-    for row in 0..GRID_SIZE {
-        generated_words.extend(dict.row_plays(&board, &rack, row));
-    }
-
-    for (word, pos, jokers) in generated_words.iter() {
-        let score = board.calculate_score(pos, &word, Direction::Horizontal, jokers, true);
-
-        // notation word represents jokers as lowercase
-        // and already placed tiles in ()
-        let mut notation_word = String::new();
-        let mut curr_pos = *pos;
-        for letter in word.clone().chars() {
-            if letter.is_uppercase() {
-                // check if joker
-                if jokers.contains(&curr_pos) {
-                    notation_word.push(letter.to_ascii_lowercase());
-                } else {
-                    notation_word.push(letter);
-                }
-            } else if letter.is_lowercase() {
-                notation_word.push('(');
-                // check if joker
-                if jokers.contains(&curr_pos) {
-                    notation_word.push(letter.to_ascii_lowercase());
-                } else {
-                    notation_word.push(letter);
-                }
-                notation_word.push(')');
-            }
-
-            curr_pos.1 += 1;
-        }
-
-        let play = ScrabblePlay {
-            word: notation_word,
-            position: *pos,
-            direction: Direction::Horizontal,
-            joker_positions: jokers,
-            score,
-        };
-        plays.push(play);
-    }
-
-    let mut generated_words: Vec<(String, BoardPosition, JokerPositions)> = vec![];
-    board = board.transpose();
-    board.get_anchors();
-    board.display();
-
-    for col in 0..GRID_SIZE {
-        generated_words.extend(dict.row_plays(&board, &rack, col));
-    }
-
-    for (word, pos, jokers) in generated_words.iter() {
-        let score = board.calculate_score(pos, &word, Direction::Horizontal, jokers, true);
-
-        let play = ScrabblePlay {
-            word: word.clone(),
-            position: *pos,
-            direction: Direction::Vertical,
-            joker_positions: jokers,
-            score,
-        };
-        plays.push(play);
-    }
-
-    // sort by play.
-    plays.sort_by(|a, b| b.score.cmp(&a.score));
-
-    for play in plays.iter() {
-        println!(
-            "Word: {}, Position: {:?}, Score: {}, Jokers: {:?}",
-            play.word, play.position, play.score, play.joker_positions
-        );
-    }
+    simulate(&dict, 1);
 
     Ok(())
 }
@@ -217,7 +124,7 @@ mod tests {
         dict.insert("NU");
         dict.insert("XU");
 
-        let mut rack: HashMap<char, u8> = HashMap::new();
+        let mut rack: Rack = HashMap::new();
         rack.insert('B', 1);
         rack.insert('A', 1);
         rack.insert('C', 1);
@@ -231,7 +138,8 @@ mod tests {
         rack.insert('R', 1);
         rack.insert('O', 1);
 
-        let mut board = ScrabbleBoard::new(&dict);
+        let multiplier_board = create_multiplier_board();
+        let mut board = ScrabbleBoard::new(&dict, &multiplier_board);
         board.place_tile((12, 0), 'A').unwrap();
         board.place_tile((12, 6), 'B').unwrap();
         board.place_tile((12, 7), 'E').unwrap();
@@ -259,7 +167,7 @@ mod tests {
         dict.insert("HELLO");
         dict.insert("HELL");
         dict.insert("HALO");
-        let mut rack: HashMap<char, u8> = HashMap::new();
+        let mut rack: Rack = HashMap::new();
         rack.insert('L', 2);
         rack.insert('O', 1);
         rack.insert('E', 1);
@@ -281,7 +189,7 @@ mod tests {
         dict.insert("HELLO");
         dict.insert("HELL");
         dict.insert("HALO");
-        let mut rack: HashMap<char, u8> = HashMap::new();
+        let mut rack: Rack = HashMap::new();
         rack.insert('L', 2);
         rack.insert('O', 1);
         rack.insert('E', 1);
@@ -304,7 +212,7 @@ mod tests {
         dict.insert("TEST");
         dict.insert("TESTER");
         dict.insert("TESTING");
-        let mut rack: HashMap<char, u8> = HashMap::new();
+        let mut rack: Rack = HashMap::new();
         rack.insert('E', 2);
         rack.insert('R', 1);
         rack.insert('I', 1);
@@ -331,7 +239,7 @@ mod tests {
         dict.insert("CATS");
         dict.insert("CAST");
         dict.insert("CASH");
-        let mut rack: HashMap<char, u8> = HashMap::new();
+        let mut rack: Rack = HashMap::new();
         rack.insert('S', 2);
         rack.insert('H', 1);
         rack.insert('T', 1);
@@ -354,7 +262,7 @@ mod tests {
         let mut dict = Dictionary::gaddag();
         dict.insert("HELLO");
         dict.insert("LOS");
-        let mut rack: HashMap<char, u8> = HashMap::new();
+        let mut rack: Rack = HashMap::new();
         rack.insert('L', 1);
         rack.insert('E', 1);
         rack.insert('H', 1);
@@ -386,7 +294,7 @@ mod tests {
     fn test_no_side_neighbors() {
         let mut dict = Dictionary::gaddag();
         dict.insert("HEY");
-        let mut rack: HashMap<char, u8> = HashMap::new();
+        let mut rack: Rack = HashMap::new();
         rack.insert('E', 1);
         rack.insert('H', 1);
         rack.insert('Y', 1);
@@ -435,7 +343,7 @@ mod tests {
         dict.insert("CAB");
         dict.insert("BEN");
 
-        let mut rack: HashMap<char, u8> = HashMap::new();
+        let mut rack: Rack = HashMap::new();
         rack.insert('B', 1);
         rack.insert('A', 1);
         rack.insert('C', 1);
@@ -502,7 +410,7 @@ mod tests {
     fn test_space_in_between() {
         let mut dict = Dictionary::gaddag();
         dict.insert("HEY");
-        let mut rack: HashMap<char, u8> = HashMap::new();
+        let mut rack: Rack = HashMap::new();
         rack.insert('E', 1);
 
         let mut board = ScrabbleBoard::new(&dict);
@@ -521,7 +429,7 @@ mod tests {
     fn test_isolated_with_cross_check() {
         let mut dict = Dictionary::gaddag();
         dict.insert("HEY");
-        let mut rack: HashMap<char, u8> = HashMap::new();
+        let mut rack: Rack = HashMap::new();
         rack.insert('Y', 1);
         rack.insert('E', 1);
         rack.insert('H', 1);
@@ -541,7 +449,7 @@ mod tests {
     fn test_sides() {
         let mut dict = Dictionary::gaddag();
         dict.insert("ON");
-        let mut rack: HashMap<char, u8> = HashMap::new();
+        let mut rack: Rack = HashMap::new();
         rack.insert('O', 1);
         rack.insert('N', 1);
 
@@ -582,7 +490,7 @@ mod tests {
         dict.insert("HE");
         dict.insert("SHE");
 
-        let mut rack: HashMap<char, u8> = HashMap::new();
+        let mut rack: Rack = HashMap::new();
         rack.insert('S', 1);
         rack.insert('H', 1);
         rack.insert('E', 1);
@@ -612,7 +520,7 @@ mod tests {
         dict.insert("HE");
         dict.insert("HEE");
 
-        let mut rack: HashMap<char, u8> = HashMap::new();
+        let mut rack: Rack = HashMap::new();
         rack.insert('H', 1);
         rack.insert('E', 1);
 

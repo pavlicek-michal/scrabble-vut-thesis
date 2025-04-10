@@ -177,7 +177,7 @@ impl GADDAGNode {
         (prefix, (min_size, max_size))
     }
 
-    fn update_rack(&self, mut rack: HashMap<char, u8>, letter: char) -> HashMap<char, u8> {
+    fn update_rack(&self, mut rack: HashMap<char, usize>, letter: char) -> HashMap<char, usize> {
         if let Some(count) = rack.get_mut(&letter) {
             *count -= 1;
             if *count == 0 {
@@ -190,7 +190,7 @@ impl GADDAGNode {
 
     pub fn row_plays(
         &self,
-        rack: &HashMap<char, u8>,
+        rack: &HashMap<char, usize>,
         board: &ScrabbleBoard,
         row: usize,
     ) -> Vec<(String, BoardPosition, JokerPositions)> {
@@ -294,7 +294,7 @@ impl GADDAGNode {
     fn process_letters(
         &self,
         board: &ScrabbleBoard,
-        rack: &mut HashMap<char, u8>,
+        rack: &mut HashMap<char, usize>,
         pos: BoardPosition,
         prefix_so_far: String,
         anchor: BoardPosition,
@@ -394,7 +394,7 @@ impl GADDAGNode {
     fn generate_prefixes(
         &self,
         board: &ScrabbleBoard,
-        rack: &mut HashMap<char, u8>,
+        rack: &mut HashMap<char, usize>,
         pos: BoardPosition,
         prefix_so_far: String,
         anchor: BoardPosition,
@@ -455,7 +455,7 @@ impl GADDAGNode {
         &self,
         results: &mut Vec<(String, (usize, usize), JokerPositions)>,
         board: &ScrabbleBoard,
-        rack: &HashMap<char, u8>,
+        rack: &HashMap<char, usize>,
         pos: BoardPosition,
         word_so_far: &String,
         start_pos: BoardPosition,

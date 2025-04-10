@@ -55,7 +55,7 @@ impl Dictionary {
         &self,
         board: &ScrabbleBoard,
         anchor: &BoardPosition,
-        rack: &HashMap<char, u8>,
+        rack: &HashMap<char, usize>,
     ) -> Vec<String> {
         match self {
             Dictionary::Trie(t) => todo!("When finishing Trie"),
@@ -67,7 +67,7 @@ impl Dictionary {
     pub fn row_plays(
         &self,
         board: &ScrabbleBoard,
-        rack: &HashMap<char, u8>,
+        rack: &HashMap<char, usize>,
         row: usize,
     ) -> Vec<(String, (usize, usize), JokerPositions)> {
         match self {
