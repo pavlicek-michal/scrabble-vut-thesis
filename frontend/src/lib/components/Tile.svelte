@@ -85,6 +85,8 @@
 		isDragging = false;
 		window.removeEventListener('mousemove', updateDrag);
 		window.removeEventListener('mouseup', endDrag);
+		window.removeEventListener('touchmove', handleTouchMove, { passive: false });
+		window.removeEventListener('touchend', handleTouchEnd);
 		tileElement.blur();
 	}
 
@@ -165,26 +167,120 @@
 
 		document.body.style.cursor = 'auto';
 	}
+
+	function handleTouchStart(event) {
+		if (placed || !yourTurn) return;
+
+		event.preventDefault();
+
+		isDragging = true;
+		draggingStore.dragging = true;
+
+		const touch = event.touches[0];
+		dragStartX = touch.clientX;
+		dragStartY = touch.clientY;
+		initialX = $tilePosition.x;
+		initialY = $tilePosition.y;
+
+		// Add document-level event listeners for better tracking outside the element
+		document.addEventListener('touchmove', handleTouchMove, { passive: false });
+		document.addEventListener('touchend', handleTouchEnd);
+		document.addEventListener('touchcancel', handleTouchEnd);
+
+		document.body.style.cursor = 'grabbing';
+
+		wasPlacedBeforeDrag = onBoard;
+		onBoard = false;
+	}
+
+	function handleTouchMove(event) {
+		if (placed || !yourTurn) return;
+
+		if (isDragging) {
+			const touch = event.touches[0];
+			const deltaX = touch.clientX - dragStartX;
+			const deltaY = touch.clientY - dragStartY;
+			tilePosition.set({ x: initialX + deltaX, y: initialY + deltaY });
+
+			// Find the element under the touch point
+			const elementUnderTouch = document.elementFromPoint(touch.clientX, touch.clientY);
+			// if elementUnderTouch doesn't contain class .tile
+			if (
+				elementUnderTouch &&
+				elementUnderTouch.classList &&
+				!elementUnderTouch.classList.contains('tile')
+			) {
+				draggingStore.hoveredTile = null;
+
+				return;
+			}
+			// all .tile elemets remove style.backgroundColor
+			const allTiles = document.querySelectorAll('.tile');
+			allTiles.forEach((tile) => {
+				tile.style.removeProperty('background-color');
+			});
+
+			elementUnderTouch.style.backgroundColor = '#c7a346';
+
+			const boardTile = findBoardTileFromElement(elementUnderTouch);
+			if (boardTile) {
+				draggingStore.hoveredTile = boardTile;
+			}
+		}
+	}
+
+	function findBoardTileFromElement(element) {
+		if (!element) return null;
+
+		if (element.classList && element.classList.contains('tile')) {
+			return {
+				letterElement: element
+			};
+		}
+
+		return null;
+	}
+
+	function handleTouchEnd(event) {
+		if (placed || !yourTurn) return;
+
+		if (isDragging) {
+			cleanupDragging();
+
+			if (canPlaceTile()) {
+				console.log('can place tile');
+				placeTileOnHovered();
+			} else {
+				resetTilePosition();
+			}
+			calcScoreWrapper();
+		}
+
+		// remove all backgroundColor from all .tile elements
+		const allTiles = document.querySelectorAll('.tile');
+		allTiles.forEach((tile) => {
+			tile.style.removeProperty('background-color');
+		});
+
+		document.body.style.cursor = 'auto';
+	}
 </script>
 
 <div
 	bind:this={tileElement}
 	class={`letter ${isDragging ? 'dragging' : onBoard ? 'on-board' : placed ? 'placed' : ''}`}
+	class:justPlaced
+	class:temp={tile?.temp}
+	class:joker
 	class:opponentTurn={!yourTurn}
-	onmousedown={startDrag}
 	aria-grabbed={isDragging}
 	role="button"
 	tabindex="0"
 	style="transform: translate({$tilePosition.x}px, {$tilePosition.y}px);"
-	onmouseover={() => {
-		if (placed || !yourTurn) return;
-	}}
-	onfocus={() => {
-		if (placed || !yourTurn) return;
-	}}
-	class:justPlaced
-	class:temp={tile?.temp}
-	class:joker
+	on:mousedown={startDrag}
+	on:touchstart|preventDefault={handleTouchStart}
+	on:touchmove={handleTouchMove}
+	on:touchend={handleTouchEnd}
 >
 	<div class="letter-score">{tile?.getValue()}</div>
 	{letter}
