@@ -7,6 +7,8 @@
 	import { onMount } from 'svelte';
 	import { getScoreForPlay } from '$lib/game/scoreCalculation';
 	import { userStore } from '$lib/stores/userStore.svelte';
+	import more from '$lib/images/icons/more.png';
+	import bag from '$lib/images/icons/bag.png';
 
 	let {
 		tiles,
@@ -77,6 +79,8 @@
 			tile.place();
 		}
 	}
+
+	let displayDropdown = $state(false);
 </script>
 
 <div id="player-section">
@@ -166,9 +170,80 @@
 			Odeslat
 		</button>
 	</div>
+	<div id="mobile-game-options">
+		<div class="dropdown">
+			<button
+				id="three-dots"
+				class="icon-button"
+				onclick={() => {
+					displayDropdown = !displayDropdown;
+				}}
+			>
+				<img src={more} alt="" />
+			</button>
+			<div class="dropdown-content" class:show={displayDropdown}>
+				<button
+					class="dropdown-item"
+					onclick={() => {
+						openDialog('resign');
+						displayDropdown = false;
+					}}>Rezignovat</button
+				>
+				<button
+					class="dropdown-item"
+					onclick={() => {
+						openDialog('skip');
+						displayDropdown = false;
+					}}>Přeskočit</button
+				>
+				<button
+					class="dropdown-item"
+					onclick={() => {
+						openDialog('exchange');
+						displayDropdown = false;
+					}}>Výměna</button
+				>
+			</div>
+		</div>
+		<button id="letter-bag" class="icon-button">
+			<img src={bag} alt="" />
+		</button>
+		<button
+			id="confirm-play"
+			onclick={() => {
+				let tilesOnBoard = tiles.filter((tile) => tile.isOnBoard());
+				let result = playTiles(tilesOnBoard, dictionary);
+
+				if (result) {
+					let { words, points, playedTiles, scrabbleNotation } = result;
+
+					moveTileOwnership();
+
+					sendPlayToOpponent(words, points, playedTiles, scrabbleNotation);
+				} else {
+					// find all DOM that have class on-board
+					let DOMTilesOnBoard = document.querySelectorAll('.on-board');
+					// for each tile add class .wrong-word and remove it after 0.5s
+					DOMTilesOnBoard.forEach((tile) => {
+						tile.classList.add('wrong-word');
+						setTimeout(() => {
+							tile.classList.remove('wrong-word');
+						}, 550);
+					});
+				}
+			}}
+			class:opponentTurn={!yourTurn}
+			disabled={!yourTurn}
+		>
+			Odeslat
+		</button>
+	</div>
 </div>
 
 <style>
+	#mobile-game-options {
+		display: none;
+	}
 	.opponentTurn:hover :global(.letter) {
 		margin-top: 0 !important;
 	}
@@ -304,5 +379,114 @@
 	}
 	button:disabled:hover {
 		background-color: var(--primary) !important;
+	}
+
+	@media (max-width: 600px) {
+		#game-options {
+			display: none;
+		}
+		#mobile-game-options {
+			display: flex;
+			gap: 10px;
+			width: 100%;
+			padding-top: 20px;
+		}
+		#mobile-game-options button {
+			border: none;
+			border-radius: var(--border-radius);
+			box-sizing: border-box;
+			min-width: 50px;
+			height: 50px;
+			font-size: 1.2rem;
+			font-weight: 500;
+			background-color: var(--primary);
+			cursor: pointer;
+			transition: background-color 0.2s ease;
+		}
+		#mobile-game-options button:hover {
+			background-color: #ffcb2f;
+		}
+		#mobile-game-options #confirm-play {
+			width: 100%;
+			background-color: #1e90ff;
+			color: #fff;
+		}
+
+		#player-letters {
+			width: 100%;
+
+			padding: 5px;
+		}
+
+		#shuffle-letters img {
+			max-width: var(--letter-size);
+			max-height: var(--letter-size);
+			font-size: 1.5rem;
+			touch-action: manipulation;
+		}
+		#cancel-play img {
+			max-width: var(--letter-size);
+			max-height: var(--letter-size);
+			font-size: 1.5rem;
+			touch-action: manipulation;
+		}
+
+		#player-section {
+			width: 100% !important;
+			min-width: 100% !important;
+		}
+		.icon-button {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+		}
+		.icon-button img {
+			width: 30px;
+			height: 30px;
+			font-size: 1.5rem;
+			touch-action: manipulation;
+		}
+
+		.dropdown {
+			position: relative;
+			display: inline-block;
+		}
+
+		.dropdown-content {
+			display: none;
+			position: absolute;
+			bottom: 60px;
+			left: 0;
+			background-color: var(--brownish);
+			min-width: 180px;
+			box-shadow: 0px 8px 16px 0px rgba(0, 0, 0, 0.2);
+			border-radius: var(--border-radius);
+			z-index: 1000;
+		}
+
+		.show {
+			display: block;
+		}
+
+		.dropdown-item {
+			display: block;
+			width: 100%;
+			padding: 12px 15px !important;
+			text-align: left;
+			background-color: transparent !important;
+			color: #333;
+			height: auto !important;
+			min-height: 45px;
+			font-size: 1rem !important;
+			border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+		}
+
+		.dropdown-item:last-child {
+			border-bottom: none;
+		}
+
+		.opponentTurn {
+			filter: brightness(50%) !important;
+		}
 	}
 </style>
