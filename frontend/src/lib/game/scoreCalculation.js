@@ -143,8 +143,10 @@ export function calculateScore(wordsCoords, words) {
 			}
 
 			console.log(letter, letterScore);
+			console.log('scrabbleboard: ' + scrabbleBoard[row][col]);
 
-			if (isLowerCase(letter)) {
+			// check if is lowercase and is not already on board
+			if (isLowerCase(letter) && scrabbleBoard[row][col] == 0) {
 				if (TILE_CONFIG.doubleLetter.some(([r, c]) => r === row && c === col)) {
 					wordScore += letterScore;
 				} else if (TILE_CONFIG.tripleLetter.some(([r, c]) => r === row && c === col)) {
