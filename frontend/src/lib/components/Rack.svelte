@@ -394,6 +394,10 @@
 		#mobile-game-options button {
 			border: none;
 			border-radius: var(--border-radius);
+		}
+		#mobile-game-options .icon-button {
+			border: none;
+			border-radius: var(--border-radius);
 			box-sizing: border-box;
 			min-width: 50px;
 			max-width: 50px;
@@ -409,6 +413,7 @@
 		}
 		#mobile-game-options #confirm-play {
 			width: 100%;
+			max-width: 100%;
 			background-color: #1e90ff;
 			color: #fff;
 		}
@@ -478,6 +483,7 @@
 			color: #333;
 			height: auto !important;
 			min-height: 45px;
+			max-width: 100%;
 			font-size: 1rem !important;
 			border-bottom: 1px solid rgba(0, 0, 0, 0.1);
 		}
