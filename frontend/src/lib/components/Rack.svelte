@@ -400,7 +400,8 @@
 			border-radius: var(--border-radius);
 			box-sizing: border-box;
 			min-width: 50px;
-			max-width: 50px;
+			width: 50px !important;
+			max-width: 50px !important;
 			height: 50px;
 			font-size: 1.2rem;
 			font-weight: 500;
@@ -416,6 +417,8 @@
 			max-width: 100%;
 			background-color: #1e90ff;
 			color: #fff;
+			font-size: 1.2rem;
+			font-weight: 700;
 		}
 
 		#player-letters {
@@ -496,11 +499,9 @@
 			filter: brightness(50%) !important;
 		}
 
+		#cancel-play,
 		#shuffle-letters {
-			max-width: var(--enlarged-letter-size);
-		}
-		#cancel-play {
-			max-width: var(--enlarged-letter-size);
+			font-size: 1rem;
 		}
 	}
 </style>
