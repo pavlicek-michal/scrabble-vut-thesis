@@ -193,4 +193,11 @@
 			transform: rotate(360deg);
 		}
 	}
+
+	@media (max-width: 768px) {
+		.game-sidebar {
+			width: 100%;
+			max-height: calc(100% - 20px);
+		}
+	}
 </style>

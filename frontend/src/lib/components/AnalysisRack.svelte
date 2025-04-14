@@ -109,4 +109,56 @@
 	.my-turn .score-increment {
 		color: white;
 	}
+
+	@media (max-width: 767px) {
+		.rack {
+			width: 100%;
+		}
+
+		section {
+			display: flex;
+			flex-direction: column;
+			gap: 0;
+		}
+		.player-info {
+			width: 100%;
+			justify-content: space-between;
+
+			background-color: transparent;
+			border: 0;
+			padding: 0;
+
+			color: #333;
+		}
+		.score-increment {
+			color: var(--letter-green) !important;
+		}
+		.player-info .info {
+			flex-grow: 1;
+			text-align: left;
+		}
+		.player-info .score {
+			flex-grow: 0;
+			text-align: center;
+		}
+		.player-info .score-increment {
+			flex-grow: 0;
+			text-align: center;
+		}
+		.player-info h3 {
+			font-size: 20px;
+		}
+		.player-info .score {
+			font-size: 28px;
+		}
+		.player-info .score-increment {
+			font-size: 16px;
+		}
+		.player-info {
+			gap: 10px;
+		}
+		.rack {
+			gap: 5px;
+		}
+	}
 </style>

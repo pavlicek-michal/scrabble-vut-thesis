@@ -315,4 +315,18 @@
 		grid-auto-rows: 1fr;
 		gap: 25px;
 	}
+
+	@media (max-width: 767px) {
+		.game-container {
+			grid-template-columns: 1fr;
+			grid-template-rows: auto;
+
+			max-width: 100%;
+		}
+		.gameplay-area {
+			width: 100% !important;
+			max-width: min-content !important;
+			gap: 0px;
+		}
+	}
 </style>
