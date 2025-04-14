@@ -371,4 +371,35 @@
 			transform: rotate(360deg);
 		}
 	}
+
+	@media (max-width: 1200px) {
+		.right {
+			padding: 0 40px;
+		}
+		form {
+			width: 90% !important;
+		}
+	}
+
+	@media (max-width: 900px) {
+		section {
+			flex-direction: column;
+			height: auto;
+		}
+		.left,
+		.right {
+			max-width: 100%;
+			min-width: 100%;
+			height: auto;
+		}
+		.left h2,
+		.right h2 {
+			font-size: 2rem;
+		}
+		.left p,
+		.right p {
+			font-size: 1.1rem;
+			line-height: 1.4;
+		}
+	}
 </style>
