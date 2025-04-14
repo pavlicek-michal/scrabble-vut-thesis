@@ -154,6 +154,12 @@ export function calculateScore(wordsCoords, words) {
 				} else if (TILE_CONFIG.tripleWord.some(([r, c]) => r === row && c === col)) {
 					wordMultiplier *= 3;
 				}
+			} else if (letter == '*') {
+				if (TILE_CONFIG.doubleWord.some(([r, c]) => r === row && c === col)) {
+					wordMultiplier *= 2;
+				} else if (TILE_CONFIG.tripleWord.some(([r, c]) => r === row && c === col)) {
+					wordMultiplier *= 3;
+				}
 			}
 
 			wordScore += letterScore;
