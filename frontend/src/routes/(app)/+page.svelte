@@ -140,13 +140,33 @@
 
 	@media (max-width: 1000px) {
 		.quick-actions {
-			padding: 20px calc((100% - 40rem) / 2);
+			padding: 0px calc((100% - 40rem) / 2);
 		}
 		.quick-actions a {
 			width: fit-content;
 		}
 		.gameboard-wrapper {
 			display: none;
+		}
+
+		.main-content {
+			gap: 15px;
+
+			justify-content: flex-start;
+		}
+		.main-content h1 {
+			font-size: 2rem;
+		}
+		.main-content img {
+			max-width: 240px;
+		}
+		.main-content p {
+			font-size: 1.2rem;
+			margin: 10px 0;
+		}
+		.main-content a {
+			font-size: 1.2rem;
+			padding: 10px 25px;
 		}
 	}
 </style>
