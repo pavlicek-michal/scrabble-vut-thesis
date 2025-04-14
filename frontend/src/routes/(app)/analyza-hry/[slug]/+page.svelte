@@ -320,13 +320,22 @@
 		.game-container {
 			grid-template-columns: 1fr;
 			grid-template-rows: auto;
-
 			max-width: 100%;
+			gap: 10px; /* Reduced gap */
 		}
+
 		.gameplay-area {
 			width: 100% !important;
-			max-width: min-content !important;
-			gap: 0px;
+			max-width: 100% !important;
+			gap: 5px; /* Reduced gap */
+			display: flex;
+			flex-direction: column;
+		}
+
+		main {
+			padding: 10px; /* Reduced padding */
+			width: 100%;
+			box-sizing: border-box;
 		}
 	}
 </style>

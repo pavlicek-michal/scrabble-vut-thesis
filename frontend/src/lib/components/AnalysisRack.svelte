@@ -111,54 +111,89 @@
 	}
 
 	@media (max-width: 767px) {
-		.rack {
-			width: 100%;
+		section {
+			flex-direction: column;
+			gap: 10px; /* Reduced gap */
+			margin-top: 10px; /* Reduced margin */
+			margin-bottom: 10px; /* Reduced margin */
 		}
 
-		section {
-			display: flex;
-			flex-direction: column;
-			gap: 0;
-		}
 		.player-info {
 			width: 100%;
 			justify-content: space-between;
-
 			background-color: transparent;
 			border: 0;
 			padding: 0;
-
 			color: #333;
+			box-sizing: border-box;
 		}
+
 		.score-increment {
 			color: var(--letter-green) !important;
 		}
+
 		.player-info .info {
 			flex-grow: 1;
 			text-align: left;
 		}
+
 		.player-info .score {
 			flex-grow: 0;
 			text-align: center;
 		}
+
 		.player-info .score-increment {
 			flex-grow: 0;
 			text-align: center;
 		}
+
 		.player-info h3 {
-			font-size: 20px;
+			font-size: 18px; /* Smaller font */
+			white-space: nowrap; /* Prevent name from wrapping */
+			overflow: hidden;
+			text-overflow: ellipsis; /* Add ellipsis for long names */
+			max-width: 120px; /* Limit width for very long names */
 		}
+
 		.player-info .score {
-			font-size: 28px;
+			font-size: 24px; /* Smaller score */
 		}
+
 		.player-info .score-increment {
-			font-size: 16px;
+			font-size: 14px; /* Smaller increment */
 		}
-		.player-info {
-			gap: 10px;
-		}
+
 		.rack {
-			gap: 5px;
+			width: 100%;
+			gap: 5px; /* Reduced gap between tiles */
+			padding: 5px; /* Reduced padding */
+			justify-content: center;
+			flex-wrap: wrap;
+			box-sizing: border-box;
+		}
+
+		/* Add a subtle indication for the current turn */
+		.my-turn {
+			border-bottom: 2px solid var(--letter-green);
+		}
+	}
+
+	@media (max-width: 480px) {
+		.player-info h3 {
+			font-size: 16px;
+			max-width: 100px;
+		}
+
+		.player-info .score {
+			font-size: 22px;
+		}
+
+		.player-info .score-increment {
+			font-size: 12px;
+		}
+
+		.rack {
+			gap: 3px; /* Even smaller gap for very small screens */
 		}
 	}
 </style>
