@@ -15,6 +15,11 @@
 	let currentMove = $state(0);
 	let board = $state(Array.from({ length: 15 }, () => Array(15).fill('.')));
 	let currentRack = $derived(gameMoves ? gameMoves[currentMove]?.current_rack : {});
+	let turn = $state(false);
+
+	if (data.moves && data.moves[0].player_nickname == userStore.nickname) {
+		turn = true;
+	}
 
 	let loadingMoves = $state(true);
 
@@ -72,6 +77,8 @@
 
 	function decrementCurrentMove() {
 		setChosenMove(null);
+
+		turn = !turn;
 
 		// Remove any temporary tiles
 		tiles = tiles.filter((tile) => !tile.temp);
@@ -142,6 +149,8 @@
 
 	function incrementCurrentMove() {
 		setChosenMove(null);
+
+		turn = !turn;
 
 		tiles = tiles.filter((tile) => !tile.temp);
 
@@ -264,7 +273,7 @@
 				name={data.opponentNickname}
 				pointsTotal={playerTwoPoints}
 				pointsIncrement={playerTwoPointsIncrement}
-				turn={currentMove % 2 == 1}
+				turn={!turn}
 			/>
 
 			<GameBoard tiles={tiles.filter((tile) => tile.isPlaced())} />
@@ -276,7 +285,7 @@
 				name={userStore.nickname}
 				pointsTotal={playerOnePoints}
 				pointsIncrement={playerOnePointsIncrement}
-				turn={currentMove % 2 == 0}
+				{turn}
 			/>
 		</section>
 

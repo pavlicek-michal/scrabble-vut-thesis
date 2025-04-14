@@ -174,7 +174,7 @@
 
 		/* Add a subtle indication for the current turn */
 		.my-turn {
-			border-bottom: 2px solid var(--letter-green);
+			border-bottom: 4px solid red;
 		}
 	}
 
