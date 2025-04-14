@@ -1189,7 +1189,7 @@
 		.game-container {
 			display: flex;
 			flex-direction: column;
-			margin-top: 20px;
+			margin-top: 40px;
 		}
 		:global(body) {
 			overflow-y: auto;

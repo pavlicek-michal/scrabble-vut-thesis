@@ -389,13 +389,14 @@
 			display: flex;
 			gap: 10px;
 			width: 100%;
-			padding-top: 20px;
+			padding-top: 10px;
 		}
 		#mobile-game-options button {
 			border: none;
 			border-radius: var(--border-radius);
 			box-sizing: border-box;
 			min-width: 50px;
+			max-width: 50px;
 			height: 50px;
 			font-size: 1.2rem;
 			font-weight: 500;
@@ -487,6 +488,13 @@
 
 		.opponentTurn {
 			filter: brightness(50%) !important;
+		}
+
+		#shuffle-letters {
+			max-width: var(--enlarged-letter-size);
+		}
+		#cancel-play {
+			max-width: var(--enlarged-letter-size);
 		}
 	}
 </style>
