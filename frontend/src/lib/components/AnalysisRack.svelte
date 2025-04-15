@@ -8,7 +8,7 @@
 <section>
 	<div class="player-info" class:my-turn={turn}>
 		<div class="info">
-			<h3>{name}</h3>
+			<h3>{name || 'Počítač'}</h3>
 		</div>
 		<div class="score">{pointsTotal}</div>
 		<div class="score-increment">+{pointsIncrement}</div>
@@ -31,9 +31,7 @@
 								{letter}
 								onBoard={true}
 								tile={{
-									getValue: () => {
-										return 1;
-									}
+									getValue: () => LETTER_VALUES[letter.toUpperCase()]
 								}}
 							/>
 						{/each}
