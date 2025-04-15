@@ -94,6 +94,7 @@
 				// remove each new letter from gameInfo.letters.letterBag
 				for (let i = 0; i < message.new_letters.length; i++) {
 					const letter = message.new_letters[i];
+
 					gameInfo.letters.letterBag = gameInfo.letters.letterBag.replace(letter, '');
 				}
 
@@ -157,8 +158,25 @@
 				tiles = tiles;
 
 				// for each letter in message.word, remove it from gameInfo.letters.letterBag
+				let skipNext = false;
 				for (let letter of message.word) {
-					gameInfo.letters.letterBag = gameInfo.letters.letterBag.replace(letter, '');
+					if (skipNext) {
+						skipNext = false;
+						continue;
+					}
+					if (letter == '(') {
+						skipNext = true;
+						continue;
+					} else if (letter == ')') {
+						continue;
+					}
+
+					if (letter == letter.toLowerCase()) {
+						console.log(letter, 'šalalalal');
+						gameInfo.letters.letterBag = gameInfo.letters.letterBag.replace('*', '');
+					} else {
+						gameInfo.letters.letterBag = gameInfo.letters.letterBag.replace(letter, '');
+					}
 				}
 
 				gameInfo.yourTurn = true;
