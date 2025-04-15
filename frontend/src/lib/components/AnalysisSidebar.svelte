@@ -193,4 +193,56 @@
 			transform: rotate(360deg);
 		}
 	}
+
+	@media (max-width: 768px) {
+		.game-sidebar {
+			width: 100%;
+			max-height: none;
+			padding: 15px 10px; /* Reduced padding */
+			margin-top: 10px; /* Reduced margin */
+			overflow-y: auto;
+		}
+
+		h2 {
+			font-size: 1.2rem; /* Smaller heading on mobile */
+			margin-bottom: 10px;
+		}
+
+		.best-words-wrapper {
+			max-height: 300px; /* Limit height on mobile */
+		}
+
+		table {
+			font-size: 0.9rem; /* Slightly smaller text */
+		}
+
+		.loading-text {
+			font-size: 16px; /* Smaller loading text */
+		}
+
+		.spinner {
+			width: 30px; /* Smaller spinner */
+			height: 30px;
+			border-width: 4px;
+		}
+
+		.arrow-button {
+			padding: 3px 12px; /* Smaller buttons */
+			font-size: 20px;
+		}
+	}
+
+	@media (max-width: 480px) {
+		.game-sidebar {
+			padding: 10px 5px; /* Even smaller padding for very small screens */
+		}
+
+		h2 {
+			font-size: 1.1rem;
+		}
+
+		.best-words-wrapper {
+			max-height: 250px;
+		}
+	}
 </style>

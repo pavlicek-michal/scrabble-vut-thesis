@@ -488,4 +488,37 @@
 			line-height: 17px;
 		}
 	}
+	@media (max-width: 600px) {
+		.on-board,
+		.placed {
+			font-size: 10px !important;
+			border-bottom: 4px solid #036508 !important;
+		}
+		.on-board .letter-score {
+			width: 10px;
+			height: 16px;
+			top: 100%;
+			font-size: 12px;
+			line-height: 17px;
+			font-weight: 400;
+		}
+
+		.letter {
+			font-size: 1.5rem;
+			border-bottom: 4px solid #036508 !important;
+		}
+		.dragging {
+			width: var(--enlarged-letter-size);
+			height: var(--enlarged-letter-size);
+			font-size: 1.5rem;
+		}
+		.letter-score {
+			width: 15px;
+			height: 20px;
+			top: 95%;
+			font-size: 14px;
+			line-height: 20px;
+			font-weight: 500;
+		}
+	}
 </style>

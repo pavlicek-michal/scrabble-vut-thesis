@@ -105,4 +105,10 @@
 	:global(.dialog-button-cancel:hover) {
 		text-decoration: underline;
 	}
+
+	@media (max-width: 768px) {
+		aside {
+			margin: 10px;
+		}
+	}
 </style>

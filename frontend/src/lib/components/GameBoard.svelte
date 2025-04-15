@@ -117,11 +117,7 @@
 		font-weight: bold;
 		font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 	}
-	@media (max-width: 1470px) {
-		.tile::after {
-			font-size: 1.2rem;
-		}
-	}
+
 	.center {
 		background-color: var(--p3) !important;
 	}
@@ -183,5 +179,96 @@
 	.row-labels div {
 		height: var(--letter-size);
 		line-height: var(--letter-size);
+	}
+
+	@media (max-width: 1470px) {
+		.tile::after {
+			font-size: 1.2rem;
+		}
+	}
+
+	@media (max-width: 600px) {
+		:root {
+			--letter-size: 30px;
+			--enlarged-letter-size: 44px;
+		}
+		.tile {
+			border-left: 1px solid var(--bg-color);
+			border-right: 0px solid var(--bg-color);
+			border-top: 0px solid var(--bg-color);
+			border-bottom: 1px solid var(--bg-color);
+		}
+		.tile::after {
+			font-size: 1rem;
+		}
+
+		.column-labels,
+		.row-labels {
+			font-size: 0.5rem;
+			gap: 1px;
+		}
+		.column-labels {
+			bottom: calc(100% + 1px);
+		}
+		.row-labels {
+			right: calc(100% - 2px);
+		}
+	}
+	@media (max-width: 490px) {
+		:root {
+			--letter-size: 24px;
+			--enlarged-letter-size: 34px;
+		}
+		.tile {
+			border-left: 1px solid var(--bg-color);
+			border-right: 0px solid var(--bg-color);
+			border-top: 0px solid var(--bg-color);
+			border-bottom: 1px solid var(--bg-color);
+		}
+		.tile::after {
+			font-size: 1rem;
+		}
+
+		.column-labels,
+		.row-labels {
+			font-size: 0.5rem;
+			gap: 1px;
+		}
+		.column-labels {
+			bottom: calc(100% + 1px);
+		}
+		.row-labels {
+			right: calc(100% - 2px);
+		}
+	}
+	@media (max-width: 400px) {
+		:root {
+			--letter-size: 23px;
+			--enlarged-letter-size: 34px;
+		}
+		.game-grid {
+			align-self: center;
+		}
+		.tile {
+			border-left: 1px solid var(--bg-color);
+			border-right: 0px solid var(--bg-color);
+			border-top: 0px solid var(--bg-color);
+			border-bottom: 1px solid var(--bg-color);
+		}
+		.tile::after {
+			font-size: 0.8rem;
+		}
+
+		.column-labels,
+		.row-labels {
+			font-size: 0.5rem;
+			gap: 1px;
+		}
+		.column-labels {
+			bottom: calc(100% + 1px);
+		}
+		.row-labels {
+			right: calc(100% - 2px);
+		}
 	}
 </style>
