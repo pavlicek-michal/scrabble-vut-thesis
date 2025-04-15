@@ -142,8 +142,6 @@ export function calculateScore(wordsCoords, words) {
 				letterScore = 0;
 			}
 
-			console.log(letter, letterScore);
-
 			if (isLowerCase(letter)) {
 				if (TILE_CONFIG.doubleLetter.some(([r, c]) => r === row && c === col)) {
 					wordScore += letterScore;
