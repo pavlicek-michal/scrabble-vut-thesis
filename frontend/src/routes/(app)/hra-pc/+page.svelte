@@ -291,6 +291,30 @@
 		// Process the server response
 		await processServerResponse(responseData);
 
+		// examine last 4 moves from history. If 4 in a row are passes, game is over
+		if (gameInfo.moveHistory.length > 4) {
+			let lastFourMoves = gameInfo.moveHistory.slice(-4);
+			let allPasses = lastFourMoves.every((move) => move.moveType == 'PASS');
+			if (allPasses) {
+				gameInfo.yourTurn = false;
+				gameInfo.playerOne.pointsRound = 0;
+				gameInfo.playerTwo.pointsRound = 0;
+				openDialogs.gameOver = true;
+
+				// compare scores who won
+				if (gameInfo.playerOne.points > gameInfo.playerTwo.points) {
+					won = 'won';
+					gameOverDialogMessage = `Získal jsi ${gameInfo.playerOne.points} bodů. Počítač získal ${gameInfo.playerTwo.points} bodů.`;
+				} else if (gameInfo.playerOne.points < gameInfo.playerTwo.points) {
+					won = 'lost';
+					gameOverDialogMessage = `Získal jsi ${gameInfo.playerOne.points} bodů. Počítač získal ${gameInfo.playerTwo.points} bodů.`;
+				} else {
+					won = 'draw';
+					gameOverDialogMessage = `Oba hráči získali ${gameInfo.playerOne.points} bodů.`;
+				}
+			}
+		}
+
 		loading = false;
 	}
 
@@ -686,331 +710,6 @@
 			}
 		}
 	}
-
-	/* async function sendPlayToOpponent(words, points, playedTiles, scrabbleNotation) {
-		document.title = 'Skrebl: Zahrej si Scrabble!';
-		loading = true;
-
-		tiles.forEach((tile) => {
-			tile.justPlaced = false;
-		});
-		tiles.map((tile) => tile);
-
-		gameInfo.moveHistory.push({
-			order: gameInfo.moveHistory.length + 1,
-			player: userStore.nickname,
-			word: scrabbleNotation.word,
-			points: scrabbleNotation.points,
-			coords:
-				scrabbleNotation.direction.toLowerCase() == 'horizontal'
-					? scrabbleNotation.coords.row +
-						1 +
-						String.fromCharCode(65 + parseInt(scrabbleNotation.coords.col))
-					: String.fromCharCode(65 + parseInt(scrabbleNotation.coords.col)) +
-						(scrabbleNotation.coords.row + 1)
-		});
-		gameInfo.yourTurn = false;
-		gameInfo.playerOne.points += points;
-		gameInfo.playerOne.pointsRound = points;
-		gameInfo.playerTwo.pointsRound = 0;
-
-		let responseData = null;
-		const response = await fetch(import.meta.env.VITE_API_SERVER + '/send_move', {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			credentials: 'include',
-			body: JSON.stringify({
-				gameId: gameId,
-				move: {
-					type: 'play',
-					words: words,
-					points: points,
-					playedTiles: playedTiles,
-					playerId: userStore.id,
-					scrabbleNotation: scrabbleNotation,
-					gameId: gameId,
-					board: Array(15)
-						.fill()
-						.map((_, row) =>
-							Array(15)
-								.fill()
-								.map((_, col) => {
-									const tile = tiles.find((tile) => tile.row == row && tile.col == col);
-									if (tile) {
-										return tile.letter;
-									} else {
-										return '.';
-									}
-								})
-						)
-				}
-			})
-		})
-			.then((response) => {
-				if (!response.ok) {
-					throw new Error('Network response was not ok ' + response.statusText);
-				}
-				return response.json();
-			})
-			.then((data) => {
-				if (data.error) {
-					console.error('Error:', data.error);
-					return;
-				}
-
-				responseData = data;
-			})
-			.catch((error) => console.error('There was a problem with the fetch operation:', error))
-			.finally(() => {
-				loading = false;
-			});
-
-		tiles = tiles;
-		tiles.map((tile) => tile);
-		tiles = tiles.reverse();
-
-		if (responseData.type == 'game_over') {
-			const winner = responseData.winner;
-			const totalPointsPlayer = responseData.total_points_player;
-			const totalPointsPC = responseData.total_points_pc;
-			const rack = responseData.rack;
-
-			won = winner == userStore.nickname ? 'won' : winner == 'Draw' ? 'draw' : 'lost';
-
-			gameInfo.playerOne.points = totalPointsPlayer;
-			gameInfo.playerTwo.points = totalPointsPC;
-			gameInfo.letters.letterBag = '';
-
-			tiles.forEach((tile) => {
-				tile.justPlaced = false;
-			});
-			tiles.map((tile) => tile);
-
-			if (responseData.direction) {
-				// add computer move to board
-				let currRow = parseInt(responseData.row);
-				let currCol = parseInt(responseData.col);
-				const direction = responseData.direction.toLowerCase();
-				const jokerPositions = responseData.joker_positions;
-
-				let nextWasAlreadyPlaced = false;
-				for (const letter of responseData.word) {
-					if (nextWasAlreadyPlaced) {
-						nextWasAlreadyPlaced = false;
-					} else if (letter == ')') {
-						nextWasAlreadyPlaced = false;
-						continue;
-					} else if (letter == '(') {
-						nextWasAlreadyPlaced = true;
-						continue;
-					} else if (letter == letter.toUpperCase()) {
-						const tileInstance = createTile(letter, LETTER_VALUES[letter], currRow, currCol);
-						setTile(currRow, currCol, letter);
-						tileInstance.place();
-						tileInstance.justPlaced = true;
-						tiles.push(tileInstance);
-					} else if (letter == letter.toLowerCase()) {
-						// means this is joker
-						const tileInstance = createTile(letter.toUpperCase(), 0, currRow, currCol);
-						setTile(currRow, currCol, letter);
-						tileInstance.place();
-						tileInstance.isJoker = true;
-						tileInstance.justPlaced = true;
-						tiles.push(tileInstance);
-						jokers.push({ row: currRow, col: currCol });
-					}
-
-					if (direction == 'horizontal') {
-						currCol++;
-					} else {
-						currRow++;
-					}
-				}
-
-				// add the PC played move to history
-				gameInfo.moveHistory.push({
-					order: gameInfo.moveHistory.length + 1,
-					player: 'Počítač',
-					word: responseData.word,
-					points: responseData.points,
-					coords:
-						responseData.direction.toLowerCase() == 'horizontal'
-							? responseData.row + 1 + String.fromCharCode(65 + parseInt(responseData.col))
-							: String.fromCharCode(65 + parseInt(responseData.col)) + (responseData.row + 1),
-					moveType: 'PLAY'
-				});
-			}
-
-			gameInfo.playerOne.pointsRound = 0;
-			gameInfo.playerTwo.pointsRound = 0;
-			gameInfo.yourTurn = false;
-			if (won == 'won') {
-				gameOverDialogMessage = `Vyhrál jsi! Získal jsi ${totalPointsPlayer} bodů. Počítač získal ${totalPointsPC} bodů.`;
-			} else if (won == 'lost') {
-				gameOverDialogMessage = `Prohrál jsi! Získal jsi ${totalPointsPlayer} bodů. Počítač získal ${totalPointsPC} bodů.`;
-			} else {
-				gameOverDialogMessage = `Remíza! Oba hráči získali ${totalPointsPlayer} bodů.`;
-			}
-
-			openDialogs.gameOver = true;
-
-			// add game_over to history
-			gameInfo.moveHistory.push({
-				order: gameInfo.moveHistory.length + 1,
-				player: 'Počítač',
-				moveType: 'GAME_OVER'
-			});
-
-			return;
-		} else if (responseData.move_type == 'PASS') {
-			gameInfo.playerTwo.pointsRound = 0;
-			gameInfo.playerOne.pointsRound = 0;
-			gameInfo.yourTurn = true;
-			gameInfo.moveHistory.push({
-				order: gameInfo.moveHistory.length + 1,
-				player: 'Počítač',
-				moveType: 'PASS'
-			});
-
-			return;
-		}
-
-		const pointsPC = responseData.points;
-		const wordPC = responseData.word;
-		const jokerPositionsPC = responseData.joker_positions;
-		const rowPC = responseData.row;
-		const colPC = responseData.col;
-		const directionPC = responseData.direction;
-		const newRack = responseData.rack;
-
-		// add to Rack
-		for (let i = 0; i < newRack.length; i++) {
-			const letter = newRack[i];
-			if (letter == '*') {
-				addNewTile(letter);
-			} else {
-				addNewTile(letter.toUpperCase());
-			}
-		}
-
-		gameInfo.playerTwo.points += pointsPC;
-		gameInfo.playerTwo.pointsRound = pointsPC;
-		gameInfo.yourTurn = true;
-		gameInfo.moveHistory.push({
-			order: gameInfo.moveHistory.length + 1,
-			player: 'Počítač',
-			word: wordPC,
-			points: pointsPC,
-			coords:
-				directionPC.toLowerCase() == 'horizontal'
-					? rowPC + 1 + String.fromCharCode(65 + parseInt(colPC))
-					: String.fromCharCode(65 + parseInt(colPC)) + (rowPC + 1),
-			moveType: 'PLAY'
-		});
-
-		// add tiles on board
-		let currRow = parseInt(rowPC);
-		let currCol = parseInt(colPC);
-
-		let nextWasAlreadyPlaced = false;
-		for (const letter of wordPC) {
-			if (nextWasAlreadyPlaced) {
-				nextWasAlreadyPlaced = false;
-			} else if (letter == ')') {
-				nextWasAlreadyPlaced = false;
-				continue;
-			} else if (letter == '(') {
-				nextWasAlreadyPlaced = true;
-				continue;
-			} else if (letter == letter.toUpperCase()) {
-				const tileInstance = createTile(letter, LETTER_VALUES[letter], currRow, currCol);
-				setTile(currRow, currCol, letter);
-				tileInstance.place();
-				tileInstance.justPlaced = true;
-				tiles.push(tileInstance);
-
-				gameInfo.letters.letterBag = gameInfo.letters.letterBag.replace(letter, '');
-			} else if (letter == letter.toLowerCase()) {
-				// means this is joker
-				const tileInstance = createTile(letter.toUpperCase(), 0, currRow, currCol);
-				setTile(currRow, currCol, letter);
-				tileInstance.place();
-				tileInstance.isJoker = true;
-				tileInstance.justPlaced = true;
-				tiles.push(tileInstance);
-				jokers.push({ row: currRow, col: currCol });
-				gameInfo.letters.letterBag = gameInfo.letters.letterBag.replace(letter.toUpperCase(), '');
-			}
-
-			if (directionPC.toLowerCase() == 'horizontal') {
-				currCol++;
-			} else {
-				currRow++;
-			}
-		}
-	} */
-
-	/* function sendSkip() {
-		tiles.forEach((tile) => {
-			tile.justPlaced = false;
-		});
-		tiles = tiles;
-
-		gameInfo.yourTurn = false;
-		gameInfo.playerOne.pointsRound = 0;
-		gameInfo.playerTwo.pointsRound = 0;
-
-		gameInfo.moveHistory.push({
-			order: gameInfo.moveHistory.length + 1,
-			player: userStore.nickname,
-			word: 'pass',
-			points: 0,
-			coords: '',
-			moveType: 'PASS'
-		});
-	}
-
-	function sendExchange(chosenTiles) {
-		tiles.forEach((tile) => {
-			tile.justPlaced = false;
-		});
-		tiles = tiles;
-
-		// remove the letters from rack
-		for (let i = 0; i < chosenTiles.length; i++) {
-			const letter = chosenTiles[i];
-
-			for (let j = 0; j < tiles.length; j++) {
-				// has to be in rack
-				if (tiles[j].isInRack() && tiles[j].letter == letter) {
-					tiles.splice(j, 1);
-					break;
-				}
-			}
-		}
-		// add the letters to letter bag
-		for (let i = 0; i < chosenTiles.length; i++) {
-			const letter = chosenTiles[i];
-			gameInfo.letters.letterBag += letter;
-		}
-		// sort letterBag
-		gameInfo.letters.letterBag = gameInfo.letters.letterBag.split('').sort().join(' ');
-
-		gameInfo.yourTurn = false;
-		gameInfo.playerOne.pointsRound = 0;
-		gameInfo.playerTwo.pointsRound = 0;
-
-		gameInfo.moveHistory.push({
-			order: gameInfo.moveHistory.length + 1,
-			player: userStore.nickname,
-			word: 'exchange',
-			points: 0,
-			coords: '',
-			moveType: 'EXCHANGE'
-		});
-	} */
 </script>
 
 {#if loading}
