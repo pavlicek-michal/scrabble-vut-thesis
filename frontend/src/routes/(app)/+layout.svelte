@@ -4,6 +4,7 @@
 	import { onMount } from 'svelte';
 	import './global.css';
 	import logo from '$lib/images/skrebl.png';
+	import Toasts from '$lib/components/Toasts.svelte';
 
 	let { data } = $props();
 
@@ -31,6 +32,8 @@
 
 	<slot />
 </main>
+
+<Toasts />
 
 <style>
 	main {
