@@ -233,14 +233,11 @@ export function playTiles(tiles, dictionary) {
 	const word = getWordFromTiles(tiles);
 	placeWord(word, coords.row, coords.col, direction == 'vertical');
 
-	console.log('Here1: ', words, wordsCoords, scrabbleNotation);
-	console.log(
-		'Here: ',
-		findAllWithJokers.words,
-		findAllWithJokers.wordsCoords,
-		findAllWithJokers.scrabbleNotation
-	);
 	const points = calculateScore(findAllWithJokers.wordsCoords, findAllWithJokers.words);
+
+	if (tiles.length === 7) {
+		points += 50; // bonus for using all tiles
+	}
 
 	scrabbleNotation.points = points;
 	// return score for the words played

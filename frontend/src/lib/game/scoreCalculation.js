@@ -183,5 +183,9 @@ export function getScoreForPlay(tiles) {
 	let { words, wordsCoords } = findAllWords(scrabbleBoard, tiles, true);
 	let score = calculateScore(wordsCoords, words);
 
+	if (tiles.length == 7) {
+		score += 50; // bonus for using all tiles
+	}
+
 	return score;
 }

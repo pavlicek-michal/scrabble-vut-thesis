@@ -6,7 +6,6 @@ import {
 } from '$lib/game/tilePlacement';
 
 export function getWordFromTiles(tiles) {
-	console.log(tiles);
 	const { direction, sortedTiles } = getDirectionCoordsAndSort(tiles);
 	if (!direction) return null;
 
@@ -41,8 +40,6 @@ export function getWordFromTiles(tiles) {
 }
 
 export function findAllWords(board, tileObjects, replaceJokerWithStar = false) {
-	console.log(tileObjects);
-	console.log(board);
 	/* convert tileObjects to tiles, that are { row, col, letter } */
 	const tiles = tileObjects.map((tile) => {
 		const row = tile.getPosition().row;
@@ -82,7 +79,6 @@ export function findAllWords(board, tileObjects, replaceJokerWithStar = false) {
 		const letter = tile.letter;
 		boardCopy[row][col] = letter.toLowerCase();
 
-		console.log(tile);
 		if (tile.isJoker) {
 			jokers.push({ row, col });
 		}
