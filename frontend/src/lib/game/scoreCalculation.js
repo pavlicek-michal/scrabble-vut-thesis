@@ -127,7 +127,6 @@ export function calculateScore(wordsCoords, words) {
 	for (let i = 0; i < words.length; i++) {
 		let wordMultiplier = 1;
 		const word = words[i];
-		console.log(word);
 		const coords = wordsCoords[i];
 		let wordScore = 0;
 
@@ -141,9 +140,6 @@ export function calculateScore(wordsCoords, words) {
 			if (jokers.some((joker) => joker.row === row && joker.col === col)) {
 				letterScore = 0;
 			}
-
-			console.log(letter, letterScore);
-			console.log('scrabbleboard: ' + scrabbleBoard[row][col]);
 
 			// check if is lowercase and is not already on board
 			if (isLowerCase(letter) && scrabbleBoard[row][col] == 0) {
