@@ -1,4 +1,5 @@
 import { getWordFromTiles } from '$lib/game/dictionary';
+import { showToast } from '$lib/stores/toast.svelte';
 import { findAllWords } from './dictionary';
 import { calculateScore } from './scoreCalculation';
 
@@ -194,6 +195,8 @@ export function isPlacementValid(tiles) {
 	const continuous = areTilesContinuous(sortedTiles);
 	const connects = doTilesConnect(tiles);
 
+	console.log(empty, aligned, continuous, connects);
+
 	return empty && aligned && continuous && connects;
 }
 
@@ -224,6 +227,10 @@ export function playTiles(tiles, dictionary) {
 	for (let word of words) {
 		console.log('word', word);
 		if (!isWordInDict(word.toUpperCase(), dictionary)) {
+			showToast(`Slovo "${word.toUpperCase()}" není ve slovníku.`, {
+				type: 'error',
+				duration: 5000
+			});
 			return false;
 		}
 	}

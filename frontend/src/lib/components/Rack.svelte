@@ -70,6 +70,8 @@
 	function calcScoreWrapper() {
 		const score = getScoreForPlay(tiles.filter((tile) => tile.isOnBoard()));
 		updatePlayerOneScoreRound(score);
+
+		placementValid = isPlacementValid(tiles.filter((tile) => tile.isOnBoard()));
 	}
 
 	function moveTileOwnership() {
@@ -81,6 +83,8 @@
 	}
 
 	let displayDropdown = $state(false);
+
+	let placementValid = $state(false);
 </script>
 
 <div id="player-section">
@@ -106,6 +110,8 @@
 					tile.resetTilePosition();
 				}
 				updatePlayerOneScoreRound(0);
+
+				placementValid = false;
 			}}
 		>
 			<img src={cancel} alt="Cancel" />
@@ -166,6 +172,7 @@
 			}}
 			class:opponentTurn={!yourTurn}
 			disabled={!yourTurn}
+			class:wrong-word={!placementValid}
 		>
 			Odeslat
 		</button>
@@ -234,6 +241,7 @@
 			}}
 			class:opponentTurn={!yourTurn}
 			disabled={!yourTurn}
+			class:wrong-word={!placementValid}
 		>
 			Odeslat
 		</button>
@@ -241,6 +249,13 @@
 </div>
 
 <style>
+	.wrong-word {
+		background-color: red !important;
+		outline: 2px solid red !important;
+
+		cursor: not-allowed !important;
+	}
+
 	#mobile-game-options {
 		display: none;
 	}
