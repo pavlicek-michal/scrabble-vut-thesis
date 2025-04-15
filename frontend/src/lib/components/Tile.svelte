@@ -405,7 +405,7 @@
 	.letter:hover {
 		cursor: grab;
 	}
-	.letter:focus {
+	.letter:not(.on-board):focus {
 		margin-top: -8px !important;
 	}
 
