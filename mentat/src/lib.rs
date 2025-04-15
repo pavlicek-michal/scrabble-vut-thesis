@@ -55,7 +55,7 @@ pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
     let dict = load_dictionary(&config.dict_path);
     // let dict = Dictionary::gaddag();
 
-    simulate(&dict, 1);
+    simulate(&dict, 10000);
 
     Ok(())
 }

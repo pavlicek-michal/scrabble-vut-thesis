@@ -1,4 +1,8 @@
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    fs::File,
+    io::{BufRead, BufReader, Write},
+};
 
 use crate::{
     board::{
@@ -12,12 +16,28 @@ use crate::{
 };
 use rand::seq::SliceRandom;
 use rand::thread_rng;
+use serde_json::json;
 
 pub enum MoveType {
     PlaceWord(ScrabblePlay),
     Exchange,
     Pass,
     GameOver,
+}
+
+#[derive(Clone, Debug)]
+pub struct RackLeave {
+    pub leave: HashMap<char, usize>,
+    pub whos_turn: usize,
+    pub which_turn: usize,
+    pub curr_score: usize,
+}
+
+#[derive(Clone, Debug)]
+pub struct RackLeaveInfo {
+    pub leave: HashMap<char, usize>,
+    pub times_seen: usize,
+    pub total_average_score: usize,
 }
 
 pub struct GameState<'a> {
@@ -27,6 +47,7 @@ pub struct GameState<'a> {
     pub scores: (usize, usize),
     pub turn: usize,
     pub letter_bag: Vec<char>,
+    pub rack_leaves: Vec<RackLeave>,
 }
 
 impl<'a> GameState<'a> {
@@ -58,6 +79,7 @@ impl<'a> GameState<'a> {
             scores,
             turn,
             letter_bag,
+            rack_leaves: vec![],
         }
     }
 }
@@ -100,8 +122,24 @@ pub fn init_game<'a>(dict: &'a Dictionary, multiplier_board: &'a MultiplierBoard
 pub fn play_move(game_info: &mut GameState<'_>, player_move: &ScrabblePlay) {
     // get player's rack whose turn it is
     let player_rack = if game_info.turn == 0 {
+        // print word and score and rack
+        /* println!(
+            "Player {} played word: {} with rack: {:?} for score: {}",
+            game_info.turn + 1,
+            player_move.word,
+            game_info.racks.0,
+            player_move.score
+        ); */
         &mut game_info.racks.0
     } else {
+        // print word and score and rack
+        /* println!(
+            "Player {} played word: {} with rack: {:?} for score: {}",
+            game_info.turn + 1,
+            player_move.word,
+            game_info.racks.1,
+            player_move.score
+        ); */
         &mut game_info.racks.1
     };
 
@@ -166,6 +204,18 @@ pub fn play_move(game_info: &mut GameState<'_>, player_move: &ScrabblePlay) {
         game_info.scores.1 += player_move.score;
     }
 
+    let mut rack_leave: HashMap<char, usize> = HashMap::new();
+    // add whole rack to rack leave
+    for (letter, count) in player_rack.iter() {
+        if let Some(rack_count) = rack_leave.get_mut(letter) {
+            *rack_count += count;
+        } else {
+            rack_leave.insert(*letter, *count);
+        }
+    }
+
+    // println!("Rack leave: {:?}", rack_leave);
+
     // add to rack letters such that rack has 7 letters
     for _ in 0..used_tiles {
         if game_info.letter_bag.len() == 0 {
@@ -178,6 +228,31 @@ pub fn play_move(game_info: &mut GameState<'_>, player_move: &ScrabblePlay) {
             player_rack.insert(letter, 1);
         }
     }
+
+    if game_info.letter_bag.len() == 0 {
+        game_info.rack_leaves.push(RackLeave {
+            leave: HashMap::new(),
+            whos_turn: game_info.turn,
+            which_turn: game_info.rack_leaves.len(),
+            curr_score: 0,
+        });
+
+        return;
+    }
+
+    // note down current rack leave
+    let rack_leave = RackLeave {
+        leave: rack_leave,
+        whos_turn: game_info.turn,
+        which_turn: game_info.rack_leaves.len(),
+        curr_score: if game_info.turn == 0 {
+            game_info.scores.0
+        } else {
+            game_info.scores.1
+        },
+    };
+
+    game_info.rack_leaves.push(rack_leave.clone());
 }
 
 // Function works with GameState regardless of its lifetime parameter
@@ -412,6 +487,91 @@ pub fn play_best_play<'a, 'b>(game_info: &'a mut GameState<'b>) -> MoveType {
     }
 }
 
+pub fn merge_rack_leaves(
+    rack_leaves_infos: &mut Vec<RackLeaveInfo>,
+    rack_leaves: &Vec<RackLeave>,
+    final_score: (usize, usize),
+) {
+    // for each rack_leave in rack_leaves calculate what is the score between its current_score and the final
+    // then update infos based on the result
+    for rack_leave in rack_leaves.iter() {
+        if rack_leave.leave.len() == 0 {
+            continue;
+        }
+        let mut count = 0;
+        for (_, value) in rack_leave.leave.iter() {
+            count += value;
+        }
+        if count > 3 {
+            continue;
+        }
+
+        let mut found = false;
+        for rack_leave_info in rack_leaves_infos.iter_mut() {
+            if rack_leave.leave == rack_leave_info.leave {
+                found = true;
+                rack_leave_info.times_seen += 1;
+
+                // average is calculcated by (final_score - current_score) / ((total_turns - which_turn) / 2)
+                let mut total_average_score = 0;
+                let divisor = ((rack_leaves.len() - rack_leave.which_turn) / 2).max(1);
+
+                if rack_leave.whos_turn == 0 {
+                    if rack_leave.curr_score > final_score.0 {
+                        println!("What the fuck: {:?}", rack_leave);
+                        total_average_score += 0;
+                    } else {
+                        total_average_score += (final_score.0 - rack_leave.curr_score) / divisor;
+                    }
+                } else {
+                    if rack_leave.curr_score > final_score.1 {
+                        println!("What the fuck: {:?}", rack_leave);
+                        total_average_score += 0;
+                    } else {
+                        total_average_score += (final_score.1 - rack_leave.curr_score) / divisor;
+                    }
+                }
+                rack_leave_info.total_average_score += total_average_score;
+            }
+        }
+        if !found {
+            let mut total_average_score = 0;
+            let divisor = ((rack_leaves.len() - rack_leave.which_turn) / 2).max(1);
+
+            if rack_leave.whos_turn == 0 {
+                if rack_leave.curr_score > final_score.0 {
+                    println!("What the fuck: {:?}", rack_leave);
+                    total_average_score += 0;
+                } else {
+                    total_average_score += (final_score.0 - rack_leave.curr_score) / divisor;
+                }
+            } else {
+                if rack_leave.curr_score > final_score.1 {
+                    println!("What the fuck2: {:?}", rack_leave);
+                    total_average_score += 0;
+                } else {
+                    total_average_score += (final_score.1 - rack_leave.curr_score) / divisor;
+                }
+            }
+            /* println!(
+                "Rack leave: {:?}, current_score: {}, which_turn: {}, total_turns: {} divisor: {}",
+                rack_leave.leave,
+                rack_leave.curr_score,
+                rack_leave.which_turn,
+                rack_leaves.len(),
+                divisor
+            ); */
+
+            let info = RackLeaveInfo {
+                leave: rack_leave.leave.clone(),
+                times_seen: 1,
+                total_average_score,
+            };
+            rack_leaves_infos.push(info);
+        }
+    }
+}
+
 pub fn simulate(dict: &Dictionary, num_of_games: usize) {
     let multiplier_board = create_multiplier_board();
 
@@ -421,6 +581,55 @@ pub fn simulate(dict: &Dictionary, num_of_games: usize) {
     let mut draws = 0;
     let mut total_p1_score = 0;
     let mut total_p2_score = 0;
+    let mut game_lengths: Vec<usize> = vec![];
+
+    // load rack_leaves from file "rack_leaves.txt"
+    let mut rack_leave_infos: Vec<RackLeaveInfo> = vec![];
+    let file = File::open("rack_leaves.txt").unwrap();
+    let reader = BufReader::new(file);
+
+    for line in reader.lines() {
+        let line = line.unwrap();
+        let parts: Vec<&str> = line.split(';').collect();
+        if parts.len() != 3 {
+            continue;
+        }
+
+        // Parse the leave string manually instead of using serde_json
+        let leave_str = parts[0];
+        let mut leave = HashMap::new();
+
+        // Extract key-value pairs from the string like {'L': 1, 'Á': 1}
+        // First, trim the curly braces
+        let leave_str_trimmed = leave_str.trim_matches(|c| c == '{' || c == '}');
+
+        // Split by comma and space to get key-value pairs
+        for pair in leave_str_trimmed.split(", ") {
+            // Split each pair by colon
+            let kv: Vec<&str> = pair.split(':').collect();
+
+            if kv.len() == 2 {
+                // Extract the character from between single quotes
+                let key_str = kv[0].trim().trim_matches('\'');
+                if let Some(ch) = key_str.chars().next() {
+                    // Parse the number
+                    if let Ok(count) = kv[1].trim().parse::<usize>() {
+                        leave.insert(ch, count);
+                    }
+                }
+            }
+        }
+
+        let times_seen: usize = parts[1].parse().unwrap();
+        let total_average_score: usize = parts[2].parse().unwrap();
+
+        rack_leave_infos.push(RackLeaveInfo {
+            leave,
+            times_seen,
+            total_average_score,
+        });
+    }
+
     // simulate 100 games
     for n in 0..num_of_games {
         let mut game_state: GameState = init_game(&dict, &multiplier_board);
@@ -465,6 +674,14 @@ pub fn simulate(dict: &Dictionary, num_of_games: usize) {
                 break;
             }
         }
+
+        game_lengths.push(game_state.rack_leaves.len());
+
+        merge_rack_leaves(
+            &mut rack_leave_infos,
+            &game_state.rack_leaves,
+            game_state.scores,
+        );
     }
 
     println!("------------------------------------------");
@@ -473,4 +690,39 @@ pub fn simulate(dict: &Dictionary, num_of_games: usize) {
     println!("Draws: {}", draws);
     println!("Average Player 1 score: {}", total_p1_score / num_of_games);
     println!("Average Player 2 score: {}", total_p2_score / num_of_games);
+    println!(
+        "Average game length: {}",
+        game_lengths.iter().sum::<usize>() / num_of_games
+    );
+    println!(
+        "Average move score: {}",
+        (total_p1_score + total_p2_score) / game_lengths.iter().sum::<usize>()
+    );
+
+    // sort rack leaves by largest average score / times seen
+    rack_leave_infos.sort_by(|a, b| {
+        let a_score = a.total_average_score / a.times_seen;
+        let b_score = b.total_average_score / b.times_seen;
+        b_score.cmp(&a_score)
+    });
+    // print top 50 rack leaves
+    println!("Rack leaves:");
+    for rack_leave in rack_leave_infos.iter().take(50) {
+        println!(
+            "Rack leave: {:?} times seen: {}, average score: {}",
+            rack_leave.leave,
+            rack_leave.times_seen,
+            rack_leave.total_average_score / rack_leave.times_seen,
+        );
+    }
+
+    // write all rack_leaves in file "rack_leaves.txt"
+    let mut file = std::fs::File::create("rack_leaves.txt").unwrap();
+    for rack_leave in rack_leave_infos.iter() {
+        let line = format!(
+            "{:?};{};{}\n",
+            rack_leave.leave, rack_leave.times_seen, rack_leave.total_average_score,
+        );
+        file.write_all(line.as_bytes()).unwrap();
+    }
 }
