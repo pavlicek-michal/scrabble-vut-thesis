@@ -71,7 +71,16 @@
 			<span class="consonants-remaining">
 				{gameInfo?.letters?.letterBag?.replaceAll(' ', '').match(/[BCDFGHJKLMNPQRSTVXZŽŠČŘĎŤŇ]/gi)
 					?.length || 0}
-			</span> souhlásek):
+			</span>
+			souhlásek,
+			<span class="jokers-remaining">
+				{gameInfo?.letters?.letterBag?.replaceAll(' ', '').match(/[*]/g)?.length || 0}
+			</span>
+			{gameInfo?.letters?.letterBag?.replaceAll(' ', '').match(/[*]/g)?.length == 0
+				? 'žolíků'
+				: gameInfo?.letters?.letterBag?.replaceAll(' ', '').match(/[*]/g)?.length == 1
+					? 'žolík'
+					: 'žolíci'}):
 		</span>
 		<br />
 		<p class="letter-distribution">

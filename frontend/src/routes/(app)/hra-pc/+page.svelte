@@ -695,7 +695,7 @@
 				jokers.push({ row: currRow, col: currCol });
 
 				// Update letter bag
-				gameInfo.letters.letterBag = gameInfo.letters.letterBag.replace(letter.toUpperCase(), '');
+				gameInfo.letters.letterBag = gameInfo.letters.letterBag.replace('*', '');
 			}
 
 			// Move to next position
