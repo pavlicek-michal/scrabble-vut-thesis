@@ -2,6 +2,7 @@
 	import { spring } from 'svelte/motion';
 	import { draggingStore } from '$lib/stores/draggingStore.svelte.js';
 	import { onMount } from 'svelte';
+	import { LETTER_VALUES } from '$lib/game/scoreCalculation';
 
 	let {
 		letter = '',
@@ -282,7 +283,9 @@
 	on:touchmove={handleTouchMove}
 	on:touchend={handleTouchEnd}
 >
-	<div class="letter-score">{tile?.getValue()}</div>
+	<div class="letter-score">
+		{LETTER_VALUES[letter.toUpperCase()]}
+	</div>
 	{letter}
 </div>
 
