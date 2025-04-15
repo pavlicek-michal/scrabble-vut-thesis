@@ -25,6 +25,21 @@
 	let gameOverDialogMessage = $state('');
 
 	onMount(() => {
+		document.addEventListener(
+			'touchmove',
+			function (e) {
+				e.preventDefault();
+			},
+			{ passive: false }
+		);
+
+		// For iOS Safari specific issues
+		document.addEventListener('gesturestart', function (e) {
+			e.preventDefault();
+		});
+	});
+
+	onMount(() => {
 		const wsServer = import.meta.env.VITE_WS_SERVER;
 		ws = new WebSocket(
 			`${wsServer}/ws/game/${$page.url.searchParams.get('gameId')}/${userStore.id}/`
@@ -392,6 +407,14 @@
 		openDialogs[dialogName] = true;
 	}
 
+	function sendResign() {
+		ws.send(
+			JSON.stringify({
+				type: 'resign'
+			})
+		);
+	}
+
 	function sendSkip() {
 		tiles.forEach((tile) => {
 			tile.justPlaced = false;
@@ -487,7 +510,7 @@
 			}
 		}}
 	>
-		<ResignDialog bind:isOpen={openDialogs.resign} {ws} />
+		<ResignDialog bind:isOpen={openDialogs.resign} {sendResign} />
 		<SkipDialog bind:isOpen={openDialogs.skip} {sendSkip} />
 		<ExchangeDialog
 			bind:isOpen={openDialogs.exchange}
@@ -572,6 +595,7 @@
 		.game-container {
 			display: flex;
 			flex-direction: column;
+			margin-top: 40px;
 		}
 		:global(body) {
 			overflow-y: auto;

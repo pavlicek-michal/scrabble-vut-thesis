@@ -45,7 +45,6 @@
 			nextUsed = false;
 		}
 	}
-	console.log(notationMove);
 
 	// random
 	let id = Math.floor(Math.random() * 1000000);

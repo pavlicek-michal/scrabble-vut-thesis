@@ -1,7 +1,7 @@
 <script>
 	import Dialog from './Dialog.svelte';
 
-	let { isOpen = $bindable(), ws } = $props();
+	let { isOpen = $bindable(), sendResign } = $props();
 </script>
 
 <Dialog {isOpen}>
@@ -15,11 +15,7 @@
 		id="resign-confirm"
 		class="dialog-button dialog-button-confirm"
 		onclick={() => {
-			ws.send(
-				JSON.stringify({
-					type: 'resign'
-				})
-			);
+			sendResign();
 			isOpen = false;
 		}}>Vzdát se</button
 	>

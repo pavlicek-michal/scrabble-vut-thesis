@@ -252,4 +252,30 @@
 	#cancel-search:hover {
 		background-color: #c82333;
 	}
+
+	@media (max-width: 768px) {
+		.progress-section {
+			flex-direction: column;
+			gap: 10px;
+		}
+		.milestone:not(:last-child) .milestone-circle::after {
+			width: 0px;
+		}
+		.milestone-circle {
+			width: 40px;
+			height: 40px;
+			font-size: 1.2rem;
+		}
+		.milestone p {
+			font-size: 1.2rem;
+		}
+
+		img {
+			width: 100%;
+			max-width: 200px;
+		}
+		h1 {
+			font-size: 2rem;
+		}
+	}
 </style>

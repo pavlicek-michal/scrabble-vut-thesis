@@ -122,7 +122,45 @@
 	<div class="game-metadata">Kris Kros • Varianta PLUS • 20 minut</div>
 </section>
 
+<section id="mobile-score">
+	<div id="player-one" class="player">
+		<div class="player-details">
+			<img src={gameInfo?.playerOne?.profilePicture} alt="" width="40" />
+			<div class="player-info">
+				<div>
+					<span class="player-name">{gameInfo?.playerOne?.name}</span>
+				</div>
+				<div class="player-score">
+					<span class="score-value player-one-score">{gameInfo?.playerOne?.points}</span>
+					<span class="score-bonus player-one-bonus">
+						+{gameInfo?.playerOne?.pointsRound}
+					</span>
+				</div>
+			</div>
+		</div>
+	</div>
+	<div id="player-two" class="player">
+		<div class="player-details">
+			<img src={gameInfo?.playerTwo?.profilePicture} alt="" width="40" />
+			<div class="player-info">
+				<div>
+					<span class="player-name">{gameInfo?.playerTwo?.name}</span>
+				</div>
+				<div class="player-score">
+					<span class="score-value player-one-score">{gameInfo?.playerTwo?.points}</span>
+					<span class="score-bonus player-one-bonus">
+						+{gameInfo?.playerTwo?.pointsRound}
+					</span>
+				</div>
+			</div>
+		</div>
+	</div>
+</section>
+
 <style>
+	#mobile-score {
+		display: none;
+	}
 	.game-sidebar {
 		display: flex;
 		flex-direction: column;
@@ -356,6 +394,41 @@
 	@media (max-width: 1200px) {
 		.game-sidebar {
 			display: none;
+		}
+		#mobile-score {
+			position: fixed;
+			top: 0;
+			left: 150px;
+
+			display: flex;
+			width: calc(100% - 150px);
+			max-width: 100%;
+			box-sizing: border-box;
+		}
+		#mobile-score .player {
+			box-sizing: border-box;
+			padding: 5px;
+			border: 3px solid var(--grey-border);
+			background-color: #fff;
+			width: 100%;
+		}
+		.player-score {
+			position: relative;
+			width: fit-content;
+
+			line-height: 2rem;
+		}
+		.score-value {
+			width: fit-content;
+		}
+		.score-bonus {
+			font-size: 1rem;
+		}
+	}
+	@media (max-width: 768px) {
+		#mobile-score {
+			left: 0;
+			width: 100%;
 		}
 	}
 </style>

@@ -142,12 +142,19 @@ export function calculateScore(wordsCoords, words) {
 				letterScore = 0;
 			}
 
-			if (isLowerCase(letter)) {
+			// check if is lowercase and is not already on board
+			if (isLowerCase(letter) && scrabbleBoard[row][col] == 0) {
 				if (TILE_CONFIG.doubleLetter.some(([r, c]) => r === row && c === col)) {
 					wordScore += letterScore;
 				} else if (TILE_CONFIG.tripleLetter.some(([r, c]) => r === row && c === col)) {
 					wordScore += letterScore * 2;
 				} else if (TILE_CONFIG.doubleWord.some(([r, c]) => r === row && c === col)) {
+					wordMultiplier *= 2;
+				} else if (TILE_CONFIG.tripleWord.some(([r, c]) => r === row && c === col)) {
+					wordMultiplier *= 3;
+				}
+			} else if (letter == '*') {
+				if (TILE_CONFIG.doubleWord.some(([r, c]) => r === row && c === col)) {
 					wordMultiplier *= 2;
 				} else if (TILE_CONFIG.tripleWord.some(([r, c]) => r === row && c === col)) {
 					wordMultiplier *= 3;
