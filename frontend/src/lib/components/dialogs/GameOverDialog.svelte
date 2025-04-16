@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import Dialog from './Dialog.svelte';
 
-	let { isOpen = $bindable(), won, message } = $props();
+	let { isOpen = $bindable(), won, message, gameId } = $props();
 </script>
 
 <Dialog {isOpen}>
@@ -33,6 +33,15 @@
 		Vrátit se na hlavní stránku
 	</button>
 	<button
+		id="resign-analyze"
+		class="dialog-button dialog-button-analyze"
+		onclick={() => {
+			goto(`/analyza-hry/${gameId}`);
+		}}
+	>
+		Analýza hry
+	</button>
+	<button
 		id="resign-cancel"
 		class="dialog-button dialog-button-cancel"
 		onclick={() => {
@@ -40,3 +49,15 @@
 		}}>Prohlédnout herní desku</button
 	>
 </Dialog>
+
+<style>
+	#resign-analyze {
+		background-color: var(--letter-green);
+		color: #fff;
+		font-weight: 600;
+		margin-bottom: 5px;
+	}
+	#resign-analyze:hover {
+		background-color: var(--letter-dark-green);
+	}
+</style>
