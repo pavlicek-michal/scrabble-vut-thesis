@@ -12,7 +12,8 @@
 		calcScoreWrapper,
 		yourTurn,
 		justPlaced = false,
-		toggleChooseJokerLetterDialog
+		toggleChooseJokerLetterDialog,
+		updateTiles
 	} = $props();
 	// for canceling play
 	onMount(() => {
@@ -124,6 +125,8 @@
 		if (joker) {
 			toggleChooseJokerLetterDialog(updateLetter);
 		}
+
+		updateTiles();
 	}
 
 	function updateLetter(newLetter) {

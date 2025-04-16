@@ -75,6 +75,13 @@
 	});
 
 	let tiles = $state([]);
+
+	function updateTiles() {
+		tiles = tiles.map((tile) => {
+			return tile;
+		});
+	}
+
 	let placedTiles = $derived(tiles.filter((tile) => tile.isPlaced()));
 	let gameInfo = $state({
 		yourTurn: true,
@@ -762,6 +769,7 @@
 				yourTurn={gameInfo.yourTurn}
 				{sendPlayToOpponent}
 				{toggleChooseJokerLetterDialog}
+				{updateTiles}
 			/>
 		</section>
 
