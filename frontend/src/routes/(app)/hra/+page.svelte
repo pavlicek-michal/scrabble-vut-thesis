@@ -278,6 +278,13 @@
 	}
 
 	let tiles = $state([]);
+
+	function updateTiles() {
+		tiles = tiles.map((tile) => {
+			return tile;
+		});
+	}
+
 	let placedTiles = $derived(tiles.filter((tile) => tile.isPlaced()));
 	let gameInfo = $state({
 		yourTurn: false,
@@ -543,7 +550,7 @@
 <main>
 	<div class="game-container">
 		<section class="gameplay-area">
-			<GameBoard tiles={placedTiles} />
+			<GameBoard tiles={placedTiles} {updateTiles} />
 			<Rack
 				tiles={tiles.filter((tile) => tile.isInRack() || tile.isOnBoard())}
 				{shuffleRackTiles}
@@ -553,6 +560,7 @@
 				yourTurn={gameInfo.yourTurn}
 				{sendPlayToOpponent}
 				{toggleChooseJokerLetterDialog}
+				{updateTiles}
 			/>
 		</section>
 

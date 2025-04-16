@@ -759,7 +759,7 @@
 <main>
 	<div class="game-container">
 		<section class="gameplay-area">
-			<GameBoard tiles={placedTiles} />
+			<GameBoard tiles={placedTiles} {updateTiles} />
 			<Rack
 				tiles={tiles.filter((tile) => tile.isInRack() || tile.isOnBoard())}
 				{shuffleRackTiles}
