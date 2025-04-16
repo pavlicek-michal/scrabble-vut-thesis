@@ -234,7 +234,8 @@
 		</button>
 		<button
 			id="confirm-play"
-			onclick={() => {
+			onclick={(e) => {
+				e.preventDefault();
 				let tilesOnBoard = tiles.filter((tile) => tile.isOnBoard());
 				let result = playTiles(tilesOnBoard, dictionary);
 
