@@ -141,7 +141,7 @@
 				openDialog('resign');
 			}}
 		>
-			Rezignovat
+			Vzdát se
 		</button>
 		<button
 			id="skip-turn"
@@ -151,7 +151,7 @@
 			class:opponentTurn={!yourTurn}
 			disabled={!yourTurn}
 		>
-			Přeskočit
+			Přeskočit tah
 		</button>
 		<button
 			id="exchange-letters"
@@ -161,7 +161,7 @@
 			class:opponentTurn={!yourTurn}
 			disabled={!yourTurn}
 		>
-			Výměna
+			Výměna písmen
 		</button>
 		<button
 			id="confirm-play"
@@ -211,21 +211,21 @@
 					onclick={() => {
 						openDialog('resign');
 						displayDropdown = false;
-					}}>Rezignovat</button
+					}}>Vzdát se</button
 				>
 				<button
 					class="dropdown-item"
 					onclick={() => {
 						openDialog('skip');
 						displayDropdown = false;
-					}}>Přeskočit</button
+					}}>Přeskočit tah</button
 				>
 				<button
 					class="dropdown-item"
 					onclick={() => {
 						openDialog('exchange');
 						displayDropdown = false;
-					}}>Výměna</button
+					}}>Výměna písmen</button
 				>
 			</div>
 		</div>
