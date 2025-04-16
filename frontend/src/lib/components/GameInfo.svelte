@@ -17,9 +17,6 @@
 			<div class="player-stats">
 				<div class="score-display">
 					<span class="score-value player-one-score">{gameInfo?.playerOne?.points}</span>
-					<span class="score-bonus player-one-bonus">
-						+{gameInfo?.playerOne?.pointsRound}
-					</span>
 				</div>
 				<span class="timer player-one-time">
 					{gameInfo?.playerOne?.timeRemaining}
@@ -37,9 +34,6 @@
 			<div class="player-stats">
 				<div class="score-display">
 					<span class="score-value player-two-score">{gameInfo?.playerTwo?.points}</span>
-					<span class="score-bonus player-two-bonus">
-						+{gameInfo?.playerTwo?.pointsRound}
-					</span>
 				</div>
 				<span class="timer player-two-time">
 					{gameInfo?.playerTwo?.timeRemaining}
@@ -141,9 +135,6 @@
 				</div>
 				<div class="player-score">
 					<span class="score-value player-one-score">{gameInfo?.playerOne?.points}</span>
-					<span class="score-bonus player-one-bonus">
-						+{gameInfo?.playerOne?.pointsRound}
-					</span>
 				</div>
 			</div>
 		</div>
@@ -157,9 +148,6 @@
 				</div>
 				<div class="player-score">
 					<span class="score-value player-one-score">{gameInfo?.playerTwo?.points}</span>
-					<span class="score-bonus player-one-bonus">
-						+{gameInfo?.playerTwo?.pointsRound}
-					</span>
 				</div>
 			</div>
 		</div>
@@ -243,17 +231,6 @@
 	}
 	.score-display {
 		position: relative;
-	}
-	.score-bonus {
-		position: absolute;
-		top: 50%;
-		left: calc(100% + 8px);
-		transform: translateY(-50%);
-		font-size: 1.3rem;
-		font-weight: bold;
-		color: #ff4040;
-		/* animation: merge 0.5s ease-out;
-		opacity: 0; */
 	}
 	@keyframes merge {
 		0% {
@@ -348,6 +325,10 @@
 		font-weight: 400;
 		color: #444;
 	}
+	.move-history-item:first-child {
+		color: var(--letter-green);
+		font-weight: 500;
+	}
 	.game-metadata {
 		margin-top: auto;
 		align-self: flex-end;
@@ -429,9 +410,6 @@
 		}
 		.score-value {
 			width: fit-content;
-		}
-		.score-bonus {
-			font-size: 1rem;
 		}
 	}
 	@media (max-width: 768px) {
