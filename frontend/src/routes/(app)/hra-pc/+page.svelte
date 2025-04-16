@@ -801,7 +801,7 @@
 
 	main {
 		background-color: var(--bg-color);
-		padding-top: 5px;
+		padding-top: 20px;
 		width: 100%;
 
 		display: flex;
@@ -869,7 +869,15 @@
 		}
 	}
 
+	@media (max-width: 1200px) {
+		main {
+			padding-top: 90px;
+		}
+	}
 	@media (max-width: 1000px) {
+		main {
+			padding-top: 50px;
+		}
 		.game-container {
 			display: flex;
 			flex-direction: column;
