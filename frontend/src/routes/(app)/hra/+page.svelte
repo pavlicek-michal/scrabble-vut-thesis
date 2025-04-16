@@ -542,7 +542,12 @@
 			tiles={tiles.filter((tile) => tile.isInRack() || tile.isOnBoard())}
 			{sendExchange}
 		/>
-		<GameOverDialog bind:isOpen={openDialogs.gameOver} {won} message={gameOverDialogMessage} />
+		<GameOverDialog
+			bind:isOpen={openDialogs.gameOver}
+			{won}
+			message={gameOverDialogMessage}
+			gameId={$page.url.searchParams.get('gameId')}
+		/>
 		<ChooseJokerLetterDialog bind:isOpen={openDialogs.chooseJokerLetter} {onLetterChosen} />
 	</div>
 {/if}
