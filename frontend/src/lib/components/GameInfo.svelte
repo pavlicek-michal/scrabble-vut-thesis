@@ -17,6 +17,9 @@
 			<div class="player-stats">
 				<div class="score-display">
 					<span class="score-value player-one-score">{gameInfo?.playerOne?.points}</span>
+					<span class="score-bonus player-one-bonus">
+						+{gameInfo?.playerOne?.pointsRound}
+					</span>
 				</div>
 				<span class="timer player-one-time">
 					{gameInfo?.playerOne?.timeRemaining}
@@ -132,6 +135,9 @@
 			<div class="player-info">
 				<div>
 					<span class="player-name">{gameInfo?.playerOne?.name}</span>
+					<span class="score-bonus player-one-bonus">
+						+{gameInfo?.playerOne?.pointsRound}
+					</span>
 				</div>
 				<div class="player-score">
 					<span class="score-value player-one-score">{gameInfo?.playerOne?.points}</span>
@@ -157,6 +163,17 @@
 <style>
 	#mobile-score {
 		display: none;
+	}
+	.score-bonus {
+		position: absolute;
+		top: 50%;
+		left: calc(100% + 8px);
+		transform: translateY(-50%);
+		font-size: 1.3rem;
+		font-weight: bold;
+		color: #ff4040;
+		/* animation: merge 0.5s ease-out;
+		opacity: 0; */
 	}
 	.game-sidebar {
 		display: flex;
@@ -410,6 +427,9 @@
 		}
 		.score-value {
 			width: fit-content;
+		}
+		.score-bonus {
+			font-size: 1rem;
 		}
 	}
 	@media (max-width: 768px) {

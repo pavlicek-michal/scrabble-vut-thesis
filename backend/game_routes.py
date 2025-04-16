@@ -367,12 +367,24 @@ class WebSocketHandler:
                 if game_id in active_games:
                     del active_games[game_id]
 
+                player1_points = game.player1_points
+                player2_points = game.player2_points
+                # add value of all letters in opponent rack to score. use LETTER_VALUES
+                if is_player1:
+                    for letter in game.player2_rack:
+                        player1_points += LETTER_VALUES.get(letter, 0)
+                        player2_points -= LETTER_VALUES.get(letter, 0)
+                else:
+                    for letter in game.player1_rack:
+                        player2_points += LETTER_VALUES.get(letter, 0)
+                        player1_points -= LETTER_VALUES.get(letter, 0)
+
                 winner = (
                     game.player1.nickname
-                    if game.player1_points > game.player2_points
+                    if player1_points > player2_points
                     else (
                         game.player2.nickname
-                        if game.player1_points < game.player2_points
+                        if player1_points < player2_points
                         else "Draw"
                     )
                 )
@@ -396,24 +408,16 @@ class WebSocketHandler:
                     )
                 )
 
-                # add value of all letters in opponent rack to score. use LETTER_VALUES
-                if is_player1:
-                    for letter in game.player2_rack:
-                        game.player1_points += LETTER_VALUES.get(letter, 0)
-                else:
-                    for letter in game.player1_rack:
-                        game.player2_points += LETTER_VALUES.get(letter, 0)
-
                 await connections[opponent_id].send_json(
                     {
                         "type": "game_over",
                         "message": opponent_message,
                         "winner": winner,
                         "total_points_player": (
-                            game.player1_points if is_player1 else game.player2_points
+                            player2_points if is_player1 else player1_points
                         ),
                         "total_points_opponent": (
-                            game.player2_points if is_player1 else game.player1_points
+                            player1_points if is_player1 else player2_points
                         ),
                     }
                 )
@@ -423,10 +427,10 @@ class WebSocketHandler:
                         "message": you_message,
                         "winner": winner,
                         "total_points_player": (
-                            game.player1_points if is_player1 else game.player2_points
+                            player1_points if is_player1 else player2_points
                         ),
                         "total_points_opponent": (
-                            game.player2_points if is_player1 else game.player1_points
+                            player2_points if is_player1 else player1_points
                         ),
                     }
                 )
@@ -477,13 +481,20 @@ async def check_game_over(
             if game_id in active_games:
                 del active_games[game_id]
 
+            player1_points = game.player1_points
+            player2_points = game.player2_points
+
+            # each player's letters in rack values should be deducted from their score
+            for letter in game.player1_rack:
+                player1_points -= LETTER_VALUES.get(letter, 0)
+            for letter in game.player2_rack:
+                player2_points -= LETTER_VALUES.get(letter, 0)
+
             winner = (
                 game.player1.nickname
-                if game.player1_points > game.player2_points
+                if player1_points > player2_points
                 else (
-                    game.player2.nickname
-                    if game.player1_points < game.player2_points
-                    else "Draw"
+                    game.player2.nickname if player1_points < player2_points else "Draw"
                 )
             )
 
@@ -511,6 +522,8 @@ async def check_game_over(
                     "type": "game_over",
                     "message": player1_message,
                     "winner": winner,
+                    "total_points_player": max(player1_points, 0),
+                    "total_points_opponent": max(player2_points, 0),
                 }
             )
             await connections[player2_id].send_json(
@@ -518,6 +531,8 @@ async def check_game_over(
                     "type": "game_over",
                     "message": player2_message,
                     "winner": winner,
+                    "total_points_player": max(player2_points, 0),
+                    "total_points_opponent": max(player1_points, 0),
                 }
             )
             return True
