@@ -91,6 +91,11 @@
 		margin-top: 20px;
 		margin-bottom: 5px;
 	}
+	:global(.dialog-button-confirm:hover) {
+		background-color: #1775d4;
+		box-shadow: 0 0 0 1px #1c86ee;
+	}
+
 	:global(.dialog-button-cancel) {
 		background-color: transparent;
 		color: #333;

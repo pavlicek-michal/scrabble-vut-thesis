@@ -207,11 +207,10 @@
 	}
 
 	function tryWord(word, position, direction, points) {
-		console.log(word);
 		// remove all temp tiles
 		tiles = tiles.filter((tile) => !tile.temp);
 
-		if (currentMove % 2 == 0) {
+		if (turn) {
 			playerOnePointsIncrement = points;
 		} else {
 			playerTwoPointsIncrement = points;

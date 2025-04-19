@@ -69,4 +69,21 @@
 	.toast-warning {
 		background-color: #f39c12;
 	}
+
+	@media (max-width: 767px) {
+		/* display on top center */
+		.toasts-wrapper {
+			left: 50%;
+			transform: translateX(-50%);
+			top: 0;
+			gap: 5px;
+
+			width: 100%;
+
+			height: 0px;
+		}
+		.toast-container {
+			max-width: 100%;
+		}
+	}
 </style>

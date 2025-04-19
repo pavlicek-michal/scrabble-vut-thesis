@@ -278,6 +278,13 @@
 	}
 
 	let tiles = $state([]);
+
+	function updateTiles() {
+		tiles = tiles.map((tile) => {
+			return tile;
+		});
+	}
+
 	let placedTiles = $derived(tiles.filter((tile) => tile.isPlaced()));
 	let gameInfo = $state({
 		yourTurn: false,
@@ -535,7 +542,12 @@
 			tiles={tiles.filter((tile) => tile.isInRack() || tile.isOnBoard())}
 			{sendExchange}
 		/>
-		<GameOverDialog bind:isOpen={openDialogs.gameOver} {won} message={gameOverDialogMessage} />
+		<GameOverDialog
+			bind:isOpen={openDialogs.gameOver}
+			{won}
+			message={gameOverDialogMessage}
+			gameId={$page.url.searchParams.get('gameId')}
+		/>
 		<ChooseJokerLetterDialog bind:isOpen={openDialogs.chooseJokerLetter} {onLetterChosen} />
 	</div>
 {/if}
@@ -543,7 +555,7 @@
 <main>
 	<div class="game-container">
 		<section class="gameplay-area">
-			<GameBoard tiles={placedTiles} />
+			<GameBoard tiles={placedTiles} {updateTiles} />
 			<Rack
 				tiles={tiles.filter((tile) => tile.isInRack() || tile.isOnBoard())}
 				{shuffleRackTiles}
@@ -553,6 +565,7 @@
 				yourTurn={gameInfo.yourTurn}
 				{sendPlayToOpponent}
 				{toggleChooseJokerLetterDialog}
+				{updateTiles}
 			/>
 		</section>
 
@@ -584,7 +597,7 @@
 
 	main {
 		background-color: var(--bg-color);
-		padding-top: 5px;
+		padding-top: 20px;
 		width: 100%;
 
 		display: flex;
@@ -609,7 +622,15 @@
 		gap: 20px;
 	}
 
+	@media (max-width: 1200px) {
+		main {
+			padding-top: 90px;
+		}
+	}
 	@media (max-width: 1000px) {
+		main {
+			padding-top: 50px;
+		}
 		.game-container {
 			display: flex;
 			flex-direction: column;
