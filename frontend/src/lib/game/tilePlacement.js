@@ -36,7 +36,6 @@ export function printBoard() {
 }
 
 function placeWord(word, row, col, isVertical) {
-	console.log(word);
 	for (let i = 0; i < word.length; i++) {
 		const targetRow = isVertical ? row + i : row;
 		const targetCol = isVertical ? col : col + i;
@@ -195,8 +194,6 @@ export function isPlacementValid(tiles) {
 	const continuous = areTilesContinuous(sortedTiles);
 	const connects = doTilesConnect(tiles);
 
-	console.log(empty, aligned, continuous, connects);
-
 	return empty && aligned && continuous && connects;
 }
 
@@ -225,7 +222,6 @@ export function playTiles(tiles, dictionary) {
 	let { words, wordsCoords, scrabbleNotation } = findAllWords(scrabbleBoard, tiles);
 	let findAllWithJokers = findAllWords(scrabbleBoard, tiles, true);
 	for (let word of words) {
-		console.log('word', word);
 		if (!isWordInDict(word.toUpperCase(), dictionary)) {
 			showToast(`Slovo "${word.toUpperCase()}" není ve slovníku.`, {
 				type: 'error',
@@ -238,9 +234,8 @@ export function playTiles(tiles, dictionary) {
 	// place the word on the board
 	const { direction, sortedTiles, coords } = getDirectionCoordsAndSort(tiles);
 	const word = getWordFromTiles(tiles);
-	placeWord(word, coords.row, coords.col, direction == 'vertical');
-
 	const points = calculateScore(findAllWithJokers.wordsCoords, findAllWithJokers.words);
+	placeWord(word, coords.row, coords.col, direction == 'vertical');
 
 	if (tiles.length === 7) {
 		points += 50; // bonus for using all tiles

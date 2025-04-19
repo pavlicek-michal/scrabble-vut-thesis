@@ -9,6 +9,7 @@
 	import { userStore } from '$lib/stores/userStore.svelte';
 	import more from '$lib/images/icons/more.png';
 	import bag from '$lib/images/icons/bag.png';
+	import return_letters from '$lib/images/icons/return.png';
 
 	let {
 		tiles,
@@ -18,8 +19,15 @@
 		openDialog,
 		yourTurn,
 		sendPlayToOpponent,
-		toggleChooseJokerLetterDialog
+		toggleChooseJokerLetterDialog,
+		updateTiles
 	} = $props();
+
+	$effect(() => {
+		console.log(tiles);
+	});
+
+	let tilesOnBoard = $derived(tiles.filter((tile) => tile.isOnBoard()));
 
 	// Store tile instances
 	let possibleLetters = [
@@ -100,11 +108,13 @@
 					{calcScoreWrapper}
 					{yourTurn}
 					{toggleChooseJokerLetterDialog}
+					{updateTiles}
 				/>
 			</div>
 		{/each}
 		<button
 			id="cancel-play"
+			class:return-disabled={tiles.filter((tile) => tile.isOnBoard()).length === 0}
 			onclick={() => {
 				for (const tile of tiles.filter((tile) => tile.isOnBoard())) {
 					tile.resetTilePosition();
@@ -112,9 +122,16 @@
 				updatePlayerOneScoreRound(0);
 
 				placementValid = false;
+
+				updateTiles();
 			}}
 		>
-			<img src={cancel} alt="Cancel" />
+			<img
+				src={return_letters}
+				alt="Cancel"
+				width="40px"
+				class:return-disabled={tiles.filter((tile) => tile.isOnBoard()).length === 0}
+			/>
 		</button>
 	</div>
 	<div id="game-options">
@@ -124,7 +141,7 @@
 				openDialog('resign');
 			}}
 		>
-			Rezignovat
+			Vzdát se
 		</button>
 		<button
 			id="skip-turn"
@@ -134,7 +151,7 @@
 			class:opponentTurn={!yourTurn}
 			disabled={!yourTurn}
 		>
-			Přeskočit
+			Přeskočit tah
 		</button>
 		<button
 			id="exchange-letters"
@@ -144,7 +161,7 @@
 			class:opponentTurn={!yourTurn}
 			disabled={!yourTurn}
 		>
-			Výměna
+			Výměna písmen
 		</button>
 		<button
 			id="confirm-play"
@@ -194,21 +211,21 @@
 					onclick={() => {
 						openDialog('resign');
 						displayDropdown = false;
-					}}>Rezignovat</button
+					}}>Vzdát se</button
 				>
 				<button
 					class="dropdown-item"
 					onclick={() => {
 						openDialog('skip');
 						displayDropdown = false;
-					}}>Přeskočit</button
+					}}>Přeskočit tah</button
 				>
 				<button
 					class="dropdown-item"
 					onclick={() => {
 						openDialog('exchange');
 						displayDropdown = false;
-					}}>Výměna</button
+					}}>Výměna písmen</button
 				>
 			</div>
 		</div>
@@ -217,7 +234,8 @@
 		</button>
 		<button
 			id="confirm-play"
-			onclick={() => {
+			onclick={(e) => {
+				e.preventDefault();
 				let tilesOnBoard = tiles.filter((tile) => tile.isOnBoard());
 				let result = playTiles(tilesOnBoard, dictionary);
 
@@ -249,6 +267,11 @@
 </div>
 
 <style>
+	.return-disabled {
+		cursor: not-allowed !important;
+		filter: brightness(60%) !important;
+	}
+
 	.wrong-word {
 		background-color: red !important;
 		outline: 2px solid red !important;
