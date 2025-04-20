@@ -206,6 +206,12 @@
 		}
 	}
 
+	function updateTiles() {
+		tiles = tiles.map((tile) => {
+			return tile;
+		});
+	}
+
 	function tryWord(word, position, direction, points) {
 		// remove all temp tiles
 		tiles = tiles.filter((tile) => !tile.temp);
@@ -235,11 +241,13 @@
 				continue;
 			}
 
-			const newTile = createTile(letter.toUpperCase(), 1, currRow, currCol);
+			let newTile = createTile(letter.toUpperCase(), 1, currRow, currCol);
 			newTile.temp = true;
 			newTile.place();
 			if (letter == letter.toLowerCase()) {
 				newTile.isJoker = true;
+			} else {
+				newTile.isJoker = false;
 			}
 			tiles.push(newTile);
 
@@ -249,6 +257,8 @@
 				currRow++;
 			}
 		}
+
+		updateTiles();
 	}
 
 	function setChosenMove(id) {

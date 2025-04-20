@@ -159,6 +159,7 @@
 					tiles.push(tileInstance);
 					tileInstance.place();
 					tileInstance.justPlaced = true;
+					markAsJustPlaced(tileInstance.id);
 					if (tile.isJoker) {
 						setTile(position.row, position.col, letter.toLowerCase());
 					} else {
@@ -255,6 +256,7 @@
 		tiles.forEach((tile) => {
 			tile.justPlaced = false;
 		});
+		clearJustPlaced();
 		tiles.map((tile) => tile);
 
 		ws.send(
@@ -288,6 +290,15 @@
 	}
 
 	let tiles = $state([]);
+
+	let justPlacedTileIds = $state(new Set());
+	function markAsJustPlaced(tileId) {
+		justPlacedTileIds.add(tileId);
+		justPlacedTileIds = justPlacedTileIds; // Trigger reactivity
+	}
+	function clearJustPlaced() {
+		justPlacedTileIds = new Set();
+	}
 
 	function updateTiles() {
 		tiles = tiles.map((tile) => {
@@ -454,6 +465,7 @@
 		tiles.forEach((tile) => {
 			tile.justPlaced = false;
 		});
+		clearJustPlaced();
 		tiles = tiles;
 
 		ws.send(
@@ -480,6 +492,7 @@
 		tiles.forEach((tile) => {
 			tile.justPlaced = false;
 		});
+		clearJustPlaced();
 		tiles = tiles;
 
 		ws.send(
@@ -574,7 +587,7 @@
 <main>
 	<div class="game-container">
 		<section class="gameplay-area">
-			<GameBoard tiles={placedTiles} {updateTiles} />
+			<GameBoard tiles={placedTiles} {updateTiles} {justPlacedTileIds} />
 			<Rack
 				tiles={tiles.filter((tile) => tile.isInRack() || tile.isOnBoard())}
 				{shuffleRackTiles}
