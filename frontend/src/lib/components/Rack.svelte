@@ -236,10 +236,11 @@
 		</button>
 		<button
 			id="confirm-play"
-			onclick={(e) => {
-				e.preventDefault();
+			onclick={async () => {
 				let tilesOnBoard = tiles.filter((tile) => tile.isOnBoard());
-				let result = playTiles(tilesOnBoard);
+				let result = await playTiles(tilesOnBoard, checkWordsValidity);
+
+				console.log('Result:', result);
 
 				if (result) {
 					let { words, points, playedTiles, scrabbleNotation } = result;
