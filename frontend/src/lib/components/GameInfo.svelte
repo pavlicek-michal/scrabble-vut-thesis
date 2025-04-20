@@ -125,7 +125,7 @@
 			{/if}
 		</div>
 	</div>
-	<div class="game-metadata">Kris Kros • Varianta PLUS • 20 minut</div>
+	<div class="game-metadata">Scrabble • Varianta PLUS</div>
 </section>
 
 <section id="mobile-score">
