@@ -3,7 +3,7 @@
 	import { draggingStore } from '$lib/stores/draggingStore.svelte.js';
 	import Tile from './Tile.svelte';
 
-	let { tiles, updateTiles } = $props();
+	let { tiles, updateTiles, justPlacedTileIds } = $props();
 
 	// Initialize board grid
 	const boardGrid = Array.from({ length: 15 }, (_, x) =>
@@ -66,13 +66,13 @@
 					role="button"
 					tabindex="0"
 				>
-					{#each tiles as tile}
+					{#each tiles as tile (tile.id)}
 						{#if parseInt(tile.getPosition().row) === parseInt(x) && parseInt(tile.getPosition().col) === parseInt(y)}
 							<Tile
 								letter={tile.getLetter()}
 								placed={true}
 								{tile}
-								justPlaced={tile.justPlaced}
+								justPlaced={justPlacedTileIds?.has(tile.id)}
 								{updateTiles}
 							/>
 						{/if}

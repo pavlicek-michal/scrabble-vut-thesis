@@ -310,6 +310,8 @@
 		// Process the server response
 		await processServerResponse(responseData, playedTiles);
 
+		updateTiles();
+
 		loading = false;
 	}
 
@@ -417,6 +419,15 @@
 		won = 'lost';
 	}
 
+	let justPlacedTileIds = $state(new Set());
+	function markAsJustPlaced(tileId) {
+		justPlacedTileIds.add(tileId);
+		justPlacedTileIds = justPlacedTileIds; // Trigger reactivity
+	}
+	function clearJustPlaced() {
+		justPlacedTileIds = new Set();
+	}
+
 	/**
 	 * Resets the "justPlaced" flag on all tiles
 	 */
@@ -425,6 +436,8 @@
 			tile.justPlaced = false;
 		});
 		tiles = [...tiles]; // Trigger Svelte reactivity
+
+		clearJustPlaced();
 	}
 
 	/**
@@ -724,6 +737,7 @@
 				setTile(currRow, currCol, letter);
 				tileInstance.place();
 				tileInstance.justPlaced = true;
+				markAsJustPlaced(tileInstance.id);
 				tiles.push(tileInstance);
 
 				// Update letter bag
@@ -735,6 +749,7 @@
 				tileInstance.place();
 				tileInstance.isJoker = true;
 				tileInstance.justPlaced = true;
+				markAsJustPlaced(tileInstance.id);
 				tiles.push(tileInstance);
 				jokers.push({ row: currRow, col: currCol });
 
@@ -801,7 +816,7 @@
 <main>
 	<div class="game-container">
 		<section class="gameplay-area">
-			<GameBoard tiles={placedTiles} {updateTiles} />
+			<GameBoard tiles={placedTiles} {updateTiles} {justPlacedTileIds} />
 			<Rack
 				tiles={tiles.filter((tile) => tile.isInRack() || tile.isOnBoard())}
 				{shuffleRackTiles}
