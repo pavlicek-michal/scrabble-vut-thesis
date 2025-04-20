@@ -15,14 +15,53 @@
 	import { page } from '$app/stores';
 	import GameOverDialog from '$lib/components/dialogs/GameOverDialog.svelte';
 	import ChooseJokerLetterDialog from '$lib/components/dialogs/ChooseJokerLetterDialog.svelte';
+	import { showToast } from '$lib/stores/toast.svelte.js';
 
 	let { data } = $props();
 
-	var dictionary = $state(null);
 	let ws = $state(null);
 
 	let won = $state(null);
 	let gameOverDialogMessage = $state('');
+
+	let loading = $state(false);
+	async function checkWordsValidity(words) {
+		loading = true;
+		try {
+			const response = await fetch(import.meta.env.VITE_RUST_SERVER + '/dictionary', {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({ words: words })
+			});
+
+			if (!response.ok) {
+				throw new Error('Network response was not ok ' + response.statusText);
+			}
+
+			const data = await response.json();
+			console.log('Dictionary response:', data);
+
+			if (data.invalid_words.length !== 0) {
+				showToast(
+					`Následující slova nejsou platná: ${data.invalid_words.map((word) => word.toUpperCase()).join(', ')}`,
+					{
+						type: 'error',
+						duration: 5000
+					}
+				);
+				return false;
+			}
+
+			return true;
+		} catch (error) {
+			console.error('There was a problem with the fetch operation:', error);
+			return false;
+		} finally {
+			loading = false;
+		}
+	}
 
 	onMount(() => {
 		const wsServer = import.meta.env.VITE_WS_SERVER;
@@ -202,20 +241,6 @@
 		}
 	}
 
-	onMount(() => {
-		// TODO: Do this loading sometime when the user can't notice it
-		fetch('combined.dic')
-			.then((response) => {
-				if (!response.ok) {
-					throw new Error('Network response was not ok ' + response.statusText);
-				}
-				return response.text();
-			})
-			.then((fileContent) => {
-				dictionary = new Set(fileContent.split('\n').map((word) => word.trim().toUpperCase()));
-			})
-			.catch((error) => console.error('There was a problem with the fetch operation:', error));
-	});
 	onDestroy(() => {
 		// close the WebSocket connection
 		if (ws) {
@@ -500,6 +525,15 @@
 	}
 </script>
 
+{#if loading}
+	<div class="overlay">
+		<div class="loading-spinner">
+			<div class="spinner"></div>
+			<p>Čekání na tah počítače...</p>
+		</div>
+	</div>
+{/if}
+
 {#if Object.values(openDialogs).some((dialog) => dialog)}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
@@ -544,13 +578,13 @@
 			<Rack
 				tiles={tiles.filter((tile) => tile.isInRack() || tile.isOnBoard())}
 				{shuffleRackTiles}
-				{dictionary}
 				{updatePlayerOneScoreRound}
 				{openDialog}
 				yourTurn={gameInfo.yourTurn}
 				{sendPlayToOpponent}
 				{toggleChooseJokerLetterDialog}
 				{updateTiles}
+				{checkWordsValidity}
 			/>
 		</section>
 
@@ -623,6 +657,49 @@
 		}
 		:global(body) {
 			overflow-y: auto;
+		}
+	}
+
+	/* Loading overlay styles */
+	.overlay {
+		position: fixed;
+		top: 0;
+		left: 0;
+		width: 100%;
+		height: 100%;
+		background-color: rgba(0, 0, 0, 0.5);
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		z-index: 1000;
+
+		color: #fff;
+	}
+
+	.loading-spinner {
+		background-color: var(--letter-green);
+		padding: 50px;
+		border-radius: 8px;
+		text-align: center;
+		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+	}
+
+	.spinner {
+		border: 4px solid #f3f3f3;
+		border-top: 4px solid var(--letter-green);
+		border-radius: 50%;
+		width: 40px;
+		height: 40px;
+		margin: 0 auto 15px auto;
+		animation: spin 1s linear infinite;
+	}
+
+	@keyframes spin {
+		0% {
+			transform: rotate(0deg);
+		}
+		100% {
+			transform: rotate(360deg);
 		}
 	}
 </style>
