@@ -104,7 +104,7 @@ bingo_prefix = {}
 # bingo suffix is a suffix of 7 or 8 letter word
 bingo_suffix = {}
 bingo_words = 0
-with open("../mentat/combined.dic", "r", encoding="utf-8") as czech_dict:
+with open("../mentat/plus.txt", "r", encoding="utf-8") as czech_dict:
     while word := czech_dict.readline().rstrip("\n"):
         word_count += 1
         word_index = 0
