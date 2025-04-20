@@ -23,6 +23,44 @@
 
 	let loading = $state(false);
 
+	async function checkWordsValidity(words) {
+		loading = true;
+		try {
+			const response = await fetch(import.meta.env.VITE_RUST_SERVER + '/dictionary', {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({ words: words })
+			});
+
+			if (!response.ok) {
+				throw new Error('Network response was not ok ' + response.statusText);
+			}
+
+			const data = await response.json();
+			console.log('Dictionary response:', data);
+
+			if (data.invalid_words.length !== 0) {
+				showToast(
+					`Následující slova nejsou platná: ${data.invalid_words.map((word) => word.toUpperCase()).join(', ')}`,
+					{
+						type: 'error',
+						duration: 5000
+					}
+				);
+				return false;
+			}
+
+			return true;
+		} catch (error) {
+			console.error('There was a problem with the fetch operation:', error);
+			return false;
+		} finally {
+			loading = false;
+		}
+	}
+
 	onMount(() => {
 		if (!$page.url.searchParams?.has('gameId')) {
 			$page.url.searchParams.set('gameId', gameId);
@@ -40,7 +78,7 @@
 		chooseJokerLetter: false
 	});
 
-	var dictionary = $state(null);
+	/* var dictionary = $state(null);
 	onMount(() => {
 		// TODO: Do this loading sometime when the user can't notice it
 		fetch('combined.dic')
@@ -54,7 +92,7 @@
 				dictionary = new Set(fileContent.split('\n').map((word) => word.trim().toUpperCase()));
 			})
 			.catch((error) => console.error('There was a problem with the fetch operation:', error));
-	});
+	}); */
 	onDestroy(() => {
 		createBoard();
 	});
@@ -748,13 +786,13 @@
 			<Rack
 				tiles={tiles.filter((tile) => tile.isInRack() || tile.isOnBoard())}
 				{shuffleRackTiles}
-				{dictionary}
 				{updatePlayerOneScoreRound}
 				{openDialog}
 				yourTurn={gameInfo.yourTurn}
 				{sendPlayToOpponent}
 				{toggleChooseJokerLetterDialog}
 				{updateTiles}
+				{checkWordsValidity}
 			/>
 		</section>
 

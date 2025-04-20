@@ -177,9 +177,9 @@ function doTilesConnect(tiles) {
 	return connects;
 }
 
-function isWordInDict(word, dictionary) {
+/* function isWordInDict(word, dictionary) {
 	return dictionary.has(word.toUpperCase());
-}
+} */
 
 export function isPlacementValid(tiles) {
 	if (tiles.length === 0) return false;
@@ -197,7 +197,7 @@ export function isPlacementValid(tiles) {
 	return empty && aligned && continuous && connects;
 }
 
-export function playTiles(tiles, dictionary) {
+export async function playTiles(tiles, checkWordsValidity) {
 	let playedTiles = []; // holds position and letter
 	for (let i = 0; i < tiles.length; i++) {
 		playedTiles.push({
@@ -221,7 +221,7 @@ export function playTiles(tiles, dictionary) {
 	// check if the words are in the dictionary
 	let { words, wordsCoords, scrabbleNotation } = findAllWords(scrabbleBoard, tiles);
 	let findAllWithJokers = findAllWords(scrabbleBoard, tiles, true);
-	for (let word of words) {
+	/* for (let word of words) {
 		if (!isWordInDict(word.toUpperCase(), dictionary)) {
 			showToast(`Slovo "${word.toUpperCase()}" není ve slovníku.`, {
 				type: 'error',
@@ -229,6 +229,11 @@ export function playTiles(tiles, dictionary) {
 			});
 			return false;
 		}
+	} */
+	let areWordsValid = await checkWordsValidity(words);
+	console.log('areWordsValid', areWordsValid);
+	if (!areWordsValid) {
+		return false;
 	}
 
 	// place the word on the board
