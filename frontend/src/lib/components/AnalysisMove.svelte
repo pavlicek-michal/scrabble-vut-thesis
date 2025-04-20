@@ -72,7 +72,7 @@
 			{:else if letter instanceof PlacedLetter}
 				<span class="letter-box already-on-board">{letter.letter.toUpperCase()}</span>
 			{:else if letter instanceof Blank}
-				<span class="letter-box blank">{letter.letter}</span>
+				<span class="letter-box blank user-added">{letter.letter}</span>
 			{/if}
 		{/each}
 	</td>
@@ -135,7 +135,23 @@
 		border-bottom: 4px solid var(--letter-green);
 	}
 	.blank {
-		color: red;
+		color: var(--letter-green);
+		position: relative;
+		z-index: 1;
+	}
+	.blank::before {
+		/* white circle in the middle*/
+		content: '';
+		display: block;
+		width: 24px;
+		height: 24px;
+		border-radius: 50%;
+		background-color: #fff;
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		transform: translate(-50%, -50%);
+		z-index: -1;
 	}
 
 	.center-align {

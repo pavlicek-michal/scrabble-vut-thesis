@@ -334,6 +334,14 @@
 		gap: 25px;
 	}
 
+	@media (max-width: 1400px) {
+		.game-container {
+			grid-template-columns: auto;
+			grid-template-rows: auto;
+			max-width: 100%;
+			gap: 10px;
+		}
+	}
 	@media (max-width: 767px) {
 		.game-container {
 			grid-template-columns: 1fr;
