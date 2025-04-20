@@ -399,8 +399,22 @@
 		loading = false;
 	}
 
-	function sendResign() {
-		goto('/');
+	async function resign() {
+		document.title = 'Skrebl: Zahrej si Scrabble!';
+
+		gameInfo.moveHistory.push({
+			order: gameInfo.moveHistory.length + 1,
+			player: userStore.nickname,
+			moveType: 'RESIGN'
+		});
+
+		gameInfo.yourTurn = false;
+		gameInfo.playerOne.pointsRound = 0;
+
+		// display losing dialog
+		gameOverDialogMessage = `Prohrál jsi!`;
+		openDialogs.gameOver = true;
+		won = 'lost';
 	}
 
 	/**
@@ -767,14 +781,19 @@
 			}
 		}}
 	>
-		<ResignDialog bind:isOpen={openDialogs.resign} {sendResign} />
+		<ResignDialog bind:isOpen={openDialogs.resign} sendResign={resign} />
 		<SkipDialog bind:isOpen={openDialogs.skip} sendSkip={sendPassToOpponent} />
 		<ExchangeDialog
 			bind:isOpen={openDialogs.exchange}
 			tiles={tiles.filter((tile) => tile.isInRack() || tile.isOnBoard())}
 			sendExchange={sendExchangeToOpponent}
 		/>
-		<GameOverDialog bind:isOpen={openDialogs.gameOver} {won} message={gameOverDialogMessage} />
+		<GameOverDialog
+			bind:isOpen={openDialogs.gameOver}
+			{won}
+			message={gameOverDialogMessage}
+			{gameId}
+		/>
 		<ChooseJokerLetterDialog bind:isOpen={openDialogs.chooseJokerLetter} {onLetterChosen} />
 	</div>
 {/if}

@@ -17,7 +17,7 @@
 	let currentRack = $derived(gameMoves ? gameMoves[currentMove]?.current_rack : {});
 	let turn = $state(false);
 
-	if (data.moves && data.moves[0].player_nickname == userStore.nickname) {
+	if (data.moves && data.moves[0]?.player_nickname == userStore.nickname) {
 		turn = true;
 	}
 
