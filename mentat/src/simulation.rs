@@ -40,13 +40,6 @@ pub struct RackLeaveInfo {
     pub total_average_score: usize,
 }
 
-#[derive(Clone, Debug)]
-pub struct RackLeaveInfo {
-    pub leave: HashMap<char, usize>,
-    pub times_seen: usize,
-    pub total_average_score: usize,
-}
-
 pub struct GameState<'a> {
     pub dictionary: &'a Dictionary,
     pub current_board: ScrabbleBoard<'a>,
@@ -54,6 +47,9 @@ pub struct GameState<'a> {
     pub scores: (usize, usize),
     pub turn: usize,
     pub letter_bag: Vec<char>,
+    pub game_length: usize,
+    pub rack_leaves: Vec<RackLeave>,
+    pub rack_leaves_map: StdHashMap<String, (usize, usize)>,
 }
 
 impl<'a> GameState<'a> {
@@ -86,6 +82,9 @@ impl<'a> GameState<'a> {
             scores,
             turn,
             letter_bag,
+            game_length: 0,
+            rack_leaves: vec![],
+            rack_leaves_map,
         }
     }
 }
@@ -840,8 +839,4 @@ pub fn simulate(dict: &Dictionary, num_of_games: usize) {
     println!("Average Player 1 score: {}", total_p1_score / num_of_games);
     println!("Average Player 2 score: {}", total_p2_score / num_of_games);
     println!("Average game length: {}", game_lengths / num_of_games);
-    println!(
-        "Average move score: {}",
-        (total_p1_score + total_p2_score) / game_lengths
-    );
 }
