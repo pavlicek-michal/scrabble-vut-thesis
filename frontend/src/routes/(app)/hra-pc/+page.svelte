@@ -23,21 +23,6 @@
 	let loading = $state(false);
 
 	onMount(() => {
-		document.addEventListener(
-			'touchmove',
-			function (e) {
-				e.preventDefault();
-			},
-			{ passive: false }
-		);
-
-		// For iOS Safari specific issues
-		document.addEventListener('gesturestart', function (e) {
-			e.preventDefault();
-		});
-	});
-
-	onMount(() => {
 		if (!$page.url.searchParams?.has('gameId')) {
 			$page.url.searchParams.set('gameId', gameId);
 			goto(`?${$page.url.searchParams.toString()}`);
@@ -793,9 +778,6 @@
 </main>
 
 <style>
-	:global(body) {
-		overflow-y: auto;
-	}
 	#dialogs {
 		display: flex;
 		justify-content: center;
@@ -889,9 +871,6 @@
 			display: flex;
 			flex-direction: column;
 			margin-top: 40px;
-		}
-		:global(body) {
-			overflow-y: auto;
 		}
 	}
 </style>

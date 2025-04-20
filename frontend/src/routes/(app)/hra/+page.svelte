@@ -25,21 +25,6 @@
 	let gameOverDialogMessage = $state('');
 
 	onMount(() => {
-		document.addEventListener(
-			'touchmove',
-			function (e) {
-				e.preventDefault();
-			},
-			{ passive: false }
-		);
-
-		// For iOS Safari specific issues
-		document.addEventListener('gesturestart', function (e) {
-			e.preventDefault();
-		});
-	});
-
-	onMount(() => {
 		const wsServer = import.meta.env.VITE_WS_SERVER;
 		ws = new WebSocket(
 			`${wsServer}/ws/game/${$page.url.searchParams.get('gameId')}/${userStore.id}/`
