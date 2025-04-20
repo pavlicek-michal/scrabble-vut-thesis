@@ -14,13 +14,13 @@
 	let {
 		tiles,
 		shuffleRackTiles,
-		dictionary,
 		updatePlayerOneScoreRound,
 		openDialog,
 		yourTurn,
 		sendPlayToOpponent,
 		toggleChooseJokerLetterDialog,
-		updateTiles
+		updateTiles,
+		checkWordsValidity
 	} = $props();
 
 	$effect(() => {
@@ -165,9 +165,11 @@
 		</button>
 		<button
 			id="confirm-play"
-			onclick={() => {
+			onclick={async () => {
 				let tilesOnBoard = tiles.filter((tile) => tile.isOnBoard());
-				let result = playTiles(tilesOnBoard, dictionary);
+				let result = await playTiles(tilesOnBoard, checkWordsValidity);
+
+				console.log('Result:', result);
 
 				if (result) {
 					let { words, points, playedTiles, scrabbleNotation } = result;
@@ -237,7 +239,7 @@
 			onclick={(e) => {
 				e.preventDefault();
 				let tilesOnBoard = tiles.filter((tile) => tile.isOnBoard());
-				let result = playTiles(tilesOnBoard, dictionary);
+				let result = playTiles(tilesOnBoard);
 
 				if (result) {
 					let { words, points, playedTiles, scrabbleNotation } = result;
