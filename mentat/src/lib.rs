@@ -26,8 +26,10 @@ pub struct ScrabblePlay {
     pub word: String,
     pub position: BoardPosition,
     pub score: usize,
+    pub value: f64,
     pub direction: Direction,
     pub joker_positions: JokerPositions,
+    pub rack_leave: Rack,
 }
 
 //                  letter, how many of them
@@ -55,7 +57,7 @@ pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
     let dict = load_dictionary(&config.dict_path);
     // let dict = Dictionary::gaddag();
 
-    simulate(&dict, 10000);
+    simulate(&dict, 1000);
 
     Ok(())
 }
