@@ -155,6 +155,8 @@ async fn find_moves(
             curr_pos.1 += 1;
         }
 
+        let rack_leave = rack.clone();
+
         let play = ScrabblePlay {
             word: notation_word,
             position: *pos,
@@ -221,6 +223,50 @@ async fn test_route(
     HttpResponse::Ok().body(format!("Word found: {}", dict.contains(&req.word)))
 }
 
+// First, let's define a request and response struct for the dictionary endpoint
+#[derive(Deserialize)]
+struct DictionaryRequest {
+    words: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct DictionaryResponse {
+    invalid_words: Vec<String>,
+    message: String,
+}
+
+// Now let's implement the dictionary endpoint handler
+#[post("/dictionary")]
+async fn dictionary_check(
+    dict: web::Data<Arc<Dictionary>>,
+    req: web::Json<DictionaryRequest>,
+) -> impl Responder {
+    // Check each word against the dictionary
+    let mut invalid_words = Vec::new();
+
+    for word in &req.words {
+        // Convert to uppercase as the dictionary seems to work with uppercase letters
+        let word_upper = word.to_uppercase();
+        if !dict.contains(&word_upper) {
+            invalid_words.push(word.clone());
+        }
+    }
+
+    // Create the response
+    let message = if invalid_words.is_empty() {
+        "All words are valid.".to_string()
+    } else {
+        format!("Found {} invalid words.", invalid_words.len())
+    };
+
+    let response = DictionaryResponse {
+        invalid_words,
+        message,
+    };
+
+    HttpResponse::Ok().json(response)
+}
+
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
     // Load configuration and dictionary
@@ -243,6 +289,7 @@ async fn main() -> std::io::Result<()> {
             .service(find_moves)
             .service(test_route)
             .service(simulate_moves)
+            .service(dictionary_check)
     })
     .bind(format!("0.0.0.0:{}", *PORT))?
     .run()
