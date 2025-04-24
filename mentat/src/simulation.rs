@@ -59,7 +59,7 @@ impl<'a> GameState<'a> {
         racks: (Rack, Rack),
         scores: (usize, usize),
         turn: usize,
-        rack_leaves: &'a Vec<RackLeaveInfo>,
+        rack_leaves_map: StdHashMap<String, (usize, usize)>,
     ) -> Self {
         let mut letter_bag = vec![
             'A', 'A', 'A', 'A', 'A', 'Á', 'Á', 'B', 'B', 'C', 'C', 'C', 'Č', 'D', 'D', 'D', 'Ď',
@@ -72,8 +72,6 @@ impl<'a> GameState<'a> {
 
         let mut rng = thread_rng();
         letter_bag.shuffle(&mut rng);
-
-        let rack_leaves_map = preprocess_rack_leaves(rack_leaves);
 
         GameState {
             dictionary,
@@ -98,7 +96,6 @@ pub fn preprocess_rack_leaves(
         let key = rack_to_string(&info.leave);
         lookup_map.insert(key, (info.times_seen, info.total_average_score));
     }
-
     println!("Finished preprocessing rack leaves");
 
     lookup_map
@@ -130,13 +127,20 @@ fn rack_to_string(rack: &HashMap<char, usize>) -> String {
 pub fn init_game<'a>(
     dict: &'a Dictionary,
     multiplier_board: &'a MultiplierBoard,
-    rack_leave_infos: &'a Vec<RackLeaveInfo>,
+    rack_leaves_map: &'a StdHashMap<String, (usize, usize)>,
 ) -> GameState<'a> {
     let board = ScrabbleBoard::new(dict, multiplier_board);
     let rack_1: Rack = HashMap::new();
     let rack_2: Rack = HashMap::new();
 
-    let mut game_state = GameState::new(dict, board, (rack_1, rack_2), (0, 0), 0, rack_leave_infos);
+    let mut game_state = GameState::new(
+        dict,
+        board,
+        (rack_1, rack_2),
+        (0, 0),
+        0,
+        rack_leaves_map.clone(),
+    );
 
     // generate racks for both players
     for _ in 0..7 {
@@ -166,7 +170,7 @@ pub fn init_game<'a>(
 }
 
 // Function works with GameState regardless of its lifetime parameter
-pub fn play_move(game_info: &mut GameState<'_>, player_move: &ScrabblePlay) {
+pub fn play_move(game_info: &mut GameState<'_>, player_move: &ScrabblePlay, fill_rack: bool) {
     // get player's rack whose turn it is
     let player_rack = if game_info.turn == 0 {
         // print word and score and rack
@@ -264,6 +268,10 @@ pub fn play_move(game_info: &mut GameState<'_>, player_move: &ScrabblePlay) {
     // println!("Rack leave: {:?}", rack_leave);
 
     // add to rack letters such that rack has 7 letters
+    if !fill_rack {
+        return;
+    }
+
     for _ in 0..used_tiles {
         if game_info.letter_bag.len() == 0 {
             break;
@@ -275,31 +283,6 @@ pub fn play_move(game_info: &mut GameState<'_>, player_move: &ScrabblePlay) {
             player_rack.insert(letter, 1);
         }
     }
-
-    if game_info.letter_bag.len() == 0 {
-        game_info.rack_leaves.push(RackLeave {
-            leave: HashMap::new(),
-            whos_turn: game_info.turn,
-            which_turn: game_info.rack_leaves.len(),
-            curr_score: 0,
-        });
-
-        return;
-    }
-
-    // note down current rack leave
-    let rack_leave = RackLeave {
-        leave: rack_leave,
-        whos_turn: game_info.turn,
-        which_turn: game_info.rack_leaves.len(),
-        curr_score: if game_info.turn == 0 {
-            game_info.scores.0
-        } else {
-            game_info.scores.1
-        },
-    };
-
-    game_info.rack_leaves.push(rack_leave.clone());
 }
 
 // this functions tries to find the rack leave in the rack_leaves.txt file
@@ -318,7 +301,188 @@ fn static_analysis(game_info: &mut GameState<'_>, plays: &mut [ScrabblePlay]) {
     }
 }
 
-pub fn play_best_play<'a, 'b>(game_info: &'a mut GameState<'b>) -> MoveType {
+fn monte_carlo(
+    game_info: &mut GameState<'_>,
+    top_plays: &mut [ScrabblePlay],
+    num_simulations: usize,
+) -> ScrabblePlay {
+    // Clone the original game state for restoration after simulations
+    let original_turn = game_info.turn;
+    let original_racks = game_info.racks.clone();
+    let original_scores = game_info.scores;
+    let original_board = game_info.current_board.clone();
+    let original_letter_bag = game_info.letter_bag.clone();
+
+    for play in top_plays.iter_mut() {
+        let mut total_score_diff = 0.0;
+
+        for _ in 0..num_simulations {
+            // Restore game state for this simulation
+            game_info.racks = original_racks.clone();
+            game_info.scores = original_scores;
+            game_info.turn = original_turn;
+            game_info.current_board = original_board.clone();
+            game_info.letter_bag = original_letter_bag.clone();
+
+            // 1. Simulate playing this move
+            play_move(game_info, play, false);
+
+            // Switch turn to opponent
+            let opponent_turn = 1 - original_turn;
+            game_info.turn = opponent_turn;
+
+            // 2. Generate opponent's random rack
+            // First, return opponent's tiles to letter bag
+            let opponent_rack = if opponent_turn == 0 {
+                game_info.racks.0.clone()
+            } else {
+                game_info.racks.1.clone()
+            };
+
+            let mut opponent_rack_flat = Vec::new();
+            for (ch, count) in opponent_rack.iter() {
+                for _ in 0..*count {
+                    opponent_rack_flat.push(*ch);
+                    game_info.letter_bag.push(*ch);
+                }
+            }
+
+            // Clear opponent's rack
+            if opponent_turn == 0 {
+                game_info.racks.0.clear();
+            } else {
+                game_info.racks.1.clear();
+            }
+
+            // Shuffle letter bag
+            use rand::seq::SliceRandom;
+            use rand::thread_rng;
+            let mut rng = thread_rng();
+            game_info.letter_bag.shuffle(&mut rng);
+
+            // Draw 7 random tiles for opponent (or as many as available)
+            let draw_count = std::cmp::min(7, game_info.letter_bag.len());
+            for _ in 0..draw_count {
+                let letter = game_info.letter_bag.pop().unwrap();
+                let opponent_rack = if opponent_turn == 0 {
+                    &mut game_info.racks.0
+                } else {
+                    &mut game_info.racks.1
+                };
+
+                if let Some(count) = opponent_rack.get_mut(&letter) {
+                    *count += 1;
+                } else {
+                    opponent_rack.insert(letter, 1);
+                }
+            }
+
+            // 3. Generate opponent's plays and apply static evaluation
+            let mut opponent_plays = generate_plays(game_info);
+            static_analysis(game_info, &mut opponent_plays);
+
+            // Sort opponent's plays by value
+            opponent_plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
+
+            // 4. Simulate opponent's best play if there are any
+            if !opponent_plays.is_empty() {
+                let best_opponent_play = opponent_plays.first().unwrap().clone();
+                play_move(game_info, &best_opponent_play, false);
+            }
+
+            // Switch turn back to original player
+            game_info.turn = original_turn;
+
+            // 5. Draw random tiles for us (or as many as available)
+            let mut our_rack = if original_turn == 0 {
+                game_info.racks.0.clone()
+            } else {
+                game_info.racks.1.clone()
+            };
+
+            // Shuffle letter bag
+            game_info.letter_bag.shuffle(&mut rng);
+
+            // Draw 7 random tiles for us (or as many as available)
+            let mut draw_count = std::cmp::min(7, game_info.letter_bag.len());
+            if draw_count > our_rack.len() {
+                draw_count -= our_rack.len();
+            } else {
+                draw_count = 0;
+            }
+            for _ in 0..draw_count {
+                let letter = game_info.letter_bag.pop().unwrap();
+
+                if let Some(count) = our_rack.get_mut(&letter) {
+                    *count += 1;
+                } else {
+                    our_rack.insert(letter, 1);
+                }
+            }
+
+            // 6. Generate our follow-up plays and apply static evaluation
+            let mut our_plays = generate_plays(game_info);
+            static_analysis(game_info, &mut our_plays);
+
+            // Sort our plays by value
+            our_plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
+
+            // 7. Simulate our best follow-up play if there are any
+            if !our_plays.is_empty() {
+                let best_our_play = our_plays.first().unwrap().clone();
+                play_move(game_info, &best_our_play, false);
+            }
+
+            // 8. Calculate score difference
+            let our_final_score = if original_turn == 0 {
+                game_info.scores.0
+            } else {
+                game_info.scores.1
+            };
+
+            let opponent_final_score = if original_turn == 0 {
+                game_info.scores.1
+            } else {
+                game_info.scores.0
+            };
+
+            // add rack leave value to our score
+            let our_rack_leave_score = game_info.rack_leaves_map.get(&rack_to_string(&our_rack));
+            if let Some(&(times_seen, total_score)) = our_rack_leave_score {
+                let average_score = total_score as f64 / times_seen as f64;
+                game_info.scores.0 += average_score as usize;
+            }
+
+            // The overall score differential
+            let score_diff = our_final_score as isize - opponent_final_score as isize;
+
+            total_score_diff += score_diff as f64;
+        }
+
+        // 9. Update play's value based on average score difference
+        let avg_score_diff = total_score_diff / num_simulations as f64;
+        play.value = avg_score_diff;
+    }
+
+    // Restore original game state
+    game_info.racks = original_racks;
+    game_info.scores = original_scores;
+    game_info.turn = original_turn;
+    game_info.current_board = original_board;
+    game_info.letter_bag = original_letter_bag;
+
+    // Re-sort plays by updated value
+    top_plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
+
+    println!("Top plays after Monte Carlo simulation:");
+    for play in top_plays.iter() {
+        println!("Play: {}, Value: {}", play.word, play.value);
+    }
+
+    return top_plays[0].clone();
+}
+
+fn generate_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePlay> {
     let mut plays: Vec<ScrabblePlay> = vec![];
     let mut generated_words: Vec<(String, BoardPosition, JokerPositions)> = vec![];
 
@@ -505,22 +669,41 @@ pub fn play_best_play<'a, 'b>(game_info: &'a mut GameState<'b>) -> MoveType {
     // transpose board back
     game_info.current_board = game_info.current_board.transpose();
 
+    return plays;
+}
+
+pub fn play_best_play<'a, 'b>(game_info: &'a mut GameState<'b>) -> MoveType {
+    let mut plays = generate_plays(game_info);
+
     static_analysis(game_info, &mut plays);
+
+    let mut top_plays = Vec::new();
+    // sort plays by value
+    plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
+    // get top n plays
+    for i in 0..5 {
+        if i >= plays.len() {
+            break;
+        }
+        top_plays.push(plays[i].clone());
+    }
+
+    println!("Top plays before Monte Carlo simulation:");
+    for play in top_plays.iter() {
+        println!("Play: {}, Value: {}", play.word, play.value);
+    }
 
     game_info.game_length += 1;
 
     // clone best play
     if plays.len() > 0 {
         let best_play = if game_info.turn == 0 {
+            let top_play = monte_carlo(game_info, &mut top_plays, 100);
             println!(
                 "Player 1 played word {} with score: {}",
-                plays[0].word, plays[0].score
+                top_play.word, top_play.score
             );
-            plays
-                .iter()
-                .max_by(|a, b| a.score.cmp(&b.score))
-                .unwrap()
-                .clone()
+            top_play
         } else {
             println!(
                 "Player 2 played word {} with score: {}",
@@ -532,7 +715,7 @@ pub fn play_best_play<'a, 'b>(game_info: &'a mut GameState<'b>) -> MoveType {
                 .unwrap()
                 .clone()
         };
-        play_move(game_info, &best_play);
+        play_move(game_info, &best_play, true);
 
         // if player used all letters, game ends and they get all points from opponent's rack
         if game_info.racks.0.len() == 0 || game_info.racks.1.len() == 0 {
@@ -630,91 +813,6 @@ pub fn play_best_play<'a, 'b>(game_info: &'a mut GameState<'b>) -> MoveType {
     }
 }
 
-pub fn merge_rack_leaves(
-    rack_leaves_infos: &mut Vec<RackLeaveInfo>,
-    rack_leaves: &Vec<RackLeave>,
-    final_score: (usize, usize),
-) {
-    // for each rack_leave in rack_leaves calculate what is the score between its current_score and the final
-    // then update infos based on the result
-    for rack_leave in rack_leaves.iter() {
-        if rack_leave.leave.len() == 0 {
-            continue;
-        }
-        let mut count = 0;
-        for (_, value) in rack_leave.leave.iter() {
-            count += value;
-        }
-        if count > 3 {
-            continue;
-        }
-
-        let mut found = false;
-        for rack_leave_info in rack_leaves_infos.iter_mut() {
-            if rack_leave.leave == rack_leave_info.leave {
-                found = true;
-                rack_leave_info.times_seen += 1;
-
-                // average is calculcated by (final_score - current_score) / ((total_turns - which_turn) / 2)
-                let mut total_average_score = 0;
-                let divisor = ((rack_leaves.len() - rack_leave.which_turn) / 2).max(1);
-
-                if rack_leave.whos_turn == 0 {
-                    if rack_leave.curr_score > final_score.0 {
-                        println!("What the fuck: {:?}", rack_leave);
-                        total_average_score += 0;
-                    } else {
-                        total_average_score += (final_score.0 - rack_leave.curr_score) / divisor;
-                    }
-                } else {
-                    if rack_leave.curr_score > final_score.1 {
-                        println!("What the fuck: {:?}", rack_leave);
-                        total_average_score += 0;
-                    } else {
-                        total_average_score += (final_score.1 - rack_leave.curr_score) / divisor;
-                    }
-                }
-                rack_leave_info.total_average_score += total_average_score;
-            }
-        }
-        if !found {
-            let mut total_average_score = 0;
-            let divisor = ((rack_leaves.len() - rack_leave.which_turn) / 2).max(1);
-
-            if rack_leave.whos_turn == 0 {
-                if rack_leave.curr_score > final_score.0 {
-                    println!("What the fuck: {:?}", rack_leave);
-                    total_average_score += 0;
-                } else {
-                    total_average_score += (final_score.0 - rack_leave.curr_score) / divisor;
-                }
-            } else {
-                if rack_leave.curr_score > final_score.1 {
-                    println!("What the fuck2: {:?}", rack_leave);
-                    total_average_score += 0;
-                } else {
-                    total_average_score += (final_score.1 - rack_leave.curr_score) / divisor;
-                }
-            }
-            /* println!(
-                "Rack leave: {:?}, current_score: {}, which_turn: {}, total_turns: {} divisor: {}",
-                rack_leave.leave,
-                rack_leave.curr_score,
-                rack_leave.which_turn,
-                rack_leaves.len(),
-                divisor
-            ); */
-
-            let info = RackLeaveInfo {
-                leave: rack_leave.leave.clone(),
-                times_seen: 1,
-                total_average_score,
-            };
-            rack_leaves_infos.push(info);
-        }
-    }
-}
-
 fn load_rack_leaves() -> Vec<RackLeaveInfo> {
     // load rack_leaves from file "rack_leaves.txt"
     let mut rack_leave_infos: Vec<RackLeaveInfo> = vec![];
@@ -774,6 +872,8 @@ fn load_rack_leaves() -> Vec<RackLeaveInfo> {
 
 pub fn simulate(dict: &Dictionary, num_of_games: usize) {
     let multiplier_board = create_multiplier_board();
+    let rack_leave_infos = load_rack_leaves();
+    let rack_leaves_map = preprocess_rack_leaves(&rack_leave_infos);
 
     let mut pass_count = 0;
     let mut p1_wins = 0;
@@ -783,11 +883,9 @@ pub fn simulate(dict: &Dictionary, num_of_games: usize) {
     let mut total_p2_score = 0;
     let mut game_lengths = 0;
 
-    let rack_leave_infos = load_rack_leaves();
-
     // simulate 100 games
     for n in 0..num_of_games {
-        let mut game_state: GameState = init_game(&dict, &multiplier_board, &rack_leave_infos);
+        let mut game_state: GameState = init_game(&dict, &multiplier_board, &rack_leaves_map);
         let mut m = 0;
         loop {
             m += 1;
