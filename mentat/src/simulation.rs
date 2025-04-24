@@ -1,7 +1,10 @@
+use core::f64;
 use std::{
+    cmp::Ordering,
     collections::HashMap,
     fs::File,
     io::{BufRead, BufReader, Write},
+    process::exit,
 };
 
 use crate::{
@@ -101,7 +104,7 @@ pub fn preprocess_rack_leaves(
     lookup_map
 }
 
-// Add this function to convert rack to string key
+// function to convert rack to string key
 fn rack_to_string(rack: &HashMap<char, usize>) -> String {
     let mut chars: Vec<(char, usize)> = rack.iter().map(|(&k, &v)| (k, v)).collect();
     chars.sort_by_key(|&(k, _)| k);
@@ -121,6 +124,21 @@ fn rack_to_string(rack: &HashMap<char, usize>) -> String {
     }
 
     result.push('}');
+    result
+}
+
+// function to convert rack dict to a string of chars
+fn rack_to_char_string(rack: &HashMap<char, usize>) -> String {
+    // for example {'A': 5, 'B': 2} -> AAAAABB
+    let mut chars: Vec<(char, usize)> = rack.iter().map(|(&k, &v)| (k, v)).collect();
+    chars.sort_by_key(|&(k, _)| k);
+
+    let mut result = String::new();
+    for (ch, count) in chars.iter() {
+        for _ in 0..*count {
+            result.push(*ch);
+        }
+    }
     result
 }
 
@@ -297,6 +315,53 @@ fn static_analysis(game_info: &mut GameState<'_>, plays: &mut [ScrabblePlay]) {
             let average_score = total_score as f64 / times_seen as f64;
             let diff = average_score - MEDIAN_VALUE;
             play.value += diff * 2.0; // favor good rack leaves more that bad rack leaves
+        } else {
+            // if rack leave is empty, don't add any points
+            if play.rack_leave.is_empty() {
+                continue;
+            }
+
+            let rack_string = rack_to_char_string(&play.rack_leave);
+
+            // Joker should be only used for plays with high value
+            if rack_string.contains('*') {
+                play.value += 22.0;
+            }
+
+            // check vowels to consonants ratio
+            let mut vowels = 0;
+            let mut consonants = 0;
+
+            let vowel_chars = [
+                'A', 'Á', 'E', 'É', 'I', 'Í', 'O', 'Ó', 'U', 'Ú', 'Ů', 'Y', 'Ý',
+            ];
+            for letter in rack_string.chars() {
+                if letter == '*' {
+                    continue;
+                }
+                if vowel_chars.contains(&letter) {
+                    vowels += 1;
+                } else {
+                    consonants += 1;
+                }
+            }
+
+            if vowels == 0 && consonants == 0 {
+                continue;
+            }
+
+            // ideal ratio is 40 % vowels to 60 % consonants
+            // max added points for great vowel to constant ratio is 5
+            // min added points for bad vowel to constant ratio is -5
+
+            let ratio = (vowels as f64) / (consonants + vowels) as f64;
+
+            let distance_from_ideal = ratio - 0.4;
+            let adjustment = 5.0 * (1.0 - (distance_from_ideal * distance_from_ideal / 0.16));
+
+            if !adjustment.is_nan() {
+                play.value += adjustment;
+            }
         }
     }
 }
@@ -313,10 +378,15 @@ fn monte_carlo(
     let original_board = game_info.current_board.clone();
     let original_letter_bag = game_info.letter_bag.clone();
 
+    let mut n = 0;
+
+    let mut best_play_value_so_far = f64::MIN;
     for play in top_plays.iter_mut() {
         let mut total_score_diff = 0.0;
+        n += 1;
+        println!("trying play#{}: {}", n, play.word);
 
-        for _ in 0..num_simulations {
+        for sim_num in 0..num_simulations {
             // Restore game state for this simulation
             game_info.racks = original_racks.clone();
             game_info.scores = original_scores;
@@ -457,11 +527,39 @@ fn monte_carlo(
             let score_diff = our_final_score as isize - opponent_final_score as isize;
 
             total_score_diff += score_diff as f64;
+
+            // if after 50 simulations, the play is significantly worse than the best play so far, break
+            let avg_score_diff_so_far = total_score_diff / (sim_num + 1) as f64;
+            if sim_num > 100 && avg_score_diff_so_far < best_play_value_so_far - 10.0 {
+                println!(
+                    "----Play {} is significantly worse than best play so far, breaking early",
+                    play.word
+                );
+                break;
+            } else if sim_num > 75 && avg_score_diff_so_far < best_play_value_so_far - 15.0 {
+                println!(
+                    "----Play {} is significantly worse than best play so far, breaking early",
+                    play.word
+                );
+                break;
+            } else if sim_num > 50 && avg_score_diff_so_far < best_play_value_so_far - 25.0 {
+                println!(
+                    "----Play {} is significantly worse than best play so far, breaking early",
+                    play.word
+                );
+                break;
+            }
         }
 
         // 9. Update play's value based on average score difference
         let avg_score_diff = total_score_diff / num_simulations as f64;
         play.value = avg_score_diff;
+
+        println!("Play: {}, Score Diff: {}", play.word, avg_score_diff);
+
+        if avg_score_diff > best_play_value_so_far {
+            best_play_value_so_far = avg_score_diff;
+        }
     }
 
     // Restore original game state
@@ -675,40 +773,66 @@ fn generate_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePlay>
 pub fn play_best_play<'a, 'b>(game_info: &'a mut GameState<'b>) -> MoveType {
     let mut plays = generate_plays(game_info);
 
+    /*
     static_analysis(game_info, &mut plays);
 
-    let mut top_plays = Vec::new();
-    // sort plays by value
-    plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
-    // get top n plays
-    for i in 0..5 {
-        if i >= plays.len() {
-            break;
-        }
-        top_plays.push(plays[i].clone());
-    }
+       let mut top_plays = Vec::new();
+       // sort plays by value
 
-    println!("Top plays before Monte Carlo simulation:");
-    for play in top_plays.iter() {
-        println!("Play: {}, Value: {}", play.word, play.value);
-    }
+       plays.sort_by(|a, b| {
+           b.value
+               .partial_cmp(&a.value)
+               // if a.value is NaN, b is bigger
+               // if b.value is Nan, a is bigger
+               .unwrap_or_else(|| a.value.partial_cmp(&b.value).unwrap())
+       });
 
+       // in the first move of the game, many of the plays are the same, only the position is different
+       // so we need to filter them out to save time
+       if game_info.game_length == 0 {
+           let mut top_plays_count = 0;
+           let mut index = 0;
+
+           loop {
+               if index >= plays.len() || top_plays_count >= 10 {
+                   break;
+               }
+
+               // only consider plays that are Horizontal and the col is <= 7
+               if plays[index].direction == Direction::Horizontal && plays[index].position.1 <= 7 {
+                   top_plays.push(plays[index].clone());
+                   top_plays_count += 1;
+               }
+
+               index += 1;
+           }
+       } else {
+           for i in 0..10 {
+               if i >= plays.len() {
+                   break;
+               }
+               top_plays.push(plays[i].clone());
+           }
+       }
+    */
     game_info.game_length += 1;
 
     // clone best play
     if plays.len() > 0 {
         let best_play = if game_info.turn == 0 {
-            let top_play = monte_carlo(game_info, &mut top_plays, 100);
+            /* let top_play = monte_carlo(game_info, &mut top_plays, 200);
             println!(
                 "Player 1 played word {} with score: {}",
                 top_play.word, top_play.score
             );
-            top_play
+            top_play */
+
+            plays
+                .iter()
+                .max_by(|a, b| a.score.cmp(&b.score))
+                .unwrap()
+                .clone()
         } else {
-            println!(
-                "Player 2 played word {} with score: {}",
-                plays[0].word, plays[0].score
-            );
             plays
                 .iter()
                 .max_by(|a, b| a.score.cmp(&b.score))
@@ -883,12 +1007,17 @@ pub fn simulate(dict: &Dictionary, num_of_games: usize) {
     let mut total_p2_score = 0;
     let mut game_lengths = 0;
 
+    let mut starting_player = 0;
+
     // simulate 100 games
     for n in 0..num_of_games {
         let mut game_state: GameState = init_game(&dict, &multiplier_board, &rack_leaves_map);
-        let mut m = 0;
+        game_state.turn = starting_player;
+        starting_player = 1 - starting_player; // alternate starting player
+
+        let mut curr_game_length = 0;
         loop {
-            m += 1;
+            curr_game_length += 1;
             let result = play_best_play(&mut game_state);
             let mut game_over = false;
 
@@ -897,11 +1026,9 @@ pub fn simulate(dict: &Dictionary, num_of_games: usize) {
                     pass_count = 0;
                 }
                 MoveType::Exchange => {
-                    println!("Player {} exchanged letters", game_state.turn + 1);
                     pass_count += 1;
                 }
                 MoveType::Pass => {
-                    println!("Player {} passed", game_state.turn + 1);
                     pass_count += 1;
                 }
                 MoveType::GameOver => {
@@ -909,7 +1036,7 @@ pub fn simulate(dict: &Dictionary, num_of_games: usize) {
                 }
             }
             if pass_count >= 3 || game_over {
-                println!("GAME {} OVER", n + 1);
+                println!("GAME {} OVER, scores: {:?}", n + 1, game_state.scores);
                 /* println!("Player 1 score: {}", game_state.scores.0);
                 println!("Player 2 score: {}", game_state.scores.1);
                 println!("Player 1 rack: {:?}", game_state.racks.0);
@@ -928,6 +1055,8 @@ pub fn simulate(dict: &Dictionary, num_of_games: usize) {
                 break;
             }
         }
+
+        game_lengths += curr_game_length;
     }
 
     println!("------------------------------------------");
