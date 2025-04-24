@@ -149,7 +149,7 @@ pub struct ScrabbleBoard<'a> {
     multiplier_board: &'a MultiplierBoard,
 }
 
-#[derive(Serialize, Clone, Debug, Copy)]
+#[derive(Serialize, Clone, Debug, Copy, PartialEq)]
 pub enum Direction {
     Horizontal,
     Vertical,
