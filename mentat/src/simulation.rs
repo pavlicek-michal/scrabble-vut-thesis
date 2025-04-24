@@ -283,8 +283,6 @@ pub fn play_move(game_info: &mut GameState<'_>, player_move: &ScrabblePlay, fill
         }
     }
 
-    // println!("Rack leave: {:?}", rack_leave);
-
     // add to rack letters such that rack has 7 letters
     if !fill_rack {
         return;
@@ -581,6 +579,164 @@ fn monte_carlo(
 }
 
 fn generate_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePlay> {
+}
+
+fn minimax<'a, 'b>(
+    game_state: &'a mut GameState<'b>,
+    depth: usize,
+    alpha: isize,
+    beta: isize,
+    maximizing_player: bool,
+) -> (Option<ScrabblePlay>, isize) {
+    // Base case: if we've reached maximum depth or the game is over
+    if depth == 0 || game_state.racks.0.is_empty() || game_state.racks.1.is_empty() {
+        return (None, evaluate_position(game_state));
+    }
+
+    // Determine whose turn it is for generating moves
+    let original_turn = game_state.turn;
+    game_state.turn = if maximizing_player { 0 } else { 1 };
+
+    // Get all possible plays for the current player
+    let plays = get_all_plays(game_state);
+
+    // only take into account the first 5 plays
+    let plays = if plays.len() > 5 {
+        plays[0..5].to_vec()
+    } else {
+        plays
+    };
+
+    // Restore the original turn
+    game_state.turn = original_turn;
+
+    // If no plays are available, player must pass
+    if plays.is_empty() {
+        // Simulate pass and continue search with next player
+        let mut next_game_state = clone_game_state(game_state);
+        next_game_state.turn = 1 - next_game_state.turn;
+        let (_, eval) = minimax(
+            &mut next_game_state,
+            depth - 1,
+            alpha,
+            beta,
+            !maximizing_player,
+        );
+        return (None, eval);
+    }
+
+    if maximizing_player {
+        let mut max_eval = isize::MIN;
+        let mut best_move = None;
+
+        for play in plays {
+            // Create a new game state to simulate this move
+            let mut next_game_state = clone_game_state(game_state);
+
+            // Apply move and switch turns
+            play_move(&mut next_game_state, &play);
+            next_game_state.turn = 1 - next_game_state.turn;
+
+            // Recursively evaluate the resulting position
+            let (_, eval) = minimax(&mut next_game_state, depth - 1, alpha, beta, false);
+
+            // Update best move if needed
+            if eval > max_eval {
+                max_eval = eval;
+                best_move = Some(play.clone());
+            }
+
+            // Alpha-beta pruning
+            let alpha = alpha.max(eval);
+            if beta <= alpha {
+                break; // Beta cutoff
+            }
+        }
+
+        return (best_move, max_eval);
+    } else {
+        let mut min_eval = isize::MAX;
+        let mut best_move = None;
+
+        for play in plays {
+            // Create a new game state to simulate this move
+            let mut next_game_state = clone_game_state(game_state);
+
+            // Apply move and switch turns
+            play_move(&mut next_game_state, &play);
+            next_game_state.turn = 1 - next_game_state.turn;
+
+            // Recursively evaluate the resulting position
+            let (_, eval) = minimax(&mut next_game_state, depth - 1, alpha, beta, true);
+
+            // Update best move if needed
+            if eval < min_eval {
+                min_eval = eval;
+                best_move = Some(play.clone());
+            }
+
+            // Alpha-beta pruning
+            let beta = beta.min(eval);
+            if beta <= alpha {
+                break; // Alpha cutoff
+            }
+        }
+
+        return (best_move, min_eval);
+    }
+}
+
+// Evaluate the board position from Player 0's perspective
+fn evaluate_position(game_state: &GameState) -> isize {
+    // Basic score differential
+    let score_diff = game_state.scores.0 as isize - game_state.scores.1 as isize;
+
+    // If the game is over, add the remaining tile values
+    if game_state.racks.0.is_empty() {
+        // Player 0 has gone out, add the value of player 1's remaining tiles
+        let rack_1_value = calculate_rack_value(&game_state.racks.1);
+        return score_diff + rack_1_value;
+    } else if game_state.racks.1.is_empty() {
+        // Player 1 has gone out, subtract the value of player 0's remaining tiles
+        let rack_0_value = calculate_rack_value(&game_state.racks.0);
+        return score_diff - rack_0_value;
+    }
+
+    score_diff
+}
+
+// Calculate the point value of letters in a rack
+fn calculate_rack_value(rack: &HashMap<char, usize>) -> isize {
+    let mut value = 0;
+    for (letter, count) in rack {
+        if letter == &'*' {
+            continue; // Skip jokers in valuation
+        }
+
+        let letter_value = LETTER_VALUES
+            .iter()
+            .find(|(ch, _)| *ch == letter.to_uppercase().next().unwrap())
+            .map_or(0, |(_, v)| *v as isize);
+
+        value += letter_value * (*count as isize);
+    }
+    value
+}
+
+// Create a clone of the game state for simulation
+fn clone_game_state<'a, 'b>(game_state: &'a GameState<'b>) -> GameState<'b> {
+    GameState {
+        dictionary: game_state.dictionary,
+        current_board: game_state.current_board.clone(), // This requires a Clone implementation
+        racks: (game_state.racks.0.clone(), game_state.racks.1.clone()),
+        scores: game_state.scores,
+        turn: game_state.turn,
+        letter_bag: game_state.letter_bag.clone(),
+        rack_leaves: Vec::new(),
+    }
+}
+
+fn get_all_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePlay> {
     let mut plays: Vec<ScrabblePlay> = vec![];
     let mut generated_words: Vec<(String, BoardPosition, JokerPositions)> = vec![];
 
@@ -817,6 +973,96 @@ pub fn play_best_play<'a, 'b>(game_info: &'a mut GameState<'b>) -> MoveType {
     */
     game_info.game_length += 1;
 
+    return plays;
+}
+
+fn count_total_tiles(rack1: &HashMap<char, usize>, rack2: &HashMap<char, usize>) -> usize {
+    let mut count = 0;
+    for (_, num) in rack1.iter() {
+        count += num;
+    }
+    for (_, num) in rack2.iter() {
+        count += num;
+    }
+    count
+}
+
+// Function works with GameState regardless of its lifetime parameter
+pub fn play_best_play<'a, 'b>(game_info: &'a mut GameState<'b>) -> MoveType {
+    if game_info.letter_bag.is_empty() && game_info.turn == 0 {
+        // Set depth based on remaining tiles (deeper search for fewer tiles)
+        let total_tiles_remaining = count_total_tiles(&game_info.racks.0, &game_info.racks.1);
+        let depth = if total_tiles_remaining <= 7 {
+            total_tiles_remaining + 1 // Search to end of game
+        } else {
+            6 // Default search depth for larger positions
+        };
+
+        println!("Calling minimax with depth {}", depth);
+        // Use minimax to find best move
+        let (best_move_option, eval) = minimax(
+            game_info,
+            depth,
+            isize::MIN,
+            isize::MAX,
+            game_info.turn == 0,
+        );
+
+        // get all moves here
+        let all_moves = get_all_plays(game_info);
+
+        if let Some(best_play) = best_move_option {
+            // check if most scoring move is the same as best play
+            println!("Best move score: {:?}", all_moves[0]);
+            println!("Best play: {:?}", best_play);
+
+            play_move(game_info, &best_play);
+
+            // Check if game is over
+            if game_info.racks.0.is_empty() || game_info.racks.1.is_empty() {
+                let (current_player_score, other_player_score) = match game_info.turn {
+                    0 => (&mut game_info.scores.0, &mut game_info.scores.1),
+                    _ => (&mut game_info.scores.1, &mut game_info.scores.0),
+                };
+
+                let opponent_rack = if game_info.turn == 0 {
+                    &game_info.racks.1
+                } else {
+                    &game_info.racks.0
+                };
+
+                for (letter, count) in opponent_rack.iter() {
+                    if letter == &'*' {
+                        continue;
+                    }
+                    let value = LETTER_VALUES
+                        .iter()
+                        .find(|(ch, _)| *ch == letter.to_uppercase().next().unwrap())
+                        .map_or(0, |(_, value)| *value as usize * count);
+
+                    *current_player_score += value;
+
+                    *other_player_score = if *other_player_score > value {
+                        *other_player_score - value
+                    } else {
+                        0 // Avoid negative scores
+                    };
+                }
+
+                return MoveType::GameOver;
+            }
+
+            // Change turn
+            game_info.turn = 1 - game_info.turn;
+            return MoveType::PlaceWord(best_play);
+        } else {
+            // No valid moves, pass
+            game_info.turn = 1 - game_info.turn;
+            return MoveType::Pass;
+        }
+    } else {
+        let plays = get_all_plays(game_info);
+
     // clone best play
     if plays.len() > 0 {
         let best_play = if game_info.turn == 0 {
@@ -841,42 +1087,42 @@ pub fn play_best_play<'a, 'b>(game_info: &'a mut GameState<'b>) -> MoveType {
         };
         play_move(game_info, &best_play, true);
 
-        // if player used all letters, game ends and they get all points from opponent's rack
-        if game_info.racks.0.len() == 0 || game_info.racks.1.len() == 0 {
-            let (current_player_score, other_player_score) = match game_info.turn {
-                0 => (&mut game_info.scores.0, &mut game_info.scores.1),
-                _ => (&mut game_info.scores.1, &mut game_info.scores.0),
-            };
+            // if player used all letters, game ends and they get all points from opponent's rack
+            if game_info.racks.0.len() == 0 || game_info.racks.1.len() == 0 {
+                let (current_player_score, other_player_score) = match game_info.turn {
+                    0 => (&mut game_info.scores.0, &mut game_info.scores.1),
+                    _ => (&mut game_info.scores.1, &mut game_info.scores.0),
+                };
 
-            let opponent_rack = if game_info.turn == 0 {
-                &game_info.racks.1
-            } else {
-                &game_info.racks.0
-            };
+                let opponent_rack = if game_info.turn == 0 {
+                    &game_info.racks.1
+                } else {
+                    &game_info.racks.0
+                };
 
-            for (letter, count) in opponent_rack.iter() {
-                if letter == &'*' {
-                    continue;
+                for (letter, count) in opponent_rack.iter() {
+                    if letter == &'*' {
+                        continue;
+                    }
+                    // use LETTER_VALUES
+                    let value = LETTER_VALUES
+                        .iter()
+                        .find(|(ch, _)| *ch == letter.to_uppercase().next().unwrap())
+                        .map_or(0, |(_, value)| *value as usize * count);
+
+                    *current_player_score += value;
+                    *other_player_score -= value;
                 }
-                // use LETTER_VALUES
-                let value = LETTER_VALUES
-                    .iter()
-                    .find(|(ch, _)| *ch == letter.to_uppercase().next().unwrap())
-                    .map_or(0, |(_, value)| *value as usize * count);
 
-                *current_player_score += value;
-                *other_player_score -= value;
+                return MoveType::GameOver;
             }
 
-            return MoveType::GameOver;
-        }
-
-        // change turn
-        if game_info.turn == 0 {
-            game_info.turn = 1;
-        } else {
-            game_info.turn = 0;
-        }
+            // change turn
+            if game_info.turn == 0 {
+                game_info.turn = 1;
+            } else {
+                game_info.turn = 0;
+            }
 
         MoveType::PlaceWord(best_play)
     } else {
@@ -888,33 +1134,43 @@ pub fn play_best_play<'a, 'b>(game_info: &'a mut GameState<'b>) -> MoveType {
             };
             let mut letters_to_remove = Vec::new();
 
-            // find which letters to exchange
-            for (letter, count) in player_rack.iter() {
-                for _ in 0..*count {
-                    letters_to_remove.push(*letter);
+                // find which letters to exchange
+                for (letter, count) in player_rack.iter() {
+                    for _ in 0..*count {
+                        letters_to_remove.push(*letter);
+                    }
                 }
-            }
 
-            // exchange letters in rack
-            for letter in &letters_to_remove {
-                player_rack.remove(letter);
+                // exchange letters in rack
+                for letter in &letters_to_remove {
+                    player_rack.remove(letter);
 
-                let new_letter = game_info.letter_bag.pop().unwrap();
-                if let Some(count) = player_rack.get_mut(&new_letter) {
-                    *count += 1;
+                    let new_letter = game_info.letter_bag.pop().unwrap();
+                    if let Some(count) = player_rack.get_mut(&new_letter) {
+                        *count += 1;
+                    } else {
+                        player_rack.insert(new_letter, 1);
+                    }
+                }
+
+                // add letters to letter bag
+                for letter in letters_to_remove {
+                    game_info.letter_bag.push(letter);
+                }
+
+                // shuffle the letter bag
+                let mut rng = thread_rng();
+                game_info.letter_bag.shuffle(&mut rng);
+
+                // change turns
+                if game_info.turn == 0 {
+                    game_info.turn = 1;
                 } else {
-                    player_rack.insert(new_letter, 1);
+                    game_info.turn = 0;
                 }
-            }
 
-            // add letters to letter bag
-            for letter in letters_to_remove {
-                game_info.letter_bag.push(letter);
+                return MoveType::Exchange;
             }
-
-            // shuffle the letter bag
-            let mut rng = thread_rng();
-            game_info.letter_bag.shuffle(&mut rng);
 
             // change turns
             if game_info.turn == 0 {
@@ -922,16 +1178,6 @@ pub fn play_best_play<'a, 'b>(game_info: &'a mut GameState<'b>) -> MoveType {
             } else {
                 game_info.turn = 0;
             }
-
-            return MoveType::Exchange;
-        }
-
-        // change turns
-        if game_info.turn == 0 {
-            game_info.turn = 1;
-        } else {
-            game_info.turn = 0;
-        }
 
         return MoveType::Pass;
     }
@@ -1019,6 +1265,7 @@ pub fn simulate(dict: &Dictionary, num_of_games: usize) {
         loop {
             curr_game_length += 1;
             let result = play_best_play(&mut game_state);
+
             let mut game_over = false;
 
             match result {
@@ -1058,7 +1305,6 @@ pub fn simulate(dict: &Dictionary, num_of_games: usize) {
 
         game_lengths += curr_game_length;
     }
-
     println!("------------------------------------------");
     println!("Player 1 wins: {}", p1_wins);
     println!("Player 2 wins: {}", p2_wins);
