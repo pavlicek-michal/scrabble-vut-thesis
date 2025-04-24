@@ -22,8 +22,6 @@ pub struct GADDAGNode {
     */
     pub children: [Option<Box<GADDAGNode>>; char_utils::NUM_LETTERS],
     pub is_word: bool,
-    pub has_children: bool,
-    pub unused_pointers: usize,
 }
 
 impl GADDAGNode {
@@ -41,8 +39,6 @@ impl GADDAGNode {
                 None, // Q,    *
             ],
             is_word: false,
-            has_children: false,
-            unused_pointers: char_utils::NUM_LETTERS,
         }
     }
 
@@ -89,9 +85,7 @@ impl GADDAGNode {
             let index = char_utils::char_to_index(chr);
             if curr_node.children[index].is_none() {
                 curr_node.children[index] = Some(Box::new(GADDAGNode::new()));
-                curr_node.unused_pointers -= 1;
             }
-            curr_node.has_children = true;
             curr_node = curr_node.children[index].as_mut().unwrap();
         }
 
