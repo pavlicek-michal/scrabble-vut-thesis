@@ -107,6 +107,9 @@
 					coords: '',
 					moveType: 'PASS'
 				});
+
+				showToast(`${data.opponentNickname} přeskočil tah.`, { type: 'info', duration: 10000 });
+
 				break;
 			case 'exchanged_letters':
 				// message has rack, addnewtile to the rack
@@ -122,6 +125,11 @@
 					gameInfo.letters.letterBag = gameInfo.letters.letterBag.replace(letter, '');
 				}
 
+				showToast(`Dostal/a jsi nová písmena: ${message.new_letters}`, {
+					type: 'info',
+					duration: 10000
+				});
+
 				break;
 			case 'opponent_exchanged':
 				document.title = 'Jsi na tahu!';
@@ -136,6 +144,8 @@
 					coords: '',
 					moveType: 'EXCHANGE'
 				});
+
+				showToast(`${data.opponentNickname} vyměnil/a písmena.`, { type: 'info', duration: 10000 });
 				break;
 			case 'opponent_played':
 				document.title = 'Jsi na tahu!';
@@ -205,6 +215,11 @@
 				}
 
 				gameInfo.yourTurn = true;
+
+				showToast(
+					`${data.opponentNickname} zahrál/a ${message.word.toUpperCase()} za ${message.points} bodů.`,
+					{ type: 'info', duration: 10000 }
+				);
 				break;
 			case 'rack_update':
 				tiles = [...tiles.filter((tile) => tile)];
@@ -219,6 +234,11 @@
 					const letter = message.rack[i];
 					gameInfo.letters.letterBag = gameInfo.letters.letterBag.replace(letter, '');
 				}
+
+				showToast(`Dostal/a jsi nová písmena: ${message.rack}`, {
+					type: 'info',
+					duration: 10000
+				});
 				break;
 			case 'game_over':
 				document.title = 'Skrebl: Zahrej si Scrabble!';
@@ -239,6 +259,10 @@
 				break;
 			default:
 				console.error('Unknown message type:', message.type);
+				showToast('Unknown message type: ' + message.type, {
+					type: 'error',
+					duration: 5000
+				});
 		}
 	}
 
