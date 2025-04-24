@@ -19,7 +19,7 @@ use dictionary::Dictionary;
 use actix_web::{post, web, App, HttpResponse, HttpServer, Responder};
 use gaddag::JokerPositions;
 use serde::{Deserialize, Serialize};
-use simulation::{init_game, simulate, GameState};
+use simulation::{endgame_experiment, init_game, simulate, GameState};
 
 #[derive(Serialize, Clone, Debug)]
 pub struct ScrabblePlay {
@@ -53,9 +53,29 @@ pub fn load_dictionary(path: &str) -> Dictionary {
 
 pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
     let dict = load_dictionary(&config.dict_path);
+
+    // calculate how many nodes does dictionary has
+    let mut nodes = 0;
+    let gaddag_root = dict.get_gaddag();
+    let mut stack = vec![gaddag_root];
+    while let Some(node) = stack.pop() {
+        nodes += 1;
+        for child in node.children.iter() {
+            match child {
+                Some(node) => {
+                    stack.push(node);
+                }
+                None => {}
+            }
+        }
+    }
+
+    println!("Dictionary has {} nodes", nodes);
+
     // let dict = Dictionary::gaddag();
 
-    simulate(&dict, 10000);
+    //simulate(&dict, 10);
+    endgame_experiment(&dict, 100);
 
     Ok(())
 }
