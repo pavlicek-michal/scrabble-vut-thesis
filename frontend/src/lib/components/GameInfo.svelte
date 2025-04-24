@@ -141,6 +141,9 @@
 				</div>
 				<div class="player-score">
 					<span class="score-value player-one-score">{gameInfo?.playerOne?.points}</span>
+					<span class="score-bonus player-one-bonus">
+						+{gameInfo?.playerOne?.pointsRound}
+					</span>
 				</div>
 			</div>
 		</div>
@@ -154,6 +157,9 @@
 				</div>
 				<div class="player-score">
 					<span class="score-value player-one-score">{gameInfo?.playerTwo?.points}</span>
+					<span class="score-bonus player-two-bonus">
+						+{gameInfo?.playerTwo?.pointsRound}
+					</span>
 				</div>
 			</div>
 		</div>
