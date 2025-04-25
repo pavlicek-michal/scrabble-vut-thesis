@@ -463,13 +463,6 @@ impl<'a> ScrabbleBoard<'a> {
                         }
                     }
                     MultiplierTile::TripleLetter => {
-                        if word == "CHMATNE" {
-                            println!(
-                                "Chmatne: {}, {}",
-                                joker_positions.contains(&(temp_row, col)),
-                                c
-                            );
-                        }
                         if !joker_positions.contains(&(row, col)) {
                             let mut zero_score = false;
                             if let Tile::LetterSquare(letter) = self.grid[row][col] {
@@ -477,9 +470,6 @@ impl<'a> ScrabbleBoard<'a> {
                                     zero_score = true;
                                 }
                             }
-
-                            println!("zero_score: {}", zero_score);
-                            println!("Self.grid: {:?}", self.grid);
 
                             if !zero_score {
                                 score += char_utils::LETTER_VALUES
