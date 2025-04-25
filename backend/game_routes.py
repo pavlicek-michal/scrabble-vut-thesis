@@ -131,13 +131,15 @@ class WebSocketHandler:
                 move_type="PASS",
                 current_rack=(game.player1_rack if is_player1 else game.player2_rack),
             )
-
-            await connections[opponent_id].send_json(
-                {
-                    "type": "opponent_passed",
-                    "opponent_id": current_user.id,
-                }
-            )
+            try:
+                await connections[opponent_id].send_json(
+                    {
+                        "type": "opponent_passed",
+                        "opponent_id": current_user.id,
+                    }
+                )
+            except Exception as e:
+                print(f"Failed to send message to opponent: {e}")
 
             db.add(new_move)
             db.add(game)
@@ -200,12 +202,15 @@ class WebSocketHandler:
                     )
                 )
 
-            await connections[opponent_id].send_json(
-                {
-                    "type": "opponent_exchanged",
-                    "opponent_id": current_user.id,
-                }
-            )
+            try:
+                await connections[opponent_id].send_json(
+                    {
+                        "type": "opponent_exchanged",
+                        "opponent_id": current_user.id,
+                    }
+                )
+            except Exception as e:
+                print(f"Failed to send message to opponent: {e}")
 
             await connections[current_user.id].send_json(
                 {
@@ -408,19 +413,23 @@ class WebSocketHandler:
                     )
                 )
 
-                await connections[opponent_id].send_json(
-                    {
-                        "type": "game_over",
-                        "message": opponent_message,
-                        "winner": winner,
-                        "total_points_player": (
-                            player2_points if is_player1 else player1_points
-                        ),
-                        "total_points_opponent": (
-                            player1_points if is_player1 else player2_points
-                        ),
-                    }
-                )
+                try:
+                    await connections[opponent_id].send_json(
+                        {
+                            "type": "game_over",
+                            "message": opponent_message,
+                            "winner": winner,
+                            "total_points_player": (
+                                player2_points if is_player1 else player1_points
+                            ),
+                            "total_points_opponent": (
+                                player1_points if is_player1 else player2_points
+                            ),
+                        }
+                    )
+                except Exception as e:
+                    print(f"Failed to send message to opponent: {e}")
+
                 await connections[current_user.id].send_json(
                     {
                         "type": "game_over",
@@ -437,18 +446,21 @@ class WebSocketHandler:
 
             else:
                 # Notify opponent
-                await connections[opponent_id].send_json(
-                    {
-                        "type": "opponent_played",
-                        "opponent_id": current_user.id,
-                        "played_tiles": message["playedTiles"],
-                        "points": message["points"],
-                        "word": word,
-                        "row": row,
-                        "col": col,
-                        "move_type": "PLAY",
-                    }
-                )
+                try:
+                    await connections[opponent_id].send_json(
+                        {
+                            "type": "opponent_played",
+                            "opponent_id": current_user.id,
+                            "played_tiles": message["playedTiles"],
+                            "points": message["points"],
+                            "word": word,
+                            "row": row,
+                            "col": col,
+                            "move_type": "PLAY",
+                        }
+                    )
+                except Exception as e:
+                    print(f"Failed to send message to opponent: {e}")
 
                 # Notify the current player with their new rack
                 await connections[current_user.id].send_json(
