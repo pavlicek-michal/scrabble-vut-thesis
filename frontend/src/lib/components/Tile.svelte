@@ -287,7 +287,11 @@
 	on:touchend={handleTouchEnd}
 >
 	<div class="letter-score">
-		{LETTER_VALUES[letter.toUpperCase()]}
+		{#if !tile.isJoker}
+			{LETTER_VALUES[letter.toUpperCase()]}
+		{:else}
+			0
+		{/if}
 	</div>
 	{letter}
 </div>
