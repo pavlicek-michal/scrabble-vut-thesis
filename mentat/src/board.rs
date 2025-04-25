@@ -6,12 +6,12 @@ pub const GRID_SIZE: usize = 15;
 
 type Board = [[Tile; GRID_SIZE]; GRID_SIZE];
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct MultiplierBoard {
     grid: [[MultiplierTile; GRID_SIZE]; GRID_SIZE],
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum MultiplierTile {
     DoubleWord,
     TripleWord,
@@ -130,19 +130,19 @@ pub fn display_multiplier_board(board: &MultiplierBoard) {
 //                        row  , col
 pub type BoardPosition = (usize, usize);
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct AllowedChars {
     pub chars: Vec<char>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum Tile {
     Anchor(Option<AllowedChars>),
     LetterSquare(char),
     EmptySquare,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct ScrabbleBoard<'a> {
     pub grid: Board,
     dict: &'a Dictionary,
@@ -463,13 +463,23 @@ impl<'a> ScrabbleBoard<'a> {
                         }
                     }
                     MultiplierTile::TripleLetter => {
-                        if !(joker_positions.contains(&(row, col)) || !c.is_lowercase()) {
+                        if word == "CHMATNE" {
+                            println!(
+                                "Chmatne: {}, {}",
+                                joker_positions.contains(&(temp_row, col)),
+                                c
+                            );
+                        }
+                        if !joker_positions.contains(&(row, col)) {
                             let mut zero_score = false;
                             if let Tile::LetterSquare(letter) = self.grid[row][col] {
                                 if letter.is_lowercase() {
                                     zero_score = true;
                                 }
                             }
+
+                            println!("zero_score: {}", zero_score);
+                            println!("Self.grid: {:?}", self.grid);
 
                             if !zero_score {
                                 score += char_utils::LETTER_VALUES
