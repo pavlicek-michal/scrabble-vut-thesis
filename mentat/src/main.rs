@@ -173,8 +173,14 @@ async fn simulate_moves(
 }
 
 #[derive(Deserialize)]
-struct WordRequest {
-    word: String,
+struct DictionaryRequest {
+    words: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct DictionaryResponse {
+    invalid_words: Vec<String>,
+    message: String,
 }
 
 #[post("/dictionary")]
@@ -230,8 +236,8 @@ async fn main() -> std::io::Result<()> {
             .app_data(web::Data::new(dict_data.clone()))
             .wrap(Cors::permissive())
             .service(find_moves)
-            .service(test_route)
             .service(simulate_moves)
+            .service(dictionary_check)
     })
     .bind(format!("0.0.0.0:{}", *PORT))?
     .run()
