@@ -735,7 +735,7 @@ fn clone_game_state<'a, 'b>(game_state: &'a GameState<'b>) -> GameState<'b> {
     }
 }
 
-fn get_all_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePlay> {
+pub fn get_all_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePlay> {
     let mut plays: Vec<ScrabblePlay> = vec![];
     let mut generated_words: Vec<(String, BoardPosition, JokerPositions)> = vec![];
 
@@ -1176,7 +1176,7 @@ pub fn play_best_play<'a, 'b>(game_info: &'a mut GameState<'b>) -> MoveType {
     }
 }
 
-fn load_rack_leaves() -> Vec<RackLeaveInfo> {
+pub fn load_rack_leaves() -> Vec<RackLeaveInfo> {
     // load rack_leaves from file "rack_leaves.txt"
     let mut rack_leave_infos: Vec<RackLeaveInfo> = vec![];
     let file = File::open("rack_leaves.txt").unwrap();
