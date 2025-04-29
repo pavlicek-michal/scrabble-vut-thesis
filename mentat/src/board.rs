@@ -352,6 +352,10 @@ impl<'a> ScrabbleBoard<'a> {
 
         // Iterate over all valid letters in the Czech alphabet
         for chr in char_utils::LETTERS {
+            if chr == '*' {
+                continue;
+            }
+
             let word = format!("{}{}{}", prefix, chr, suffix);
 
             if self.dict.contains(&word) {
