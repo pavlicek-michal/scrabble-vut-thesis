@@ -352,6 +352,10 @@ impl<'a> ScrabbleBoard<'a> {
 
         // Iterate over all valid letters in the Czech alphabet
         for chr in char_utils::LETTERS {
+            if chr == '*' {
+                continue;
+            }
+
             let word = format!("{}{}{}", prefix, chr, suffix);
 
             if self.dict.contains(&word) {
@@ -463,7 +467,7 @@ impl<'a> ScrabbleBoard<'a> {
                         }
                     }
                     MultiplierTile::TripleLetter => {
-                        if !(joker_positions.contains(&(row, col)) || !c.is_lowercase()) {
+                        if !joker_positions.contains(&(row, col)) {
                             let mut zero_score = false;
                             if let Tile::LetterSquare(letter) = self.grid[row][col] {
                                 if letter.is_lowercase() {

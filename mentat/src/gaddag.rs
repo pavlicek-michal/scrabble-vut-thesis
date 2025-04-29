@@ -474,44 +474,44 @@ impl GADDAGNode {
                 // try every allowed char, which also must be in rack
                 if let Some(allowed_chars) = allowed_chars_opt {
                     for letter in allowed_chars.chars.iter() {
-                        if *letter == '*' {
-                            let index = char_utils::char_to_index(*letter);
-                            if let Some(next_node) = self.children[index].as_ref() {
-                                let mut new_word = word_so_far.clone();
-                                new_word.push(*letter);
-                                let mut new_pos = pos.clone();
-                                new_pos.1 += 1;
-                                let mut new_joker_positions = joker_positions.clone();
-                                new_joker_positions.push(pos);
+                        if let Some(count) = rack.get(&'*') {
+                            if *count > 0 {
+                                let index = char_utils::char_to_index(*letter);
+                                if let Some(next_node) = self.children[index].as_ref() {
+                                    let mut new_word = word_so_far.clone();
+                                    new_word.push(*letter);
+                                    let mut new_pos = pos.clone();
+                                    new_pos.1 += 1;
+                                    let mut new_joker_positions = joker_positions.clone();
+                                    new_joker_positions.push(pos);
 
-                                let mut new_notation_word = notation_word.clone();
-                                new_notation_word.push(*letter);
+                                    let mut new_notation_word = notation_word.clone();
+                                    new_notation_word.push(*letter);
 
-                                next_node.check_word_valid(
-                                    &new_word,
-                                    start_pos,
-                                    results,
-                                    true,
-                                    board,
-                                    new_pos,
-                                    &new_notation_word,
-                                    new_joker_positions.clone(),
-                                );
+                                    next_node.check_word_valid(
+                                        &new_word,
+                                        start_pos,
+                                        results,
+                                        true,
+                                        board,
+                                        new_pos,
+                                        &new_notation_word,
+                                        new_joker_positions.clone(),
+                                    );
 
-                                next_node.add_suffixes(
-                                    results,
-                                    board,
-                                    &self.update_rack(rack.clone(), *letter),
-                                    new_pos,
-                                    &new_word,
-                                    start_pos,
-                                    true,
-                                    &new_notation_word,
-                                    new_joker_positions.clone(),
-                                );
+                                    next_node.add_suffixes(
+                                        results,
+                                        board,
+                                        &self.update_rack(rack.clone(), '*'),
+                                        new_pos,
+                                        &new_word,
+                                        start_pos,
+                                        true,
+                                        &new_notation_word,
+                                        new_joker_positions.clone(),
+                                    );
+                                }
                             }
-
-                            return;
                         }
 
                         if let Some(count) = rack.get(letter) {
