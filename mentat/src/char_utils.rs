@@ -150,45 +150,37 @@ pub fn index_to_char(index: usize) -> char {
 }
 
 pub fn char_to_index(chr: char) -> usize {
-    if chr >= 'A' && chr <= 'P' {
+    if chr >= 'A' && chr <= 'Z' {
         return chr as usize - 'A' as usize;
-    } else if chr >= 'Q' && chr <= 'V' {
-        return chr as usize - 'A' as usize - 1;
-    } else if chr >= 'W' && chr <= 'Z' {
-        return chr as usize - 'A' as usize - 2;
     } else if chr == 'Á' {
-        return 24;
-    } else if chr == 'Č' {
-        return 25;
-    } else if chr == 'Ď' {
         return 26;
-    } else if chr == 'É' {
+    } else if chr == 'Č' {
         return 27;
-    } else if chr == 'Ě' {
+    } else if chr == 'Ď' {
         return 28;
-    } else if chr == 'Í' {
+    } else if chr == 'É' {
         return 29;
-    } else if chr == 'Ň' {
+    } else if chr == 'Ě' {
         return 30;
-    } else if chr == 'Ó' {
+    } else if chr == 'Í' {
         return 31;
-    } else if chr == 'Ř' {
+    } else if chr == 'Ň' {
         return 32;
-    } else if chr == 'Š' {
+    } else if chr == 'Ó' {
         return 33;
-    } else if chr == 'Ť' {
+    } else if chr == 'Ř' {
         return 34;
-    } else if chr == 'Ů' {
+    } else if chr == 'Š' {
         return 35;
-    } else if chr == 'Ú' {
+    } else if chr == 'Ť' {
         return 36;
-    } else if chr == 'Ý' {
+    } else if chr == 'Ů' {
         return 37;
-    } else if chr == 'Ž' {
+    } else if chr == 'Ú' {
         return 38;
-    } else if chr == 'W' {
+    } else if chr == 'Ý' {
         return 39;
-    } else if chr == 'Q' {
+    } else if chr == 'Ž' {
         return 40;
     } else if chr == '*' {
         return 41;
