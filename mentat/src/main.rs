@@ -14,7 +14,12 @@ use mentat::board::GRID_SIZE;
 use mentat::dictionary;
 use mentat::dictionary::Dictionary;
 use mentat::gaddag::JokerPositions;
+use mentat::simulation::get_all_plays;
+use mentat::simulation::init_game;
+use mentat::simulation::load_rack_leaves;
+use mentat::simulation::preprocess_rack_leaves;
 use mentat::simulation::simulate;
+use mentat::simulation::GameState;
 use mentat::ScrabblePlay;
 use mentat::{load_dictionary, Config};
 use serde::{Deserialize, Serialize};
@@ -37,8 +42,15 @@ struct MoveRequest {
 }
 
 #[derive(Serialize)]
+struct ExperimentMove {
+    word: String,
+    position: String,
+    score: usize,
+}
+
+#[derive(Serialize)]
 struct MoveResponse {
-    valid_moves: Vec<ScrabblePlay>,
+    valid_moves: Vec<String>,
     num_moves: usize,
     message: String,
 }
@@ -67,105 +79,17 @@ async fn find_moves(
         rack.insert(c, count);
     }
 
-    // 2. Invoke your existing logic from the Scrabble AI.
-    let mut plays: Vec<ScrabblePlay> = vec![];
-    let mut generated_words: Vec<(String, BoardPosition, JokerPositions)> = vec![];
+    let rack_leave_infos = load_rack_leaves();
 
-    board.get_anchors();
-    board.display();
-
-    for row in 0..GRID_SIZE {
-        generated_words.extend(dict.row_plays(&board, &rack, row));
-    }
-
-    for (word, pos, jokers) in generated_words.iter() {
-        let score = board.calculate_score(pos, &word, Direction::Horizontal, jokers, true);
-
-        // notation word represents jokers as lowercase
-        // and already placed tiles in ()
-        let mut notation_word = String::new();
-        let mut curr_pos = *pos;
-        for letter in word.clone().chars() {
-            if letter.is_uppercase() {
-                // check if joker
-                if jokers.contains(&curr_pos) {
-                    notation_word.push(letter.to_lowercase().next().unwrap());
-                } else {
-                    notation_word.push(letter);
-                }
-            } else if letter.is_lowercase() {
-                notation_word.push('(');
-                // check if joker
-                if jokers.contains(&curr_pos) {
-                    notation_word.push(letter.to_lowercase().next().unwrap());
-                } else {
-                    notation_word.push(letter);
-                }
-                notation_word.push(')');
-            }
-
-            curr_pos.1 += 1;
-        }
-
-        let play = ScrabblePlay {
-            word: notation_word,
-            position: *pos,
-            direction: Direction::Horizontal,
-            joker_positions: jokers.to_vec(),
-            score,
-        };
-        plays.push(play);
-    }
-
-    let mut generated_words: Vec<(String, BoardPosition, JokerPositions)> = vec![];
-    board = board.transpose();
-    board.get_anchors();
-    board.display();
-
-    for col in 0..GRID_SIZE {
-        generated_words.extend(dict.row_plays(&board, &rack, col));
-    }
-
-    for (word, pos, jokers) in generated_words.iter() {
-        let score = board.calculate_score(pos, &word, Direction::Horizontal, jokers, true);
-
-        // notation word represents jokers as lowercase
-        // and already placed tiles in ()
-        let mut notation_word = String::new();
-        let mut curr_pos = *pos;
-        for letter in word.clone().chars() {
-            if letter.is_uppercase() {
-                // check if joker
-                if jokers.contains(&curr_pos) {
-                    notation_word.push(letter.to_lowercase().next().unwrap());
-                } else {
-                    notation_word.push(letter);
-                }
-            } else if letter.is_lowercase() {
-                notation_word.push('(');
-                // check if joker
-                if jokers.contains(&curr_pos) {
-                    notation_word.push(letter.to_lowercase().next().unwrap());
-                } else {
-                    notation_word.push(letter);
-                }
-                notation_word.push(')');
-            }
-
-            curr_pos.1 += 1;
-        }
-
-        let rack_leave = rack.clone();
-
-        let play = ScrabblePlay {
-            word: notation_word,
-            position: *pos,
-            direction: Direction::Vertical,
-            joker_positions: jokers.to_vec(),
-            score,
-        };
-        plays.push(play);
-    }
+    let mut game_state = GameState::new(
+        &dict,
+        board,
+        (rack.clone(), rack),
+        (0, 0),
+        0,
+        preprocess_rack_leaves(&rack_leave_infos),
+    );
+    let mut plays = get_all_plays(&mut game_state);
 
     // sort by play.
     plays.sort_by(|a, b| b.score.cmp(&a.score));
@@ -190,9 +114,47 @@ async fn find_moves(
 
     // 3. Collect valid moves.
 
+    let mut experimental_moves = Vec::new();
+
+    for play in &plays {
+        let mut position = String::new();
+        for i in 0..GRID_SIZE {
+            for j in 0..GRID_SIZE {
+                if play.position == (i, j) {
+                    match play.direction {
+                        Direction::Horizontal => {
+                            position.push_str(&format!("{}{}", (i as u8 + b'A') as char, j + 1));
+                        }
+                        Direction::Vertical => {
+                            position.push_str(&format!("{}{}", i + 1, (j as u8 + b'A') as char));
+                        }
+                    }
+                }
+            }
+        }
+
+        let experimental_move = ExperimentMove {
+            word: play.word.clone(),
+            position,
+            score: play.score,
+        };
+        experimental_moves.push(experimental_move);
+    }
+
+    game_state.current_board.display();
+
+    let mut strings = Vec::new();
+
+    // convert experimental_moves to {points} {coords} {word}
+    for play in &experimental_moves {
+        let mut s = String::new();
+        s.push_str(&format!("{} {} {}", play.position, play.word, play.score));
+        strings.push(s);
+    }
+
     let response = MoveResponse {
         num_moves: plays.len(),
-        valid_moves: plays,
+        valid_moves: strings,
         message: "Moves generated successfully.".into(),
     };
 
@@ -215,27 +177,6 @@ struct WordRequest {
     word: String,
 }
 
-#[post("/test")]
-async fn test_route(
-    dict: web::Data<Arc<Dictionary>>,
-    req: web::Json<WordRequest>,
-) -> impl Responder {
-    HttpResponse::Ok().body(format!("Word found: {}", dict.contains(&req.word)))
-}
-
-// First, let's define a request and response struct for the dictionary endpoint
-#[derive(Deserialize)]
-struct DictionaryRequest {
-    words: Vec<String>,
-}
-
-#[derive(Serialize)]
-struct DictionaryResponse {
-    invalid_words: Vec<String>,
-    message: String,
-}
-
-// Now let's implement the dictionary endpoint handler
 #[post("/dictionary")]
 async fn dictionary_check(
     dict: web::Data<Arc<Dictionary>>,
@@ -276,6 +217,8 @@ async fn main() -> std::io::Result<()> {
     });
 
     let dictionary = load_dictionary(&config.dict_path);
+    /* let mut dictionary = Dictionary::gaddag();
+    dictionary.insert("NEVYČÍSLILO"); */
 
     let dict_data = Arc::new(dictionary);
 
@@ -289,7 +232,6 @@ async fn main() -> std::io::Result<()> {
             .service(find_moves)
             .service(test_route)
             .service(simulate_moves)
-            .service(dictionary_check)
     })
     .bind(format!("0.0.0.0:{}", *PORT))?
     .run()
