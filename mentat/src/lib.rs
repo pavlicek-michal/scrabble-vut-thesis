@@ -30,6 +30,8 @@ pub struct ScrabblePlay {
     pub direction: Direction,
     pub joker_positions: JokerPositions,
     pub rack_leave: Rack,
+    pub bingo: bool,
+    pub player: usize,
 }
 
 //                  letter, how many of them

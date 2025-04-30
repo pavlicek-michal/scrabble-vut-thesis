@@ -404,7 +404,7 @@ impl<'a> ScrabbleBoard<'a> {
         direction: Direction,
         joker_positions: &JokerPositions,
         find_perpendicular: bool,
-    ) -> usize {
+    ) -> (usize, bool) {
         let mut score = 0;
         let mut row = match direction {
             Direction::Horizontal => position.0,
@@ -534,13 +534,15 @@ impl<'a> ScrabbleBoard<'a> {
                     }
 
                     if perpendicular_word.chars().count() > 1 {
-                        perpendicular_score += self.calculate_score(
-                            &(start_row, col),
-                            &perpendicular_word,
-                            Direction::Vertical,
-                            joker_positions,
-                            false,
-                        );
+                        perpendicular_score += self
+                            .calculate_score(
+                                &(start_row, col),
+                                &perpendicular_word,
+                                Direction::Vertical,
+                                joker_positions,
+                                false,
+                            )
+                            .0;
                     }
                 }
             }
@@ -566,10 +568,12 @@ impl<'a> ScrabbleBoard<'a> {
             }
         }
 
+        let mut bingo = false;
         if count_uppercase == 7 {
             score += 50;
+            bingo = true;
         }
 
-        score
+        (score, bingo)
     }
 }
