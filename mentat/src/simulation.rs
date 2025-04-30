@@ -5,6 +5,7 @@ use std::{
     fs::File,
     io::{BufRead, BufReader, Write},
     process::exit,
+    time::Instant,
 };
 
 use crate::{
@@ -378,11 +379,14 @@ fn monte_carlo(
 
     let mut n = 0;
 
-    let mut best_play_value_so_far = f64::MIN;
     for play in top_plays.iter_mut() {
         let mut total_score_diff = 0.0;
+        let mut simulations_completed = 0;
         n += 1;
-        println!("trying play#{}: {}", n, play.word);
+        println!(
+            "trying play #{}: {} with score {}",
+            n, play.word, play.score
+        );
 
         for sim_num in 0..num_simulations {
             // Restore game state for this simulation
@@ -523,41 +527,15 @@ fn monte_carlo(
 
             // The overall score differential
             let score_diff = our_final_score as isize - opponent_final_score as isize;
-
             total_score_diff += score_diff as f64;
-
-            // if after 50 simulations, the play is significantly worse than the best play so far, break
-            let avg_score_diff_so_far = total_score_diff / (sim_num + 1) as f64;
-            if sim_num > 100 && avg_score_diff_so_far < best_play_value_so_far - 10.0 {
-                println!(
-                    "----Play {} is significantly worse than best play so far, breaking early",
-                    play.word
-                );
-                break;
-            } else if sim_num > 75 && avg_score_diff_so_far < best_play_value_so_far - 15.0 {
-                println!(
-                    "----Play {} is significantly worse than best play so far, breaking early",
-                    play.word
-                );
-                break;
-            } else if sim_num > 50 && avg_score_diff_so_far < best_play_value_so_far - 25.0 {
-                println!(
-                    "----Play {} is significantly worse than best play so far, breaking early",
-                    play.word
-                );
-                break;
-            }
+            simulations_completed += 1;
         }
 
         // 9. Update play's value based on average score difference
-        let avg_score_diff = total_score_diff / num_simulations as f64;
+        let avg_score_diff = total_score_diff / simulations_completed as f64;
         play.value = avg_score_diff;
 
         println!("Play: {}, Score Diff: {}", play.word, avg_score_diff);
-
-        if avg_score_diff > best_play_value_so_far {
-            best_play_value_so_far = avg_score_diff;
-        }
     }
 
     // Restore original game state
@@ -575,7 +553,21 @@ fn monte_carlo(
         println!("Play: {}, Value: {}", play.word, play.value);
     }
 
-    return top_plays[0].clone();
+    if top_plays.len() > 0 {
+        return top_plays[0].clone();
+    } else {
+        return ScrabblePlay {
+            word: "".to_string(),
+            position: (0, 0),
+            direction: Direction::Horizontal,
+            joker_positions: vec![],
+            score: 0,
+            value: 0.0,
+            rack_leave: HashMap::new(),
+            bingo: false,
+            player: game_info.turn,
+        };
+    }
 }
 
 fn minimax<'a, 'b>(
@@ -824,9 +816,11 @@ pub fn get_all_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePl
             position: *pos,
             direction: Direction::Horizontal,
             joker_positions: jokers.to_vec(),
-            score,
-            value: score as f64,
+            score: score.0,
+            value: score.0 as f64,
             rack_leave: rack_leave,
+            bingo: score.1,
+            player: game_info.turn,
         };
         plays.push(play);
     }
@@ -912,9 +906,11 @@ pub fn get_all_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePl
             position: *pos,
             direction: Direction::Vertical,
             joker_positions: jokers.to_vec(),
-            score,
-            value: score as f64,
+            score: score.0,
+            value: score.0 as f64,
             rack_leave: rack_leave,
+            bingo: score.1,
+            player: game_info.turn,
         };
         plays.push(play);
     }
@@ -937,8 +933,11 @@ fn count_total_tiles(rack1: &HashMap<char, usize>, rack2: &HashMap<char, usize>)
 }
 
 // Function works with GameState regardless of its lifetime parameter
-pub fn play_best_play<'a, 'b>(game_info: &'a mut GameState<'b>) -> MoveType {
-    if game_info.letter_bag.is_empty() && game_info.turn == 0 {
+pub fn play_best_play<'a, 'b>(
+    game_info: &'a mut GameState<'b>,
+    p1_local_max_move: &mut usize,
+) -> MoveType {
+    if false && game_info.letter_bag.is_empty() && game_info.turn == 0 {
         // Set depth based on remaining tiles (deeper search for fewer tiles)
         let total_tiles_remaining = count_total_tiles(&game_info.racks.0, &game_info.racks.1);
         let depth = if total_tiles_remaining <= 4 {
@@ -1010,73 +1009,99 @@ pub fn play_best_play<'a, 'b>(game_info: &'a mut GameState<'b>) -> MoveType {
             return MoveType::Pass;
         }
     } else {
-        let plays = get_all_plays(game_info);
+        let mut plays = get_all_plays(game_info);
 
-        /*
         static_analysis(game_info, &mut plays);
 
-           let mut top_plays = Vec::new();
-           // sort plays by value
+        let mut top_plays = Vec::new();
+        // sort plays by value
 
-           plays.sort_by(|a, b| {
-               b.value
-                   .partial_cmp(&a.value)
-                   // if a.value is NaN, b is bigger
-                   // if b.value is Nan, a is bigger
-                   .unwrap_or_else(|| a.value.partial_cmp(&b.value).unwrap())
-           });
+        plays.sort_by(|a, b| {
+            b.value
+                .partial_cmp(&a.value)
+                // if a.value is NaN, b is bigger
+                // if b.value is Nan, a is bigger
+                .unwrap_or_else(|| a.value.partial_cmp(&b.value).unwrap())
+        });
 
-           // in the first move of the game, many of the plays are the same, only the position is different
-           // so we need to filter them out to save time
-           if game_info.game_length == 0 {
-               let mut top_plays_count = 0;
-               let mut index = 0;
+        // in the first move of the game, many of the plays are the same, only the position is different
+        // so we need to filter them out to save time
+        if game_info.game_length == 0 {
+            let mut top_plays_count = 0;
+            let mut index = 0;
 
-               loop {
-                   if index >= plays.len() || top_plays_count >= 10 {
-                       break;
-                   }
+            loop {
+                if index >= plays.len() || top_plays_count >= 10 {
+                    break;
+                }
 
-                   // only consider plays that are Horizontal and the col is <= 7
-                   if plays[index].direction == Direction::Horizontal && plays[index].position.1 <= 7 {
-                       top_plays.push(plays[index].clone());
-                       top_plays_count += 1;
-                   }
+                // only consider plays that are Horizontal and the col is <= 7
+                if plays[index].direction == Direction::Horizontal && plays[index].position.1 <= 7 {
+                    top_plays.push(plays[index].clone());
+                    top_plays_count += 1;
+                }
 
-                   index += 1;
-               }
-           } else {
-               for i in 0..10 {
-                   if i >= plays.len() {
-                       break;
-                   }
-                   top_plays.push(plays[i].clone());
-               }
-           }
-        */
+                index += 1;
+            }
+        } else {
+            for i in 0..10 {
+                if i >= plays.len() {
+                    break;
+                }
+                top_plays.push(plays[i].clone());
+            }
+        }
 
         // clone best play
         if plays.len() > 0 {
-            let best_play = if game_info.turn == 0 {
-                /* let top_play = monte_carlo(game_info, &mut top_plays, 200);
-                println!(
-                    "Player 1 played word {} with score: {}",
-                    top_play.word, top_play.score
-                );
-                top_play */
+            if plays[0].score == 0 {
+                return MoveType::Pass;
+            }
 
-                plays
-                    .iter()
-                    .max_by(|a, b| a.score.cmp(&b.score))
-                    .unwrap()
-                    .clone()
+            let best_play = if game_info.turn == 0 {
+                let top_play = monte_carlo(game_info, &mut top_plays, 150);
+
+                if top_play.score == 0 {
+                    return MoveType::Pass;
+                }
+                println!(
+                    "Player 1 played word {} with score: {}, the scores: {:?}",
+                    top_play.word, top_play.score, game_info.scores
+                );
+
+                /* plays
+                .iter()
+                .max_by(|a, b| a.value.partial_cmp(&b.value).unwrap())
+                .unwrap()
+                .clone() */
+
+                top_play
             } else {
-                plays
+                let play = plays
                     .iter()
                     .max_by(|a, b| a.score.cmp(&b.score))
                     .unwrap()
-                    .clone()
+                    .clone();
+                println!(
+                    "Player 2 played word {} with score: {}, the scores: {:?}",
+                    play.word, play.score, game_info.scores
+                );
+
+                play
             };
+
+            if game_info.turn == 0 {
+                let best_score_play = plays
+                    .iter()
+                    .max_by(|a, b| a.score.cmp(&b.score))
+                    .unwrap()
+                    .clone();
+
+                if best_play.word == best_score_play.word {
+                    *p1_local_max_move += 1;
+                }
+            }
+
             play_move(game_info, &best_play, true);
 
             // if player used all letters, game ends and they get all points from opponent's rack
@@ -1239,12 +1264,21 @@ pub fn simulate(dict: &Dictionary, num_of_games: usize) {
     let rack_leaves_map = preprocess_rack_leaves(&rack_leave_infos);
 
     let mut pass_count = 0;
+
     let mut p1_wins = 0;
     let mut p2_wins = 0;
     let mut draws = 0;
     let mut total_p1_score = 0;
     let mut total_p2_score = 0;
     let mut game_lengths = 0;
+    let mut p1_turns = 0;
+    let mut p2_turns = 0;
+    let mut p1_bingos = 0;
+    let mut p2_bingos = 0;
+    let mut p1_local_max_move = 0;
+    let mut p2_local_max_move = 0;
+    let mut p1_time_per_move = 0.0;
+    let mut p2_time_per_move = 0.0;
 
     let mut starting_player = 0;
 
@@ -1256,14 +1290,36 @@ pub fn simulate(dict: &Dictionary, num_of_games: usize) {
 
         let mut curr_game_length = 0;
         loop {
+            if game_state.turn == 0 {
+                p1_turns += 1;
+            } else {
+                p2_turns += 1;
+            }
+
             curr_game_length += 1;
-            let result = play_best_play(&mut game_state);
+
+            // time this function
+            let start_time = Instant::now();
+            let result = play_best_play(&mut game_state, &mut p1_local_max_move);
+            let elapsed_time = start_time.elapsed().as_secs_f64();
+            if game_state.turn == 0 {
+                p2_time_per_move += elapsed_time;
+            } else {
+                p1_time_per_move += elapsed_time;
+            }
 
             let mut game_over = false;
 
             match result {
-                MoveType::PlaceWord(_) => {
+                MoveType::PlaceWord(play) => {
                     pass_count = 0;
+                    if play.bingo {
+                        if play.player == 0 {
+                            p1_bingos += 1;
+                        } else {
+                            p2_bingos += 1;
+                        }
+                    }
                 }
                 MoveType::Exchange => {
                     pass_count += 1;
@@ -1298,11 +1354,67 @@ pub fn simulate(dict: &Dictionary, num_of_games: usize) {
 
         game_lengths += curr_game_length;
     }
+    /*
+       Print:
+           win/draw/lose
+           average score/game
+           tahy/hru
+           bingo/hru
+           skore/tah
+           čas/tah
+           % lokálně maximální skóre
+    */
     println!("------------------------------------------");
     println!("Player 1 wins: {}", p1_wins);
     println!("Player 2 wins: {}", p2_wins);
     println!("Draws: {}", draws);
-    println!("Average Player 1 score: {}", total_p1_score / num_of_games);
-    println!("Average Player 2 score: {}", total_p2_score / num_of_games);
+    println!(
+        "Average Player 1 score: {}",
+        total_p1_score as f64 / num_of_games as f64
+    );
+    println!(
+        "Average Player 2 score: {}",
+        total_p2_score as f64 / num_of_games as f64
+    );
+    println!(
+        "Average Player 1 score per turn: {}",
+        total_p1_score as f64 / p1_turns as f64
+    );
+    println!(
+        "Average Player 2 score per turn: {}",
+        total_p2_score as f64 / p2_turns as f64
+    );
+    println!(
+        "Average Player 1 turns: {}",
+        p1_turns as f64 / num_of_games as f64
+    );
+    println!(
+        "Average Player 2 turns: {}",
+        p2_turns as f64 / num_of_games as f64
+    );
+    println!(
+        "Average Player 1 time per move: {}",
+        p1_time_per_move / p1_turns as f64
+    );
+    println!(
+        "Average Player 2 time per move: {}",
+        p2_time_per_move / p2_turns as f64
+    );
+    println!(
+        "Player 1 bingos: {}",
+        p1_bingos as f64 / num_of_games as f64
+    );
+    println!(
+        "Player 2 bingos: {}",
+        p2_bingos as f64 / num_of_games as f64
+    );
+    println!(
+        "Player 1 local max move: {}",
+        p1_local_max_move as f64 / p1_turns as f64
+    );
+    println!(
+        "Player 2 local max move: {}",
+        p2_local_max_move / num_of_games
+    );
     println!("Average game length: {}", game_lengths / num_of_games);
 }
