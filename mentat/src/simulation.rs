@@ -773,12 +773,37 @@ pub fn endgame_experiment(dict: &Dictionary, num_of_games: usize) {
     let mut no_solver_wins = 0;
     let mut equal_outcomes = 0;
 
+    // Additional statistics
+    let mut solver_starting_games = 0;
+    let mut solver_starting_wins = 0;
+    let mut solver_not_starting_games = 0;
+    let mut solver_not_starting_wins = 0;
+
+    // For comparing with greedy approach
+    let mut greedy_vs_solver_games = 0;
+    let mut greedy_wins = 0;
+    let mut solver_wins = 0;
+    let mut greedy_solver_ties = 0;
+
+    // Track score differences
+    let mut total_solver_score_diff = 0;
+    let mut total_regular_score_diff = 0;
+    let mut max_solver_improvement = 0;
+    let mut max_solver_worsening = 0;
+
+    // Track game length stats
+    let mut total_moves_with_solver = 0;
+    let mut total_moves_without_solver = 0;
+    let mut max_moves_with_solver = 0;
+    let mut max_moves_without_solver = 0;
+
     for n in 0..num_of_games {
         println!("Game {}/{}", n + 1, num_of_games);
 
         // Step 1: Play game until letter bag is empty
         let mut original_game_state: GameState = init_game(dict, &multiplier_board);
 
+        let mut pass_count = 0;
         // Play until the letter bag is empty
         while !original_game_state.letter_bag.is_empty() {
             let result = play_best_play(&mut original_game_state);
@@ -789,7 +814,20 @@ pub fn endgame_experiment(dict: &Dictionary, num_of_games: usize) {
                     println!("Game ended before bag was empty, skipping...");
                     continue;
                 }
-                _ => {}
+                MoveType::PlaceWord(_) => {
+                    pass_count = 0;
+                }
+                MoveType::Exchange => {
+                    pass_count += 1;
+                }
+                MoveType::Pass => {
+                    pass_count += 1;
+                }
+            }
+
+            if pass_count >= 3 {
+                println!("Both players passed, ending game...");
+                continue;
             }
         }
 
@@ -798,7 +836,7 @@ pub fn endgame_experiment(dict: &Dictionary, num_of_games: usize) {
         // Step 2: Save the game state when letter bag is empty
         let base_game_state = clone_game_state(&original_game_state);
 
-        // Step 3: Create two copies of the game state for our two scenarios
+        // Step 3: Create three copies of the game state for our scenarios
         let mut game_with_solver = clone_game_state(&base_game_state);
         let mut game_without_solver = clone_game_state(&base_game_state);
 
@@ -806,19 +844,36 @@ pub fn endgame_experiment(dict: &Dictionary, num_of_games: usize) {
         game_with_solver.scores = (0, 0);
         game_without_solver.scores = (0, 0);
 
-        // Turn 0 is always first in both scenarios
-        game_with_solver.turn = 0;
-        game_without_solver.turn = 0;
+        game_with_solver.turn = original_game_state.turn;
+        game_without_solver.turn = original_game_state.turn;
+
+        // Track if solver is starting player in this endgame
+        let solver_is_starting = game_with_solver.turn == 0;
+        if solver_is_starting {
+            solver_starting_games += 1;
+        } else {
+            solver_not_starting_games += 1;
+        }
 
         // Step 4: Play through endgame with solver for player 1
         println!("Playing endgame with solver for player 1...");
-        let p1_solver_result = play_endgame_with_solver(&mut game_with_solver);
+        let moves_made = play_endgame_with_solver(&mut game_with_solver);
+
+        // Count moves made with solver
+        let moves_with_solver = moves_made;
+        total_moves_with_solver += moves_with_solver;
+        max_moves_with_solver = max_moves_with_solver.max(moves_with_solver);
 
         // Step 5: Play through endgame without solver for either player
         println!("Playing endgame without solver...");
-        let no_solver_result = play_endgame_without_solver(&mut game_without_solver);
+        let moves_made = play_endgame_without_solver(&mut game_without_solver);
 
-        // Step 6: Compare results
+        // Count moves made without solver
+        let moves_without_solver = moves_made;
+        total_moves_without_solver += moves_without_solver;
+        max_moves_without_solver = max_moves_without_solver.max(moves_without_solver);
+
+        // Step 7: Compare results
         println!(
             "Endgame with solver - P1: {}, P2: {}",
             game_with_solver.scores.0, game_with_solver.scores.1
@@ -834,9 +889,28 @@ pub fn endgame_experiment(dict: &Dictionary, num_of_games: usize) {
         let without_solver_diff =
             game_without_solver.scores.0 as isize - game_without_solver.scores.1 as isize;
 
+        // Update score difference stats
+        total_solver_score_diff += with_solver_diff;
+        total_regular_score_diff += without_solver_diff;
+
+        // Track maximum improvements or worsening
+        let improvement = with_solver_diff - without_solver_diff;
+        if improvement > 0 {
+            max_solver_improvement = max_solver_improvement.max(improvement);
+        } else if improvement < 0 {
+            max_solver_worsening = max_solver_worsening.min(improvement);
+        }
+
         if with_solver_diff > without_solver_diff {
             println!("Solver improved outcome for player 1!");
             p1_solver_wins += 1;
+
+            // Track if solver was starting player when it won
+            if solver_is_starting {
+                solver_starting_wins += 1;
+            } else {
+                solver_not_starting_wins += 1;
+            }
         } else if with_solver_diff < without_solver_diff {
             println!("Solver worsened outcome for player 1!");
             no_solver_wins += 1;
@@ -866,12 +940,112 @@ pub fn endgame_experiment(dict: &Dictionary, num_of_games: usize) {
         equal_outcomes,
         (equal_outcomes as f64 / num_of_games as f64 * 100.0).round()
     );
+
+    // Print additional statistics
+    println!("\nADDITIONAL STATISTICS:");
+
+    // Starting vs not starting
+    if solver_starting_games > 0 {
+        println!(
+            "Solver starting: Won {} out of {} games ({}%)",
+            solver_starting_wins,
+            solver_starting_games,
+            (solver_starting_wins as f64 / solver_starting_games as f64 * 100.0).round()
+        );
+    }
+
+    if solver_not_starting_games > 0 {
+        println!(
+            "Solver not starting: Won {} out of {} games ({}%)",
+            solver_not_starting_wins,
+            solver_not_starting_games,
+            (solver_not_starting_wins as f64 / solver_not_starting_games as f64 * 100.0).round()
+        );
+    }
+
+    // Starting advantage
+    if solver_starting_games > 0 && solver_not_starting_games > 0 {
+        let starting_win_rate = solver_starting_wins as f64 / solver_starting_games as f64;
+        let not_starting_win_rate =
+            solver_not_starting_wins as f64 / solver_not_starting_games as f64;
+        println!(
+            "Starting advantage: {}%",
+            ((starting_win_rate - not_starting_win_rate) * 100.0).round()
+        );
+    }
+
+    // Greedy vs Solver
+    if greedy_vs_solver_games > 0 {
+        println!("\nGREEDY VS SOLVER COMPARISON:");
+        println!(
+            "Solver outperformed greedy: {} games ({}%)",
+            solver_wins,
+            (solver_wins as f64 / greedy_vs_solver_games as f64 * 100.0).round()
+        );
+        println!(
+            "Greedy outperformed solver: {} games ({}%)",
+            greedy_wins,
+            (greedy_wins as f64 / greedy_vs_solver_games as f64 * 100.0).round()
+        );
+        println!(
+            "Tied performance: {} games ({}%)",
+            greedy_solver_ties,
+            (greedy_solver_ties as f64 / greedy_vs_solver_games as f64 * 100.0).round()
+        );
+    }
+
+    // Score statistics
+    if num_of_games > 0 {
+        println!("\nSCORE STATISTICS:");
+        println!(
+            "Average score difference with solver: {:.2}",
+            total_solver_score_diff as f64 / num_of_games as f64
+        );
+        println!(
+            "Average score difference without solver: {:.2}",
+            total_regular_score_diff as f64 / num_of_games as f64
+        );
+        println!(
+            "Average improvement with solver: {:.2}",
+            (total_solver_score_diff - total_regular_score_diff) as f64 / num_of_games as f64
+        );
+        println!(
+            "Maximum improvement with solver: {}",
+            max_solver_improvement
+        );
+        println!("Maximum worsening with solver: {}", max_solver_worsening);
+    }
+
+    // Game length statistics
+    if num_of_games > 0 {
+        println!("\nGAME LENGTH STATISTICS:");
+        println!(
+            "Average moves with solver: {:.2}",
+            total_moves_with_solver as f64 / num_of_games as f64
+        );
+        println!(
+            "Average moves without solver: {:.2}",
+            total_moves_without_solver as f64 / num_of_games as f64
+        );
+        println!(
+            "Maximum moves in a game with solver: {}",
+            max_moves_with_solver
+        );
+        println!(
+            "Maximum moves in a game without solver: {}",
+            max_moves_without_solver
+        );
+    }
 }
 
-fn play_endgame_with_solver(game_state: &mut GameState) -> (usize, usize) {
+fn play_endgame_with_solver(game_state: &mut GameState) -> usize {
     let mut pass_count = 0;
 
+    let mut moves_made = 0;
+
     while pass_count < 2 {
+        moves_made += 1;
+
         let result = if game_state.turn == 0 {
             // Player 1 uses minimax/endgame solver
             // This will automatically use the minimax function when letter bag is empty
@@ -897,13 +1071,17 @@ fn play_endgame_with_solver(game_state: &mut GameState) -> (usize, usize) {
         }
     }
 
-    (game_state.scores.0, game_state.scores.1)
+    moves_made
 }
 
-fn play_endgame_without_solver(game_state: &mut GameState) -> (usize, usize) {
+fn play_endgame_without_solver(game_state: &mut GameState) -> usize {
     let mut pass_count = 0;
 
+    let mut moves_made = 0;
+
     while pass_count < 2 {
+        moves_made += 1;
+
         // Both players use greedy strategy
         let result = play_greedy(game_state);
 
@@ -923,7 +1101,7 @@ fn play_endgame_without_solver(game_state: &mut GameState) -> (usize, usize) {
         }
     }
 
-    (game_state.scores.0, game_state.scores.1)
+    moves_made
 }
 
 // A simplified greedy player that just plays the highest-scoring move
