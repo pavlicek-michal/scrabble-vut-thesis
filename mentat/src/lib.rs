@@ -75,7 +75,7 @@ pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
     // let dict = Dictionary::gaddag();
 
     //simulate(&dict, 10);
-    endgame_experiment(&dict, 1000);
+    endgame_experiment(&dict, 10);
 
     Ok(())
 }

@@ -2,6 +2,7 @@ use std::{
     collections::HashMap,
     fs::File,
     io::{BufRead, BufReader, Write},
+    time::Instant,
 };
 
 use crate::{
@@ -797,6 +798,14 @@ pub fn endgame_experiment(dict: &Dictionary, num_of_games: usize) {
     let mut max_moves_with_solver = 0;
     let mut max_moves_without_solver = 0;
 
+    // Track endgame results, e.g. if player1 won
+    let mut p1_wins_solver = 0;
+    let mut p1_wins_no_solver = 0;
+    let mut p2_wins = 0;
+
+    let mut thinking_time_total = 0.0;
+    let mut moves_total = 0;
+
     for n in 0..num_of_games {
         println!("Game {}/{}", n + 1, num_of_games);
 
@@ -857,7 +866,12 @@ pub fn endgame_experiment(dict: &Dictionary, num_of_games: usize) {
 
         // Step 4: Play through endgame with solver for player 1
         println!("Playing endgame with solver for player 1...");
+        // time the thinking
+        let start_time = Instant::now();
         let moves_made = play_endgame_with_solver(&mut game_with_solver);
+        let elapsed_time = start_time.elapsed().as_secs_f64();
+        thinking_time_total += elapsed_time;
+        moves_total += moves_made as usize;
 
         // Count moves made with solver
         let moves_with_solver = moves_made;
@@ -882,6 +896,13 @@ pub fn endgame_experiment(dict: &Dictionary, num_of_games: usize) {
             "Endgame without solver - P1: {}, P2: {}",
             game_without_solver.scores.0, game_without_solver.scores.1
         );
+
+        if game_with_solver.scores.0 > game_with_solver.scores.1 {
+            p1_wins_solver += 1;
+        }
+        if game_without_solver.scores.0 > game_without_solver.scores.1 {
+            p1_wins_no_solver += 1;
+        }
 
         // Compare final score differences
         let with_solver_diff =
@@ -1036,6 +1057,14 @@ pub fn endgame_experiment(dict: &Dictionary, num_of_games: usize) {
             max_moves_without_solver
         );
     }
+
+    println!("---- TOTAL STATS");
+    println!("Player 1 wins with solver: {}", p1_wins_solver);
+    println!("Player 1 wins without solver: {}", p1_wins_no_solver);
+    println!(
+        "Average thinking time: {:.2} seconds",
+        thinking_time_total / moves_total as f64
+    );
 }
 
 fn play_endgame_with_solver(game_state: &mut GameState) -> usize {
