@@ -388,16 +388,36 @@ fn monte_carlo(
             n, play.word, play.score
         );
 
+        // Play the move once outside the simulation loop
+        game_info.racks = original_racks.clone();
+        game_info.scores = original_scores;
+        game_info.turn = original_turn;
+        game_info.current_board = original_board.clone();
+        game_info.letter_bag = original_letter_bag.clone();
+
+        // 1. Simulate playing this move
+        play_move(game_info, play, false);
+        game_info.current_board.display();
+
+        // Save the post-play state
+        let post_play_turn = game_info.turn;
+        let post_play_racks = game_info.racks.clone();
+        let post_play_scores = game_info.scores;
+        let post_play_board = game_info.current_board.clone();
+        let post_play_letter_bag = game_info.letter_bag.clone();
+
+        // Use a single RNG instance
+        use rand::seq::SliceRandom;
+        use rand::thread_rng;
+        let mut rng = thread_rng();
+
         for sim_num in 0..num_simulations {
             // Restore game state for this simulation
-            game_info.racks = original_racks.clone();
-            game_info.scores = original_scores;
-            game_info.turn = original_turn;
-            game_info.current_board = original_board.clone();
-            game_info.letter_bag = original_letter_bag.clone();
-
-            // 1. Simulate playing this move
-            play_move(game_info, play, false);
+            game_info.racks = post_play_racks.clone();
+            game_info.scores = post_play_scores;
+            game_info.turn = post_play_turn;
+            game_info.current_board = post_play_board.clone();
+            game_info.letter_bag = post_play_letter_bag.clone();
 
             // Switch turn to opponent
             let opponent_turn = 1 - original_turn;
@@ -405,42 +425,35 @@ fn monte_carlo(
 
             // 2. Generate opponent's random rack
             // First, return opponent's tiles to letter bag
-            let opponent_rack = if opponent_turn == 0 {
-                game_info.racks.0.clone()
-            } else {
+            let mut opponent_rack = if original_turn == 0 {
                 game_info.racks.1.clone()
+            } else {
+                game_info.racks.0.clone()
             };
 
-            let mut opponent_rack_flat = Vec::new();
             for (ch, count) in opponent_rack.iter() {
                 for _ in 0..*count {
-                    opponent_rack_flat.push(*ch);
                     game_info.letter_bag.push(*ch);
                 }
             }
 
             // Clear opponent's rack
-            if opponent_turn == 0 {
-                game_info.racks.0.clear();
-            } else {
+            if original_turn == 0 {
                 game_info.racks.1.clear();
+            } else {
+                game_info.racks.0.clear();
             }
 
             // Shuffle letter bag
-            use rand::seq::SliceRandom;
-            use rand::thread_rng;
-            let mut rng = thread_rng();
             game_info.letter_bag.shuffle(&mut rng);
 
+            println!("bag: {:?}", game_info.letter_bag);
+
             // Draw 7 random tiles for opponent (or as many as available)
+            let mut opponent_rack = HashMap::new();
             let draw_count = std::cmp::min(7, game_info.letter_bag.len());
             for _ in 0..draw_count {
                 let letter = game_info.letter_bag.pop().unwrap();
-                let opponent_rack = if opponent_turn == 0 {
-                    &mut game_info.racks.0
-                } else {
-                    &mut game_info.racks.1
-                };
 
                 if let Some(count) = opponent_rack.get_mut(&letter) {
                     *count += 1;
@@ -449,18 +462,26 @@ fn monte_carlo(
                 }
             }
 
-            // 3. Generate opponent's plays and apply static evaluation
-            let mut opponent_plays = get_all_plays(game_info);
-            static_analysis(game_info, &mut opponent_plays);
+            println!("Opponent's rack: {:?}", opponent_rack);
+            if original_turn == 0 {
+                game_info.racks.1 = opponent_rack.clone();
+            } else {
+                game_info.racks.0 = opponent_rack.clone();
+            }
 
-            // Sort opponent's plays by value
-            opponent_plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
+            // 3. Generate opponent's plays
+            let mut opponent_plays = get_all_plays(game_info);
 
             // 4. Simulate opponent's best play if there are any
             if !opponent_plays.is_empty() {
-                let best_opponent_play = opponent_plays.first().unwrap().clone();
+                let best_opponent_play = opponent_plays
+                    .iter()
+                    .max_by(|a, b| a.score.cmp(&b.score))
+                    .unwrap();
                 play_move(game_info, &best_opponent_play, false);
             }
+
+            game_info.current_board.display();
 
             // Switch turn back to original player
             game_info.turn = original_turn;
@@ -471,6 +492,20 @@ fn monte_carlo(
             } else {
                 game_info.racks.1.clone()
             };
+
+            // First, return our tiles to letter bag
+            for (ch, count) in our_rack.iter() {
+                for _ in 0..*count {
+                    game_info.letter_bag.push(*ch);
+                }
+            }
+
+            // Clear our rack
+            if original_turn == 0 {
+                game_info.racks.0.clear();
+            } else {
+                game_info.racks.1.clear();
+            }
 
             // Shuffle letter bag
             game_info.letter_bag.shuffle(&mut rng);
@@ -492,18 +527,25 @@ fn monte_carlo(
                 }
             }
 
-            // 6. Generate our follow-up plays and apply static evaluation
-            let mut our_plays = get_all_plays(game_info);
-            static_analysis(game_info, &mut our_plays);
+            if original_turn == 0 {
+                game_info.racks.0 = our_rack.clone();
+            } else {
+                game_info.racks.1 = our_rack.clone();
+            }
 
-            // Sort our plays by value
-            our_plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
+            // 6. Generate our follow-up plays
+            let mut our_plays = get_all_plays(game_info);
 
             // 7. Simulate our best follow-up play if there are any
             if !our_plays.is_empty() {
-                let best_our_play = our_plays.first().unwrap().clone();
+                let best_our_play = our_plays
+                    .iter()
+                    .max_by(|a, b| a.score.cmp(&b.score))
+                    .unwrap();
                 play_move(game_info, &best_our_play, false);
             }
+
+            game_info.current_board.display();
 
             // 8. Calculate score difference
             let our_final_score = if original_turn == 0 {
@@ -518,12 +560,7 @@ fn monte_carlo(
                 game_info.scores.0
             };
 
-            // add rack leave value to our score
-            let our_rack_leave_score = game_info.rack_leaves_map.get(&rack_to_string(&our_rack));
-            if let Some(&(times_seen, total_score)) = our_rack_leave_score {
-                let average_score = total_score as f64 / times_seen as f64;
-                game_info.scores.0 += average_score as usize;
-            }
+            println!("scores: {:?}", game_info.scores);
 
             // The overall score differential
             let score_diff = our_final_score as isize - opponent_final_score as isize;
@@ -536,6 +573,8 @@ fn monte_carlo(
         play.value = avg_score_diff;
 
         println!("Play: {}, Score Diff: {}", play.word, avg_score_diff);
+
+        break;
     }
 
     // Restore original game state
@@ -1069,12 +1108,13 @@ pub fn play_best_play<'a, 'b>(
                     top_play.word, top_play.score, game_info.scores
                 );
 
+                exit(0);
+
                 /* plays
                 .iter()
                 .max_by(|a, b| a.value.partial_cmp(&b.value).unwrap())
                 .unwrap()
                 .clone() */
-
                 top_play
             } else {
                 let play = plays
