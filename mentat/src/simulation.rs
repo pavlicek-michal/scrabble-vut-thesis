@@ -4,7 +4,6 @@ use std::{
     collections::HashMap,
     fs::File,
     io::{BufRead, BufReader, Write},
-    process::exit,
     time::Instant,
 };
 
@@ -447,8 +446,6 @@ fn monte_carlo(
             // Shuffle letter bag
             game_info.letter_bag.shuffle(&mut rng);
 
-            println!("bag: {:?}", game_info.letter_bag);
-
             // Draw 7 random tiles for opponent (or as many as available)
             let mut opponent_rack = HashMap::new();
             let draw_count = std::cmp::min(7, game_info.letter_bag.len());
@@ -462,7 +459,6 @@ fn monte_carlo(
                 }
             }
 
-            println!("Opponent's rack: {:?}", opponent_rack);
             if original_turn == 0 {
                 game_info.racks.1 = opponent_rack.clone();
             } else {
@@ -560,8 +556,6 @@ fn monte_carlo(
                 game_info.scores.0
             };
 
-            println!("scores: {:?}", game_info.scores);
-
             // The overall score differential
             let score_diff = our_final_score as isize - opponent_final_score as isize;
             total_score_diff += score_diff as f64;
@@ -573,8 +567,6 @@ fn monte_carlo(
         play.value = avg_score_diff;
 
         println!("Play: {}, Score Diff: {}", play.word, avg_score_diff);
-
-        break;
     }
 
     // Restore original game state
@@ -1107,8 +1099,6 @@ pub fn play_best_play<'a, 'b>(
                     "Player 1 played word {} with score: {}, the scores: {:?}",
                     top_play.word, top_play.score, game_info.scores
                 );
-
-                exit(0);
 
                 /* plays
                 .iter()
