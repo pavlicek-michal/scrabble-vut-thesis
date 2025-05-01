@@ -396,7 +396,6 @@ fn monte_carlo(
 
         // 1. Simulate playing this move
         play_move(game_info, play, false);
-        game_info.current_board.display();
 
         // Save the post-play state
         let post_play_turn = game_info.turn;
@@ -467,17 +466,16 @@ fn monte_carlo(
 
             // 3. Generate opponent's plays
             let mut opponent_plays = get_all_plays(game_info);
+            static_analysis(game_info, &mut opponent_plays);
 
             // 4. Simulate opponent's best play if there are any
             if !opponent_plays.is_empty() {
                 let best_opponent_play = opponent_plays
                     .iter()
-                    .max_by(|a, b| a.score.cmp(&b.score))
+                    .max_by(|a, b| a.value.partial_cmp(&b.value).unwrap())
                     .unwrap();
                 play_move(game_info, &best_opponent_play, false);
             }
-
-            game_info.current_board.display();
 
             // Switch turn back to original player
             game_info.turn = original_turn;
@@ -531,17 +529,16 @@ fn monte_carlo(
 
             // 6. Generate our follow-up plays
             let mut our_plays = get_all_plays(game_info);
+            static_analysis(game_info, &mut our_plays);
 
             // 7. Simulate our best follow-up play if there are any
             if !our_plays.is_empty() {
                 let best_our_play = our_plays
                     .iter()
-                    .max_by(|a, b| a.score.cmp(&b.score))
+                    .max_by(|a, b| a.value.partial_cmp(&b.value).unwrap())
                     .unwrap();
                 play_move(game_info, &best_our_play, false);
             }
-
-            game_info.current_board.display();
 
             // 8. Calculate score difference
             let our_final_score = if original_turn == 0 {
@@ -1062,7 +1059,7 @@ pub fn play_best_play<'a, 'b>(
             let mut index = 0;
 
             loop {
-                if index >= plays.len() || top_plays_count >= 10 {
+                if index >= plays.len() || top_plays_count >= 12 {
                     break;
                 }
 
@@ -1075,7 +1072,7 @@ pub fn play_best_play<'a, 'b>(
                 index += 1;
             }
         } else {
-            for i in 0..10 {
+            for i in 0..8 {
                 if i >= plays.len() {
                     break;
                 }
@@ -1090,7 +1087,7 @@ pub fn play_best_play<'a, 'b>(
             }
 
             let best_play = if game_info.turn == 0 {
-                let top_play = monte_carlo(game_info, &mut top_plays, 150);
+                let top_play = monte_carlo(game_info, &mut top_plays, 260);
 
                 if top_play.score == 0 {
                     return MoveType::Pass;
