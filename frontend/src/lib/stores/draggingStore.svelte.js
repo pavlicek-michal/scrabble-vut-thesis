@@ -1,4 +1,6 @@
 export const draggingStore = $state({
 	dragging: false,
-	hoveredTile: null
+	hoveredTile: null,
+	rackHoveredTile: null,
+	rackHoveredTileInstance: null
 });

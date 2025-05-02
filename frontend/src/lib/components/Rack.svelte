@@ -14,6 +14,7 @@
 	let {
 		tiles,
 		shuffleRackTiles,
+		switchTwoTiles,
 		updatePlayerOneScoreRound,
 		openDialog,
 		yourTurn,
@@ -23,10 +24,6 @@
 		checkWordsValidity,
 		difficulty
 	} = $props();
-
-	$effect(() => {
-		console.log(tiles);
-	});
 
 	let tilesOnBoard = $derived(tiles.filter((tile) => tile.isOnBoard()));
 
@@ -105,6 +102,7 @@
 			<div class="player-letter-wrapper">
 				<Tile
 					letter={tile.getLetter()}
+					{switchTwoTiles}
 					{tile}
 					{calcScoreWrapper}
 					{yourTurn}

@@ -13,7 +13,8 @@
 		yourTurn,
 		justPlaced = false,
 		toggleChooseJokerLetterDialog,
-		updateTiles
+		updateTiles,
+		switchTwoTiles
 	} = $props();
 	// for canceling play
 	onMount(() => {
@@ -78,7 +79,30 @@
 		if (isDragging) {
 			const deltaX = event.clientX - dragStartX;
 			const deltaY = event.clientY - dragStartY;
+
 			tilePosition.set({ x: initialX + deltaX, y: initialY + deltaY });
+			if (draggingStore.rackHoveredTile == null) {
+				return;
+			}
+			if (
+				draggingStore.rackHoveredTile !== tileElement &&
+				draggingStore.rackHoveredTileInstance.row == null &&
+				draggingStore.rackHoveredTileInstance.col == null &&
+				tile.row == null &&
+				tile.col == null
+			) {
+				console.log(draggingStore.rackHoveredTileInstance);
+				tilePosition = spring(
+					{ x: 0, y: 0 },
+					{
+						stiffness: springStiffness,
+						damping: springDamping
+					}
+				);
+				dragStartX = event.clientX;
+				dragStartY = event.clientY;
+				switchTwoTiles(tile, draggingStore.rackHoveredTileInstance);
+			}
 		}
 	}
 
@@ -285,6 +309,14 @@
 	on:touchstart|preventDefault={handleTouchStart}
 	on:touchmove={handleTouchMove}
 	on:touchend={handleTouchEnd}
+	on:mouseover={() => {
+		draggingStore.rackHoveredTile = tileElement;
+		draggingStore.rackHoveredTileInstance = tile;
+	}}
+	on:mouseout={() => {
+		draggingStore.rackHoveredTile = null;
+		draggingStore.rackHoveredTileInstance = null;
+	}}
 >
 	<div class="letter-score">
 		{#if !tile.isJoker}
