@@ -382,10 +382,10 @@ fn monte_carlo(
         let mut total_score_diff = 0.0;
         let mut simulations_completed = 0;
         n += 1;
-        println!(
+        /* println!(
             "trying play #{}: {} with score {}",
             n, play.word, play.score
-        );
+        ); */
 
         // Play the move once outside the simulation loop
         game_info.racks = original_racks.clone();
@@ -466,13 +466,13 @@ fn monte_carlo(
 
             // 3. Generate opponent's plays
             let mut opponent_plays = get_all_plays(game_info);
-            static_analysis(game_info, &mut opponent_plays);
+            // static_analysis(game_info, &mut opponent_plays);
 
             // 4. Simulate opponent's best play if there are any
             if !opponent_plays.is_empty() {
                 let best_opponent_play = opponent_plays
                     .iter()
-                    .max_by(|a, b| a.value.partial_cmp(&b.value).unwrap())
+                    .max_by(|a, b| a.score.cmp(&b.score))
                     .unwrap();
                 play_move(game_info, &best_opponent_play, false);
             }
@@ -529,13 +529,13 @@ fn monte_carlo(
 
             // 6. Generate our follow-up plays
             let mut our_plays = get_all_plays(game_info);
-            static_analysis(game_info, &mut our_plays);
+            // static_analysis(game_info, &mut our_plays);
 
             // 7. Simulate our best follow-up play if there are any
             if !our_plays.is_empty() {
                 let best_our_play = our_plays
                     .iter()
-                    .max_by(|a, b| a.value.partial_cmp(&b.value).unwrap())
+                    .max_by(|a, b| a.score.cmp(&b.score))
                     .unwrap();
                 play_move(game_info, &best_our_play, false);
             }
@@ -563,7 +563,7 @@ fn monte_carlo(
         let avg_score_diff = total_score_diff / simulations_completed as f64;
         play.value = avg_score_diff;
 
-        println!("Play: {}, Score Diff: {}", play.word, avg_score_diff);
+        // println!("Play: {}, Score Diff: {}", play.word, avg_score_diff);
     }
 
     // Restore original game state
@@ -576,10 +576,10 @@ fn monte_carlo(
     // Re-sort plays by updated value
     top_plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
 
-    println!("Top plays after Monte Carlo simulation:");
+    /* println!("Top plays after Monte Carlo simulation:");
     for play in top_plays.iter() {
         println!("Play: {}, Value: {}", play.word, play.value);
-    }
+    } */
 
     if top_plays.len() > 0 {
         return top_plays[0].clone();
@@ -1039,69 +1039,90 @@ pub fn play_best_play<'a, 'b>(
     } else {
         let mut plays = get_all_plays(game_info);
 
-        static_analysis(game_info, &mut plays);
+        // static_analysis(game_info, &mut plays);
 
         let mut top_plays = Vec::new();
-        // sort plays by value
 
-        plays.sort_by(|a, b| {
+        // sort plays by value
+        /* plays.sort_by(|a, b| {
             b.value
                 .partial_cmp(&a.value)
                 // if a.value is NaN, b is bigger
                 // if b.value is Nan, a is bigger
                 .unwrap_or_else(|| a.value.partial_cmp(&b.value).unwrap())
-        });
+        }); */
+
+        plays.sort_by(|a, b| b.score.cmp(&a.score));
 
         // in the first move of the game, many of the plays are the same, only the position is different
         // so we need to filter them out to save time
-        if game_info.game_length == 0 {
-            let mut top_plays_count = 0;
-            let mut index = 0;
+        /* if game_info.game_length == 0 {
+                   let mut top_plays_count = 0;
+                   let mut index = 0;
 
-            loop {
-                if index >= plays.len() || top_plays_count >= 12 {
-                    break;
-                }
+                   loop {
+                       if index >= plays.len() || top_plays_count >= 1 {
+                           break;
+                       }
 
-                // only consider plays that are Horizontal and the col is <= 7
-                if plays[index].direction == Direction::Horizontal && plays[index].position.1 <= 7 {
-                    top_plays.push(plays[index].clone());
-                    top_plays_count += 1;
-                }
+                       // only consider plays that are Horizontal and the col is <= 7
+                       if plays[index].direction == Direction::Horizontal && plays[index].position.1 <= 7 {
+                           top_plays.push(plays[index].clone());
+                           top_plays_count += 1;
+                       }
 
-                index += 1;
-            }
-        } else {
-            for i in 0..8 {
-                if i >= plays.len() {
-                    break;
-                }
-                top_plays.push(plays[i].clone());
-            }
-        }
+                       index += 1;
+                   }
+               } else {
+                   for i in 0..1 {
+                       if i >= plays.len() {
+                           break;
+                       }
+                       top_plays.push(plays[i].clone());
+                   }
+               }
+        */
 
         // clone best play
         if plays.len() > 0 {
             if plays[0].score == 0 {
                 return MoveType::Pass;
             }
+            top_plays.push(plays[0].clone());
+            if plays.len() > 1 {
+                top_plays.push(plays[1].clone());
+            }
+            if plays.len() > 2 {
+                top_plays.push(plays[2].clone());
+            }
+            if plays.len() > 3 {
+                top_plays.push(plays[3].clone());
+            }
+            if plays.len() > 4 {
+                top_plays.push(plays[4].clone());
+            }
 
             let best_play = if game_info.turn == 0 {
-                let top_play = monte_carlo(game_info, &mut top_plays, 260);
+                let top_play = monte_carlo(game_info, &mut top_plays, 100);
 
                 if top_play.score == 0 {
                     return MoveType::Pass;
                 }
-                println!(
+                /* println!(
                     "Player 1 played word {} with score: {}, the scores: {:?}",
                     top_play.word, top_play.score, game_info.scores
-                );
+                ); */
 
-                /* plays
-                .iter()
-                .max_by(|a, b| a.value.partial_cmp(&b.value).unwrap())
-                .unwrap()
-                .clone() */
+                let score_play = plays
+                    .iter()
+                    .max_by(|a, b| a.score.cmp(&b.score))
+                    .unwrap()
+                    .clone();
+
+                if top_play.word != score_play.word {
+                    println!("top_play vs score_play: {:?} vs {:?}", top_play, score_play);
+                }
+
                 top_play
             } else {
                 let play = plays
@@ -1109,10 +1130,10 @@ pub fn play_best_play<'a, 'b>(
                     .max_by(|a, b| a.score.cmp(&b.score))
                     .unwrap()
                     .clone();
-                println!(
+                /* println!(
                     "Player 2 played word {} with score: {}, the scores: {:?}",
                     play.word, play.score, game_info.scores
-                );
+                ); */
 
                 play
             };
