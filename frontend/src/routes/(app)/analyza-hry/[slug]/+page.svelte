@@ -82,6 +82,82 @@
 		fetchMoves();
 	});
 
+	function goToStart() {
+		setChosenMove(null);
+		turn = gameMoves[0]?.player_nickname == userStore.nickname;
+		tiles = [];
+		board = Array.from({ length: 15 }, () => Array(15).fill('.'));
+
+		playerOnePoints = 0;
+		playerTwoPoints = 0;
+		playerOnePointsIncrement = 0;
+		playerTwoPointsIncrement = 0;
+
+		if (currentMove > 0) {
+			currentMove = 0;
+			fetchMoves();
+		}
+	}
+
+	function goToEnd() {
+		setChosenMove(null);
+		console.log(gameMoves);
+		turn = !(gameMoves[gameMoves.length - 1]?.player_nickname == userStore.nickname);
+		tiles = [];
+		board = Array.from({ length: 15 }, () => Array(15).fill('.'));
+
+		if (currentMove < gameMoves.length) {
+			currentMove = gameMoves.length;
+
+			// Add all tiles to the board
+			for (const move of gameMoves) {
+				if (move.move_type == 'PLAY') {
+					let row = parseInt(move.row);
+					let col = parseInt(move.col);
+					let skipNext = false;
+					for (const letter of move.word.replaceAll(')', '')) {
+						if (letter == '(') {
+							skipNext = true;
+							continue;
+						} else if (skipNext) {
+							if (move.direction.toLowerCase() == 'horizontal') {
+								col++;
+							} else {
+								row++;
+							}
+							skipNext = false;
+							continue;
+						}
+
+						board[row][col] = letter;
+						const newTile = createTile(letter.toUpperCase(), 1, row, col);
+						if (letter == letter.toLowerCase()) {
+							newTile.isJoker = true;
+						}
+						newTile.place();
+						tiles.push(newTile);
+
+						if (move.direction.toLowerCase() == 'horizontal') {
+							col++;
+						} else {
+							row++;
+						}
+					}
+
+					if (move.player_nickname == userStore.nickname) {
+						playerOnePoints += move.points;
+						playerOnePointsIncrement = move.points;
+					} else {
+						playerTwoPoints += move.points;
+						playerTwoPointsIncrement = move.points;
+					}
+				}
+			}
+
+			fetchMoves();
+		}
+	}
+
 	function decrementCurrentMove() {
 		setChosenMove(null);
 
@@ -307,8 +383,10 @@
 
 		<AnalysisSidebar
 			moves={validMoves}
+			{goToStart}
 			{decrementCurrentMove}
 			{incrementCurrentMove}
+			{goToEnd}
 			{tryWord}
 			{setChosenMove}
 			{chosenMove}
