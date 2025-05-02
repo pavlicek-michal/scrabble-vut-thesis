@@ -63,70 +63,102 @@
 		}
 	}
 
+	let reconnectAttempts = 0;
+	const maxReconnectAttempts = 10;
+	const reconnectDelay = 100;
+	let reconnectTimer = null;
+
 	onMount(() => {
-		const wsServer = import.meta.env.VITE_WS_SERVER;
-		ws = new WebSocket(
-			`${wsServer}/ws/game/${$page.url.searchParams.get('gameId')}/${userStore.id}/`
-		);
-		ws.onopen = () => {
-			console.log('WebSocket connection opened');
-		};
-		ws.onmessage = (event) => {
-			const data = JSON.parse(event.data);
+		connectWebSocket();
 
-			handleWebSocketMessage(data);
-		};
-
-		// onerror and onclose try to reinitiate the connection
-		ws.onerror = (e) => {
-			console.error('WebSocket error:', e);
-			ws.close();
-
-			// Reconnect after a delay
-			setTimeout(() => {
-				ws = new WebSocket(
-					`${wsServer}/ws/game/${$page.url.searchParams.get('gameId')}/${userStore.id}/`
-				);
-				ws.onmessage = (event) => {
-					const data = JSON.parse(event.data);
-
-					handleWebSocketMessage(data);
-				};
-			}, 1000); // Adjust the delay as needed
-		};
-		ws.onclose = (e) => {
-			console.error('WebSocket closed:', e);
-			ws = null;
-			// Reconnect after a delay
-			setTimeout(() => {
-				ws = new WebSocket(
-					`${wsServer}/ws/game/${$page.url.searchParams.get('gameId')}/${userStore.id}/`
-				);
-
-				if (!ws) {
-					console.error('WebSocket connection failed to open after close event');
-				} else {
-					console.log('WebSocket connection re-established');
-				}
-
-				ws.onmessage = (event) => {
-					console.log('WebSocket message received after error:', event.data);
-
-					const data = JSON.parse(event.data);
-
-					handleWebSocketMessage(data);
-				};
-			}, 1000); // Adjust the delay as needed
-		};
-
-		// after 5 seconds, close the connection to check what happens
-		setTimeout(() => {
+		// Clean up on unmount
+		return () => {
+			if (reconnectTimer) clearTimeout(reconnectTimer);
 			if (ws) {
+				ws.onclose = null; // Prevent reconnect on intentional close
 				ws.close();
 			}
-			console.log('WebSocket connection closed after 5 seconds');
-		}, 5000);
+		};
 	});
+
+	function connectWebSocket() {
+		const wsServer = import.meta.env.VITE_WS_SERVER;
+		const gameId = $page.url.searchParams.get('gameId');
+		const userId = userStore.id;
+
+		if (!gameId || !userId) {
+			console.error('Missing gameId or userId for WebSocket connection');
+			return;
+		}
+
+		try {
+			ws = new WebSocket(`${wsServer}/ws/game/${gameId}/${userId}/`);
+
+			ws.onopen = () => {
+				console.log('WebSocket connection opened');
+				reconnectAttempts = 0;
+			};
+
+			ws.onmessage = (event) => {
+				try {
+					const data = JSON.parse(event.data);
+					handleWebSocketMessage(data);
+				} catch (error) {
+					console.error('Error parsing WebSocket message:', error);
+				}
+			};
+
+			ws.onerror = (error) => {
+				console.error('WebSocket error:', error);
+			};
+
+			ws.onclose = (event) => {
+				console.log(
+					`WebSocket closed with code ${event.code}${event.reason ? ': ' + event.reason : ''}`
+				);
+
+				// Don't reconnect if this was a normal closure or if component is unmounting
+				if (event.code === 1000 || event.code === 1001) {
+					console.log('Normal closure, not reconnecting');
+					return;
+				}
+
+				// Implement exponential backoff for reconnection
+				if (reconnectAttempts < maxReconnectAttempts) {
+					const delay = Math.min(30000, reconnectDelay * Math.pow(1.5, reconnectAttempts));
+					console.log(
+						`Attempting to reconnect in ${delay}ms (attempt ${reconnectAttempts + 1}/${maxReconnectAttempts})`
+					);
+
+					reconnectTimer = setTimeout(() => {
+						reconnectAttempts++;
+						connectWebSocket();
+					}, delay);
+				} else {
+					console.error(`Failed to reconnect after ${maxReconnectAttempts} attempts`);
+				}
+			};
+		} catch (error) {
+			console.error('Error creating WebSocket:', error);
+			scheduleReconnect();
+		}
+	}
+
+	function scheduleReconnect() {
+		if (reconnectAttempts < maxReconnectAttempts) {
+			const delay = Math.min(30000, reconnectDelay * Math.pow(1.5, reconnectAttempts));
+			console.log(
+				`Scheduling reconnect in ${delay}ms (attempt ${reconnectAttempts + 1}/${maxReconnectAttempts})`
+			);
+
+			reconnectTimer = setTimeout(() => {
+				reconnectAttempts++;
+				connectWebSocket();
+			}, delay);
+		} else {
+			console.error(`Failed to reconnect after ${maxReconnectAttempts} attempts`);
+		}
+	}
 
 	function handleWebSocketMessage(message) {
 		console.log('Received message:', message);
