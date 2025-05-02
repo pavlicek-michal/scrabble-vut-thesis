@@ -1,0 +1,64 @@
+<script>
+	import Dialog from './Dialog.svelte';
+
+	let { isOpen = $bindable() } = $props();
+
+	// Difficulty selection handler
+	const handleSelectDifficulty = (difficulty) => {
+		window.location.href = `/hra-pc?obtiznost=${difficulty}`;
+	};
+</script>
+
+<Dialog {isOpen}>
+	<h3 class="dialog-emoji">🤖</h3>
+	<h4 class="dialog-title">Vyber obtížnost počítače</h4>
+	<p class="dialog-text">
+		Zvol si, jak těžkého protihráče chceš. Hladová vybírá vždy nejvíce bodovaný tah. Statická
+		evaluace bere v potaz písmena ponechaná na zásobníku.
+	</p>
+	<button class="dialog-button dialog-button-confirm" onclick={() => handleSelectDifficulty(0)}>
+		Hladová
+	</button>
+	<button class="dialog-button dialog-button-harder" onclick={() => handleSelectDifficulty(1)}>
+		Statická evaluace
+	</button>
+	<button
+		class="dialog-button dialog-button-cancel"
+		onclick={() => {
+			isOpen = false;
+		}}
+	>
+		Zrušit
+	</button>
+</Dialog>
+
+<style>
+	:global(.dialog-button-harder) {
+		background-color: #ff1e1e;
+		color: white;
+
+		font-weight: bold !important;
+
+		transition: background-color 0.2s ease;
+
+		border: 2px solid white;
+		/* box shadow as another border */
+		box-shadow: 0 0 0 1px #ff1e1e;
+
+		padding: 15px;
+		border-radius: var(--border-radius);
+		box-sizing: border-box;
+
+		width: 100%;
+
+		font-size: 1.2rem;
+		font-weight: 500;
+
+		cursor: pointer;
+		margin-bottom: 20px;
+	}
+	:global(.dialog-button-harder:hover) {
+		background-color: #d31a1a;
+		box-shadow: 0 0 0 1px #d31a1a;
+	}
+</style>

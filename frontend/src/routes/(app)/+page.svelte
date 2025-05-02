@@ -2,12 +2,16 @@
 	import { goto } from '$app/navigation';
 	import GameBoard from '$lib/components/GameBoard.svelte';
 	import UserHeader from '$lib/components/UserHeader.svelte';
+	import DifficultyDialog from '$lib/components/dialogs/DifficultyDialog.svelte';
 	import { Tile } from '$lib/game/tile';
 	import { userStore } from '$lib/stores/userStore.svelte';
 	import { onMount } from 'svelte';
 	import logo from '$lib/images/skrebl.png';
 
 	let { data } = $props();
+
+	// Dialog state
+	let showDifficultyDialog = $state(false);
 
 	onMount(() => {
 		if (data.game_id) {
@@ -24,6 +28,12 @@
 		new Tile('E', 1, 8, 8),
 		new Tile('Ď', 1, 9, 8)
 	];
+
+	// Handle PC game button click
+	const handlePcGameClick = (e) => {
+		e.preventDefault();
+		showDifficultyDialog = true;
+	};
 </script>
 
 <div class="main-content">
@@ -43,16 +53,55 @@
 			{#if userStore.nickname}
 				<a href="/hledani-hry">Najít online hru</a>
 				<a href="/seznam-her">Analyzovat hru</a>
-				<a href="/hra-pc">Hra proti počítači</a>
+				<a href="/hra-pc" onclick={handlePcGameClick}>Hra proti počítači</a>
 			{:else}
 				<a href="/registrace">Zaregistrovat se</a>
 				<a href="/prihlaseni">Přihlásit se</a>
 			{/if}
 		</div>
 	</section>
+
+	<!-- Difficulty selection dialog -->
+	{#if showDifficultyDialog}
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div
+			id="dialogs"
+			onkeydown={(e) => {
+				if (e.key === 'Escape') {
+					showDifficultyDialog = false;
+				}
+			}}
+			onclick={(e) => {
+				if (e.target.id !== 'dialogs') {
+					return;
+				}
+				showDifficultyDialog = false;
+			}}
+		>
+			<DifficultyDialog bind:isOpen={showDifficultyDialog} />
+		</div>
+	{/if}
 </div>
 
 <style>
+	#dialogs {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+
+		position: fixed;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+
+		background-color: rgba(0, 0, 0, 0.5);
+
+		z-index: 1000000;
+
+		cursor: pointer;
+	}
+
 	/* Main Content */
 	.main-content {
 		flex: 1;

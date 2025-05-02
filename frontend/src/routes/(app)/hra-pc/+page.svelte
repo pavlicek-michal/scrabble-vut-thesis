@@ -20,6 +20,7 @@
 
 	let { data } = $props();
 	const gameId = data.gameId;
+	const difficulty = data.gameDifficulty;
 
 	let loading = $state(false);
 
@@ -78,21 +79,6 @@
 		chooseJokerLetter: false
 	});
 
-	/* var dictionary = $state(null);
-	onMount(() => {
-		// TODO: Do this loading sometime when the user can't notice it
-		fetch('combined.dic')
-			.then((response) => {
-				if (!response.ok) {
-					throw new Error('Network response was not ok ' + response.statusText);
-				}
-				return response.text();
-			})
-			.then((fileContent) => {
-				dictionary = new Set(fileContent.split('\n').map((word) => word.trim().toUpperCase()));
-			})
-			.catch((error) => console.error('There was a problem with the fetch operation:', error));
-	}); */
 	onDestroy(() => {
 		createBoard();
 	});
@@ -511,6 +497,7 @@
 
 			const requestBody = {
 				gameId,
+				difficulty,
 				move: {
 					type: moveType,
 					playerId: userStore.id,
@@ -538,6 +525,8 @@
 				console.error('Error:', data.error);
 				return null;
 			}
+
+			gameInfo.playerOne.pointsRound = 0;
 
 			return data;
 		} catch (error) {
@@ -851,6 +840,7 @@
 				{toggleChooseJokerLetterDialog}
 				{updateTiles}
 				{checkWordsValidity}
+				{difficulty}
 			/>
 		</section>
 

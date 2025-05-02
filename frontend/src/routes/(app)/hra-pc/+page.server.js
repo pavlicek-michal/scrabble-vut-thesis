@@ -2,6 +2,7 @@
 export async function load({ fetch, url, request }) {
 	// try to get param gameId
 	let gameId = url.searchParams.get('gameId');
+	let gameDifficulty = url.searchParams.get('obtiznost');
 	if (gameId) {
 		// if gameId is present, return it
 		let endpoint = import.meta.env.VITE_API_SERVER + '/get_game';
@@ -34,7 +35,8 @@ export async function load({ fetch, url, request }) {
 			moves,
 			letterBag,
 			playerPoints,
-			opponentPoints
+			opponentPoints,
+			gameDifficulty
 		};
 	}
 
@@ -69,6 +71,7 @@ export async function load({ fetch, url, request }) {
 		letterBag,
 		moves,
 		opponentPoints,
-		playerPoints
+		playerPoints,
+		gameDifficulty
 	};
 }
