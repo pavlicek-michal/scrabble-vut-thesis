@@ -76,9 +76,56 @@
 
 			handleWebSocketMessage(data);
 		};
+
+		// onerror and onclose try to reinitiate the connection
 		ws.onerror = (e) => {
 			console.error('WebSocket error:', e);
+			ws.close();
+
+			// Reconnect after a delay
+			setTimeout(() => {
+				ws = new WebSocket(
+					`${wsServer}/ws/game/${$page.url.searchParams.get('gameId')}/${userStore.id}/`
+				);
+				ws.onmessage = (event) => {
+					const data = JSON.parse(event.data);
+
+					handleWebSocketMessage(data);
+				};
+			}, 1000); // Adjust the delay as needed
 		};
+		ws.onclose = (e) => {
+			console.error('WebSocket closed:', e);
+			ws = null;
+			// Reconnect after a delay
+			setTimeout(() => {
+				ws = new WebSocket(
+					`${wsServer}/ws/game/${$page.url.searchParams.get('gameId')}/${userStore.id}/`
+				);
+
+				if (!ws) {
+					console.error('WebSocket connection failed to open after close event');
+				} else {
+					console.log('WebSocket connection re-established');
+				}
+
+				ws.onmessage = (event) => {
+					console.log('WebSocket message received after error:', event.data);
+
+					const data = JSON.parse(event.data);
+
+					handleWebSocketMessage(data);
+				};
+			}, 1000); // Adjust the delay as needed
+		};
+
+		// after 5 seconds, close the connection to check what happens
+		setTimeout(() => {
+			if (ws) {
+				ws.close();
+			}
+			console.log('WebSocket connection closed after 5 seconds');
+		}, 5000);
 	});
 
 	function handleWebSocketMessage(message) {

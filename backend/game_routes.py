@@ -38,8 +38,14 @@ class WebSocketHandler:
         websocket: WebSocket, current_user: User, db: AsyncSession, game_id: str
     ):
         """Manage WebSocket connection for a player."""
+
+        # Accept the connection
         await websocket.accept()
 
+        # Update the connections dictionary with the new WebSocket connection
+        connections[current_user.id] = websocket
+
+        # Get the latest game state from the database
         game = await db.execute(
             select(Game).where(Game.id == game_id).options(selectinload(Game.moves))
         )
@@ -51,13 +57,7 @@ class WebSocketHandler:
         letter_bag = game.letter_bag
         move_count = len(game.moves)
 
-        """
-            Types:
-                * message
-                * your_turn
-                * opponent_turn
-                * rack_update
-        """
+        # Send initial state based on move count and player
         if player1_id == current_user.id:
             if move_count % 2 == 0:
                 await websocket.send_json(
@@ -87,9 +87,8 @@ class WebSocketHandler:
 
         try:
             while True:
-                # print any incoming messages
+                # Handle incoming messages
                 data = await websocket.receive_json()
-                # handle incoming messages
                 await WebSocketHandler.handle_incoming_message(
                     data,
                     current_user,
@@ -100,7 +99,15 @@ class WebSocketHandler:
                     db,
                 )
         except WebSocketDisconnect:
-            print(f"Someone from game {game_id} disconnected.")
+            print(f"Player {current_user.nickname} from game {game_id} disconnected.")
+            # Don't remove from connections dictionary here to allow reconnection
+        except Exception as e:
+            print(f"Error handling WebSocket connection: {e}")
+        finally:
+            # If the connection is lost due to an exception rather than a clean disconnect,
+            # we might want to handle that differently, but for now we'll keep the reference
+            # to allow reconnection attempts
+            pass
 
     @staticmethod
     async def handle_incoming_message(
@@ -583,13 +590,12 @@ async def player_websocket_endpoint(
     player_id: str,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    print(f"Player {player_id} is trying to connect to game {game_id}.")
     current_user = await db.execute(select(User).where(User.id == player_id))
     current_user = current_user.scalars().first()
 
     print(f"Player {current_user.nickname} is trying to connect to game {game_id}.")
 
-    # check if user is player in the game
+    # Check if the user is a player in the game
     game = await db.execute(select(Game).where(Game.id == game_id))
     game = game.scalars().first()
 
@@ -599,20 +605,18 @@ async def player_websocket_endpoint(
             reason="Game not found.",
         )
 
-    if current_user.id == game.player1_id:
-        connections[game.player1_id] = websocket
-    elif current_user.id == game.player2_id:
-        connections[game.player2_id] = websocket
-    else:
+    if current_user.id != game.player1_id and current_user.id != game.player2_id:
         raise WebSocketException(
             code=status.WS_1008_POLICY_VIOLATION,
             reason="You are not a player in this game.",
         )
 
+    # Always handle the connection, even if there's an existing entry in connections dictionary
+    # This allows for reconnection after disconnection
     try:
         await WebSocketHandler.handle_connection(websocket, current_user, db, game_id)
     except WebSocketDisconnect:
-        print(f"Player disconnected from game {game.id}")
+        print(f"Player {current_user.nickname} disconnected from game {game.id}")
 
 
 @game_router.get("/get_game/{game_id}/")
