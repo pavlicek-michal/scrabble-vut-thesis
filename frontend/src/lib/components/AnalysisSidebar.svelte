@@ -1,11 +1,14 @@
 <script>
 	import AnalysisMove from './AnalysisMove.svelte';
 	import arrow from '$lib/images/icons/arrow.png';
+	import arrowFast from '$lib/images/icons/arrow_fast.png';
 
 	let {
 		moves,
+		goToStart,
 		decrementCurrentMove,
 		incrementCurrentMove,
+		goToEnd,
 		tryWord,
 		setChosenMove,
 		chosenMove,
@@ -49,6 +52,9 @@
 	</div>
 	<div class="button-wrapper">
 		<!-- Arrows to move between moves -->
+		<button class="arrow-button" onclick={goToStart} disabled={currentMove == 0}>
+			<img src={arrowFast} id="arrow-left" alt="Arrow left" width="50px" />
+		</button>
 		<button class="arrow-button" onclick={decrementCurrentMove} disabled={currentMove == 0}>
 			<img src={arrow} id="arrow-left" alt="Arrow left" width="50px" />
 		</button>
@@ -58,6 +64,9 @@
 			disabled={currentMove == gameMoves?.length}
 		>
 			<img src={arrow} alt="Arrow right" width="50px" />
+		</button>
+		<button class="arrow-button" onclick={goToEnd} disabled={currentMove == gameMoves?.length}>
+			<img src={arrowFast} alt="Arrow right" width="50px" />
 		</button>
 	</div>
 </section>
