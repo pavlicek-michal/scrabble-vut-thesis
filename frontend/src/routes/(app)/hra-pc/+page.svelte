@@ -778,6 +778,20 @@
 			}
 		}
 	}
+
+	function switchTwoTiles(tile1, tile2) {
+		const index1 = tiles.findIndex((tile) => tile.id === tile1.id);
+		const index2 = tiles.findIndex((tile) => tile.id === tile2.id);
+
+		if (index1 !== -1 && index2 !== -1) {
+			// Swap the tiles in the array
+			const temp = tiles[index1];
+			tiles[index1] = tiles[index2];
+			tiles[index2] = temp;
+		}
+
+		updateTiles();
+	}
 </script>
 
 {#if loading}
@@ -833,6 +847,7 @@
 			<Rack
 				tiles={tiles.filter((tile) => tile.isInRack() || tile.isOnBoard())}
 				{shuffleRackTiles}
+				{switchTwoTiles}
 				{updatePlayerOneScoreRound}
 				{openDialog}
 				yourTurn={gameInfo.yourTurn}
