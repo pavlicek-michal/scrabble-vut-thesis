@@ -760,6 +760,7 @@ async def get_user_games(
             ],
         }
         for game in games
+        if len(game.moves) >= 1
     ]
 
     return {"games": formatted_games}
