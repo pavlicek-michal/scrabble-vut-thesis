@@ -6,18 +6,12 @@ use std::process;
 use std::sync::Arc;
 
 use actix_cors::Cors;
-use actix_web::http::Error;
 use actix_web::{post, web, App, HttpResponse, HttpServer, Responder};
 use mentat::board::create_multiplier_board;
-use mentat::board::BoardPosition;
 use mentat::board::Direction;
 use mentat::board::ScrabbleBoard;
-use mentat::board::GRID_SIZE;
-use mentat::dictionary;
 use mentat::dictionary::Dictionary;
-use mentat::gaddag::JokerPositions;
 use mentat::simulation::get_all_plays;
-use mentat::simulation::init_game;
 use mentat::simulation::load_rack_leaves;
 use mentat::simulation::preprocess_rack_leaves;
 use mentat::simulation::static_analysis;
@@ -41,6 +35,7 @@ struct MoveRequest {
     board: Vec<Vec<char>>,
     rack: std::collections::HashMap<char, usize>,
     num_moves: usize,
+    version: usize, // 0 is for greedy algorithm, 1 is for static analysis
 }
 
 #[derive(Serialize)]
@@ -86,10 +81,18 @@ async fn find_moves(
     );
     let mut plays = get_all_plays(&mut game_state);
 
-    static_analysis(&mut game_state, &mut plays);
+    if req.version >= 1 {
+        println!("Version 1: Using static analysis to prune the search space.");
+        // 2. Use static analysis to prune the search space.
+        static_analysis(&mut game_state, &mut plays);
+    }
 
     // sort by play.
-    plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
+    if req.version == 0 {
+        plays.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap());
+    } else {
+        plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
+    }
     // return only num_moves best moves
     if plays.len() > req.num_moves {
         plays.truncate(req.num_moves);
@@ -98,7 +101,10 @@ async fn find_moves(
     // print plays
     println!("Plays:");
     for play in &plays {
-        println!("{}: {} at {:?}, ", play.word, play.score, play.position);
+        println!(
+            "{}: {}/{} at {:?}, ",
+            play.word, play.score, play.value, play.position
+        );
         match play.direction {
             Direction::Horizontal => {
                 println!("Horizontal");

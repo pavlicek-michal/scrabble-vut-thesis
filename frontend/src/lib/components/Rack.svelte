@@ -20,7 +20,8 @@
 		sendPlayToOpponent,
 		toggleChooseJokerLetterDialog,
 		updateTiles,
-		checkWordsValidity
+		checkWordsValidity,
+		difficulty
 	} = $props();
 
 	$effect(() => {
@@ -168,8 +169,6 @@
 			onclick={async () => {
 				let tilesOnBoard = tiles.filter((tile) => tile.isOnBoard());
 				let result = await playTiles(tilesOnBoard, checkWordsValidity);
-
-				console.log('Result:', result);
 
 				if (result) {
 					let { words, points, playedTiles, scrabbleNotation } = result;

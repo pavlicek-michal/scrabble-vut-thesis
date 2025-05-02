@@ -28,6 +28,7 @@ class GameManager:
         current_user: User,
         db: AsyncSession,
         game_id: GameId,
+        difficulty: str,
     ) -> Dict[str, Any]:
         """Handle a player's move in the game"""
         # Fetch game from database with preloaded moves
@@ -41,11 +42,17 @@ class GameManager:
 
         # Process player move based on type
         if move["type"] == "play":
-            return await GameManager._handle_play_move(move, current_user, db, game)
+            return await GameManager._handle_play_move(
+                move, current_user, db, game, difficulty
+            )
         elif move["type"] == "pass":
-            return await GameManager._handle_pass_move(move, current_user, db, game)
+            return await GameManager._handle_pass_move(
+                move, current_user, db, game, difficulty
+            )
         elif move["type"] == "exchange":
-            return await GameManager._handle_exchange_move(move, current_user, db, game)
+            return await GameManager._handle_exchange_move(
+                move, current_user, db, game, difficulty
+            )
         else:
             return {"error": f"Unknown move type: {move['type']}"}
 
@@ -69,7 +76,7 @@ class GameManager:
 
     @staticmethod
     async def _handle_play_move(
-        move, current_user: User, db: AsyncSession, game: Game
+        move, current_user: User, db: AsyncSession, game: Game, difficulty: str
     ) -> Dict[str, Any]:
         """Handle a 'play' move where a player places tiles on the board"""
         is_player1 = GameManager._is_player1(game, current_user.id)
@@ -119,7 +126,7 @@ class GameManager:
         # If game continues, make opponent's move (AI)
         if is_player1:  # Only make AI move if current player is human player1
             opponent_move_result = await GameManager._make_opponent_move(
-                game, move, letter_bag, player_rack, db
+                game, move, letter_bag, player_rack, db, difficulty
             )
 
             # Try to commit all changes
@@ -146,7 +153,7 @@ class GameManager:
 
     @staticmethod
     async def _handle_pass_move(
-        move, current_user: User, db: AsyncSession, game: Game
+        move, current_user: User, db: AsyncSession, game: Game, difficulty: str
     ) -> Dict[str, Any]:
         """Handle a 'pass' move where a player skips their turn"""
         is_player1 = GameManager._is_player1(game, current_user.id)
@@ -164,7 +171,7 @@ class GameManager:
         # If player1 passes, make opponent AI move
         if is_player1:
             opponent_move_result = await GameManager._make_opponent_move(
-                game, move, game.letter_bag, game.player1_rack, db
+                game, move, game.letter_bag, game.player1_rack, db, difficulty
             )
 
             # Commit changes
@@ -189,7 +196,7 @@ class GameManager:
 
     @staticmethod
     async def _handle_exchange_move(
-        move, current_user: User, db: AsyncSession, game: Game
+        move, current_user: User, db: AsyncSession, game: Game, difficulty: str
     ) -> Dict[str, Any]:
         """Handle an 'exchange' move where a player swaps tiles from their rack"""
         is_player1 = GameManager._is_player1(game, current_user.id)
@@ -243,7 +250,7 @@ class GameManager:
         # If player1 exchanges, make opponent AI move
         if is_player1:
             opponent_move_result = await GameManager._make_opponent_move(
-                game, move, letter_bag, player_rack, db
+                game, move, letter_bag, player_rack, db, difficulty
             )
 
             # Commit changes
@@ -374,7 +381,12 @@ class GameManager:
 
     @staticmethod
     async def _make_opponent_move(
-        game: Game, player_move, letter_bag: str, player_rack: str, db: AsyncSession
+        game: Game,
+        player_move,
+        letter_bag: str,
+        player_rack: str,
+        db: AsyncSession,
+        difficulty: str,
     ) -> Dict[str, Any]:
         """Generate and process opponent (PC) move"""
         pc_rack = game.player2_rack
@@ -384,11 +396,12 @@ class GameManager:
             "board": player_move["board"],
             "rack": {letter: pc_rack.count(letter) for letter in set(pc_rack)},
             "num_moves": 1,
+            "version": int(difficulty),
         }
 
         async with httpx.AsyncClient() as client:
             response = await client.post(
-                "https://mentat.skrebl.cz/find_moves", json=payload
+                "http://localhost:8080/find_moves", json=payload
             )
 
         result = response.json()
@@ -592,5 +605,6 @@ async def send_move(
     body: Dict[str, Any] = Body(...),
 ):
     game_id = body.get("gameId")
+    difficulty = body.get("difficulty")
     move = body.get("move")
-    return await GameManager.handle_move(move, current_user, db, game_id)
+    return await GameManager.handle_move(move, current_user, db, game_id, difficulty)
