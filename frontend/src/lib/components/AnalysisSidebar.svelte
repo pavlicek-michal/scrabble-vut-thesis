@@ -1,5 +1,6 @@
 <script>
 	import AnalysisMove from './AnalysisMove.svelte';
+	import arrow from '$lib/images/icons/arrow.png';
 
 	let {
 		moves,
@@ -24,12 +25,14 @@
 					<th class="center-align">Souř.</th>
 					<th class="center-align">Slovo</th>
 					<th class="center-align">Skóre</th>
+					<th class="center-align">Hodnota</th>
+					<th class="center-align">Zásobník</th>
 				</tr>
 			</thead>
 			<tbody>
 				{#if loading}
 					<tr class="loading-row">
-						<td class="loading-cell" colspan="3">
+						<td class="loading-cell" colspan="5">
 							<div class="loading-container">
 								<div class="spinner"></div>
 								<span class="loading-text">Načítání...</span>
@@ -44,18 +47,17 @@
 			</tbody>
 		</table>
 	</div>
-	<hr />
 	<div class="button-wrapper">
 		<!-- Arrows to move between moves -->
-		<button class="arrow-button" onclick={decrementCurrentMove} disabled={currentMove == 0}
-			>&lt;</button
-		>
+		<button class="arrow-button" onclick={decrementCurrentMove} disabled={currentMove == 0}>
+			<img src={arrow} id="arrow-left" alt="Arrow left" width="50px" />
+		</button>
 		<button
 			class="arrow-button"
 			onclick={incrementCurrentMove}
 			disabled={currentMove == gameMoves?.length}
 		>
-			&gt;
+			<img src={arrow} alt="Arrow right" width="50px" />
 		</button>
 	</div>
 </section>
@@ -125,17 +127,23 @@
 		display: flex;
 		justify-content: center;
 		gap: 7px;
+
+		margin-top: 10px;
 	}
 
 	.arrow-button {
 		background-color: var(--primary);
 		color: #333;
-		border: none;
-		padding: 5px 16px;
+		border: 3px solid #333;
+		padding: 10px 24px;
 		cursor: pointer;
 		border-radius: var(--border-radius);
 		font-size: 24px;
 		font-weight: bold;
+
+		display: flex;
+
+		height: max-content;
 
 		transition: background-color 0.3s ease;
 		user-select: none;
@@ -151,6 +159,12 @@
 	.arrow-button:active {
 		background-color: var(--brownish);
 		transform: scale(0.95);
+	}
+	.arrow-button img {
+		height: 30px;
+	}
+	#arrow-left {
+		transform: rotate(180deg);
 	}
 
 	.loading-row {

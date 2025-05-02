@@ -77,6 +77,8 @@
 		{/each}
 	</td>
 	<td class="center-align">{move.score}</td>
+	<td class="center-align">{move.value.toFixed(1)}</td>
+	<td class="center-align">{Object.keys(move.rack_leave).join('')}</td>
 </tr>
 
 <style>
