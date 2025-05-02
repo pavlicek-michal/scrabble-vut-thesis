@@ -1,5 +1,6 @@
 // main code taken from the Rust Books
 
+use std::collections::HashMap;
 use std::env;
 use std::process;
 use std::sync::Arc;
@@ -19,7 +20,7 @@ use mentat::simulation::get_all_plays;
 use mentat::simulation::init_game;
 use mentat::simulation::load_rack_leaves;
 use mentat::simulation::preprocess_rack_leaves;
-use mentat::simulation::simulate;
+use mentat::simulation::static_analysis;
 use mentat::simulation::GameState;
 use mentat::ScrabblePlay;
 use mentat::{load_dictionary, Config};
@@ -43,15 +44,8 @@ struct MoveRequest {
 }
 
 #[derive(Serialize)]
-struct ExperimentMove {
-    word: String,
-    position: String,
-    score: usize,
-}
-
-#[derive(Serialize)]
 struct MoveResponse {
-    valid_moves: Vec<String>,
+    valid_moves: Vec<ScrabblePlay>,
     num_moves: usize,
     message: String,
 }
@@ -92,15 +86,17 @@ async fn find_moves(
     );
     let mut plays = get_all_plays(&mut game_state);
 
+    static_analysis(&mut game_state, &mut plays);
+
     // sort by play.
-    plays.sort_by(|a, b| b.score.cmp(&a.score));
+    plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
     // return only num_moves best moves
     if plays.len() > req.num_moves {
         plays.truncate(req.num_moves);
     }
 
     // print plays
-    /* println!("Plays:");
+    println!("Plays:");
     for play in &plays {
         println!("{}: {} at {:?}, ", play.word, play.score, play.position);
         match play.direction {
@@ -111,66 +107,16 @@ async fn find_moves(
                 println!("Vertical");
             }
         }
-    } */
-
-    // 3. Collect valid moves.
-
-    let mut experimental_moves = Vec::new();
-
-    for play in &plays {
-        let mut position = String::new();
-        for i in 0..GRID_SIZE {
-            for j in 0..GRID_SIZE {
-                if play.position == (i, j) {
-                    match play.direction {
-                        Direction::Horizontal => {
-                            position.push_str(&format!("{}{}", (i as u8 + b'A') as char, j + 1));
-                        }
-                        Direction::Vertical => {
-                            position.push_str(&format!("{}{}", i + 1, (j as u8 + b'A') as char));
-                        }
-                    }
-                }
-            }
-        }
-
-        let experimental_move = ExperimentMove {
-            word: play.word.clone(),
-            position,
-            score: play.score,
-        };
-        experimental_moves.push(experimental_move);
     }
 
-    game_state.current_board.display();
-
-    let mut strings = Vec::new();
-
-    // convert experimental_moves to {points} {coords} {word}
-    for play in &experimental_moves {
-        let mut s = String::new();
-        s.push_str(&format!("{} {} {}", play.position, play.word, play.score));
-        strings.push(s);
-    }
-
+    // 3. Collect valid moves
     let response = MoveResponse {
         num_moves: plays.len(),
-        valid_moves: strings,
+        valid_moves: plays,
         message: "Moves generated successfully.".into(),
     };
 
     HttpResponse::Ok().json(response)
-}
-
-#[post("/simulate/{num_of_times}")]
-async fn simulate_moves(
-    path: web::Path<usize>,
-    dict: web::Data<Arc<Dictionary>>,
-) -> impl Responder {
-    let num_of_times = path.into_inner();
-    simulate(&dict, num_of_times);
-
-    HttpResponse::Ok().body("Simulation complete.")
 }
 
 #[derive(Deserialize)]
@@ -237,7 +183,6 @@ async fn main() -> std::io::Result<()> {
             .app_data(web::Data::new(dict_data.clone()))
             .wrap(Cors::permissive())
             .service(find_moves)
-            .service(simulate_moves)
             .service(dictionary_check)
     })
     .bind(format!("0.0.0.0:{}", *PORT))?
