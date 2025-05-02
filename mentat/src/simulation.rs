@@ -303,7 +303,7 @@ pub fn play_move(game_info: &mut GameState<'_>, player_move: &ScrabblePlay, fill
 
 // this functions tries to find the rack leave in the rack_leaves.txt file
 // and adjusts the score of the rack leave
-fn static_analysis(game_info: &mut GameState<'_>, plays: &mut [ScrabblePlay]) {
+pub fn static_analysis(game_info: &mut GameState<'_>, plays: &mut [ScrabblePlay]) {
     const MEDIAN_VALUE: f64 = 18.875;
 
     for play in plays.iter_mut() {
@@ -1103,15 +1103,11 @@ pub fn play_best_play<'a, 'b>(
             }
 
             let best_play = if game_info.turn == 0 {
-                let top_play = monte_carlo(game_info, &mut top_plays, 100);
+                /* let top_play = monte_carlo(game_info, &mut top_plays, 100);
 
                 if top_play.score == 0 {
                     return MoveType::Pass;
                 }
-                /* println!(
-                    "Player 1 played word {} with score: {}, the scores: {:?}",
-                    top_play.word, top_play.score, game_info.scores
-                ); */
 
                 let score_play = plays
                     .iter()
@@ -1123,7 +1119,13 @@ pub fn play_best_play<'a, 'b>(
                     println!("top_play vs score_play: {:?} vs {:?}", top_play, score_play);
                 }
 
-                top_play
+                top_play */
+
+                plays
+                    .iter()
+                    .max_by(|a, b| a.score.cmp(&b.score))
+                    .unwrap()
+                    .clone()
             } else {
                 let play = plays
                     .iter()
@@ -1304,165 +1306,4 @@ pub fn load_rack_leaves() -> Vec<RackLeaveInfo> {
     });
 
     return rack_leave_infos;
-}
-
-pub fn simulate(dict: &Dictionary, num_of_games: usize) {
-    let multiplier_board = create_multiplier_board();
-    let rack_leave_infos = load_rack_leaves();
-    let rack_leaves_map = preprocess_rack_leaves(&rack_leave_infos);
-
-    let mut pass_count = 0;
-
-    let mut p1_wins = 0;
-    let mut p2_wins = 0;
-    let mut draws = 0;
-    let mut total_p1_score = 0;
-    let mut total_p2_score = 0;
-    let mut game_lengths = 0;
-    let mut p1_turns = 0;
-    let mut p2_turns = 0;
-    let mut p1_bingos = 0;
-    let mut p2_bingos = 0;
-    let mut p1_local_max_move = 0;
-    let mut p2_local_max_move = 0;
-    let mut p1_time_per_move = 0.0;
-    let mut p2_time_per_move = 0.0;
-
-    let mut starting_player = 0;
-
-    // simulate 100 games
-    for n in 0..num_of_games {
-        let mut game_state: GameState = init_game(&dict, &multiplier_board, &rack_leaves_map);
-        game_state.turn = starting_player;
-        starting_player = 1 - starting_player; // alternate starting player
-
-        let mut curr_game_length = 0;
-        loop {
-            if game_state.turn == 0 {
-                p1_turns += 1;
-            } else {
-                p2_turns += 1;
-            }
-
-            curr_game_length += 1;
-
-            // time this function
-            let start_time = Instant::now();
-            let result = play_best_play(&mut game_state, &mut p1_local_max_move);
-            let elapsed_time = start_time.elapsed().as_secs_f64();
-            if game_state.turn == 0 {
-                p2_time_per_move += elapsed_time;
-            } else {
-                p1_time_per_move += elapsed_time;
-            }
-
-            let mut game_over = false;
-
-            match result {
-                MoveType::PlaceWord(play) => {
-                    pass_count = 0;
-                    if play.bingo {
-                        if play.player == 0 {
-                            p1_bingos += 1;
-                        } else {
-                            p2_bingos += 1;
-                        }
-                    }
-                }
-                MoveType::Exchange => {
-                    pass_count += 1;
-                }
-                MoveType::Pass => {
-                    pass_count += 1;
-                }
-                MoveType::GameOver => {
-                    game_over = true;
-                }
-            }
-            if pass_count >= 3 || game_over {
-                println!("GAME {} OVER, scores: {:?}", n + 1, game_state.scores);
-                /* println!("Player 1 score: {}", game_state.scores.0);
-                println!("Player 2 score: {}", game_state.scores.1);
-                println!("Player 1 rack: {:?}", game_state.racks.0);
-                println!("Player 2 rack: {:?}", game_state.racks.1);
-                println!("Letter bag: {:?}", game_state.letter_bag); */
-
-                total_p1_score += game_state.scores.0;
-                total_p2_score += game_state.scores.1;
-                if game_state.scores.0 > game_state.scores.1 {
-                    p1_wins += 1;
-                } else if game_state.scores.1 > game_state.scores.0 {
-                    p2_wins += 1;
-                } else {
-                    draws += 1;
-                }
-                break;
-            }
-        }
-
-        game_lengths += curr_game_length;
-    }
-    /*
-       Print:
-           win/draw/lose
-           average score/game
-           tahy/hru
-           bingo/hru
-           skore/tah
-           čas/tah
-           % lokálně maximální skóre
-    */
-    println!("------------------------------------------");
-    println!("Player 1 wins: {}", p1_wins);
-    println!("Player 2 wins: {}", p2_wins);
-    println!("Draws: {}", draws);
-    println!(
-        "Average Player 1 score: {}",
-        total_p1_score as f64 / num_of_games as f64
-    );
-    println!(
-        "Average Player 2 score: {}",
-        total_p2_score as f64 / num_of_games as f64
-    );
-    println!(
-        "Average Player 1 score per turn: {}",
-        total_p1_score as f64 / p1_turns as f64
-    );
-    println!(
-        "Average Player 2 score per turn: {}",
-        total_p2_score as f64 / p2_turns as f64
-    );
-    println!(
-        "Average Player 1 turns: {}",
-        p1_turns as f64 / num_of_games as f64
-    );
-    println!(
-        "Average Player 2 turns: {}",
-        p2_turns as f64 / num_of_games as f64
-    );
-    println!(
-        "Average Player 1 time per move: {}",
-        p1_time_per_move / p1_turns as f64
-    );
-    println!(
-        "Average Player 2 time per move: {}",
-        p2_time_per_move / p2_turns as f64
-    );
-    println!(
-        "Player 1 bingos: {}",
-        p1_bingos as f64 / num_of_games as f64
-    );
-    println!(
-        "Player 2 bingos: {}",
-        p2_bingos as f64 / num_of_games as f64
-    );
-    println!(
-        "Player 1 local max move: {}",
-        p1_local_max_move as f64 / p1_turns as f64
-    );
-    println!(
-        "Player 2 local max move: {}",
-        p2_local_max_move / num_of_games
-    );
-    println!("Average game length: {}", game_lengths / num_of_games);
 }

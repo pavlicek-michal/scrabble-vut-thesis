@@ -19,7 +19,7 @@ use dictionary::Dictionary;
 use actix_web::{post, web, App, HttpResponse, HttpServer, Responder};
 use gaddag::JokerPositions;
 use serde::{Deserialize, Serialize};
-use simulation::{init_game, simulate, GameState};
+use simulation::{init_game, GameState};
 
 #[derive(Serialize, Clone, Debug)]
 pub struct ScrabblePlay {
@@ -58,8 +58,6 @@ pub fn load_dictionary(path: &str) -> Dictionary {
 pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
     let dict = load_dictionary(&config.dict_path);
     // let dict = Dictionary::gaddag();
-
-    simulate(&dict, 10);
 
     Ok(())
 }
