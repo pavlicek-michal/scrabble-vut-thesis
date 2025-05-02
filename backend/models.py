@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, ForeignKey
+from sqlalchemy import Column, DateTime, Integer, String, ForeignKey, func
 from sqlalchemy.orm import relationship
 from db import Base
 
@@ -34,6 +34,16 @@ class Game(Base):
 
     player1_rack = Column(String, default="")
     player2_rack = Column(String, default="")
+
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
 
     player1 = relationship("User", foreign_keys=[player1_id], lazy="selectin")
     player2 = relationship("User", foreign_keys=[player2_id], lazy="selectin")

@@ -743,6 +743,21 @@ async def get_user_games(
             "player2_points": game.player2_points,
             "player1_nickname": game.player1.nickname if game.player1 else "",
             "player2_nickname": game.player2.nickname if game.player2 else "",
+            "created_at": game.created_at.strftime("%Y-%m-%d %H:%M"),
+            "moves": [
+                {
+                    "id": move.id,
+                    "row": move.row,
+                    "col": move.col,
+                    "direction": move.direction,
+                    "points": move.points,
+                    "word": move.word,
+                    "move_type": move.move_type,
+                    "player_id": move.player_id,
+                    "player_nickname": move.player.nickname if move.player else "",
+                }
+                for move in game.moves
+            ],
         }
         for game in games
     ]

@@ -1,5 +1,6 @@
 <script>
 	import UserHeader from '$lib/components/UserHeader.svelte';
+	import MiniBoard from '$lib/components/MiniBoard.svelte'; // We'll create this component
 	import { onMount } from 'svelte';
 
 	let { data } = $props();
@@ -21,7 +22,14 @@
 				<a href={'/analyza-hry/' + game.game_id} class="game-item">
 					<div class="game-header">
 						<span class="game-id">ID hry: {game.game_id.substring(0, 8)}...</span>
+						<span class="game-date">{game.created_at}</span>
 					</div>
+
+					<!-- Mini game board preview -->
+					<div class="board-preview">
+						<MiniBoard moves={game.moves} />
+					</div>
+
 					<div class="players-container">
 						<div class="player">
 							<h3>{game.player1_nickname}</h3>
@@ -43,11 +51,9 @@
 	.games-container {
 		margin: 0 auto;
 		padding: 1rem;
-
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-
 		width: 100%;
 	}
 
@@ -60,7 +66,6 @@
 	.no-games {
 		text-align: center;
 		padding: 2rem;
-
 		color: #333;
 	}
 
@@ -78,31 +83,38 @@
 	}
 
 	.game-item {
-		background-color: var(--primary);
+		background-color: #fff;
 		border: 1px solid #333;
 		border-radius: 8px;
 		margin-bottom: 1rem;
 		padding: 1rem;
-
 		display: flex;
 		flex-direction: column;
 		text-decoration: none;
-
 		color: #333;
-
 		transition: background-color 0.3s ease;
+		width: 300px;
 	}
 
 	.game-header {
 		margin-bottom: 0.5rem;
 		font-size: 0.8rem;
 		color: #666;
+		display: flex;
+		justify-content: space-between;
+	}
+
+	.board-preview {
+		margin: 0.5rem 0;
+		display: flex;
+		justify-content: center;
 	}
 
 	.players-container {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		margin-top: 0.5rem;
 	}
 
 	.player {
@@ -114,6 +126,7 @@
 		margin: 0;
 		font-size: 1.2rem;
 	}
+
 	.player p {
 		margin: 5px 0;
 	}
