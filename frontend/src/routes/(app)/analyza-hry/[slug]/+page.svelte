@@ -33,6 +33,7 @@
 	function fetchMoves() {
 		let rack = currentRack;
 		loadingMoves = true;
+		const currentMoveTemp = currentMove;
 
 		if (!currentRack || currentRack.length == 0) {
 			// convert rack to dict
@@ -55,7 +56,8 @@
 			body: JSON.stringify({
 				board: board,
 				rack: rack,
-				num_moves: 50
+				num_moves: 50,
+				version: 1
 			})
 		})
 			.then((response) => {
@@ -66,6 +68,11 @@
 				return response.json();
 			})
 			.then((data) => {
+				if (currentMoveTemp != currentMove) {
+					// If the move has changed, don't update the moves
+					return;
+				}
+
 				validMoves = data.valid_moves;
 				loadingMoves = false;
 			});
