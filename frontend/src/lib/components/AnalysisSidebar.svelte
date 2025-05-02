@@ -69,6 +69,8 @@
 			<img src={arrowFast} alt="Arrow right" width="50px" />
 		</button>
 	</div>
+
+	<p id="current-move">Tah {currentMove}/{gameMoves?.length}</p>
 </section>
 
 <style>
@@ -206,6 +208,14 @@
 		border-radius: 50%;
 		border-top: 6px solid var(--primary);
 		animation: spin 1s linear infinite;
+	}
+
+	#current-move {
+		text-align: center;
+		font-size: 16px;
+		color: #333;
+		margin-top: 5px;
+		margin-bottom: 0;
 	}
 
 	@keyframes spin {
