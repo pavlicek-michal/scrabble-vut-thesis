@@ -339,6 +339,30 @@
 		// Process the server response
 		await processServerResponse(responseData);
 
+		// examine last 4 moves from history. If 4 in a row are passes, game is over
+		if (gameInfo.moveHistory.length > 4) {
+			let lastFourMoves = gameInfo.moveHistory.slice(-4);
+			let allPasses = lastFourMoves.every((move) => move.moveType == 'PASS');
+			if (allPasses) {
+				gameInfo.yourTurn = false;
+				gameInfo.playerOne.pointsRound = 0;
+				gameInfo.playerTwo.pointsRound = 0;
+				openDialogs.gameOver = true;
+
+				// compare scores who won
+				if (gameInfo.playerOne.points > gameInfo.playerTwo.points) {
+					won = 'won';
+					gameOverDialogMessage = `Získal jsi ${gameInfo.playerOne.points} bodů. Počítač získal ${gameInfo.playerTwo.points} bodů.`;
+				} else if (gameInfo.playerOne.points < gameInfo.playerTwo.points) {
+					won = 'lost';
+					gameOverDialogMessage = `Získal jsi ${gameInfo.playerOne.points} bodů. Počítač získal ${gameInfo.playerTwo.points} bodů.`;
+				} else {
+					won = 'draw';
+					gameOverDialogMessage = `Oba hráči získali ${gameInfo.playerOne.points} bodů.`;
+				}
+			}
+		}
+
 		loading = false;
 	}
 
@@ -835,9 +859,6 @@
 </main>
 
 <style>
-	:global(body) {
-		overflow-y: auto;
-	}
 	#dialogs {
 		display: flex;
 		justify-content: center;
@@ -939,9 +960,6 @@
 			display: flex;
 			flex-direction: column;
 			margin-top: 40px;
-		}
-		:global(body) {
-			overflow-y: auto;
 		}
 	}
 </style>

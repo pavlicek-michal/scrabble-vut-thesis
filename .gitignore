@@ -1,2 +1,10 @@
 /vanillajs_frontend
 mentat/plus.txt
+*.pyc
+backend/__pycache__/db.cpython-310.pyc
+backend/__pycache__/game_routes.cpython-310.pyc
+backend/__pycache__/main.cpython-310.pyc
+backend/__pycache__/matchmaking_routes.cpython-310.pyc
+mentat/maly_slovnik.txt
+mentat/rack_leaves_.txt
+rack_evaluation/mentat.code-workspace
