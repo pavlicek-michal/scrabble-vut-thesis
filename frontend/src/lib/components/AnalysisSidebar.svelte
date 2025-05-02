@@ -143,7 +143,7 @@
 	}
 
 	.arrow-button {
-		background-color: var(--primary);
+		background-color: #1e90ff;
 		color: #333;
 		border: 3px solid #333;
 		padding: 10px 24px;
@@ -160,12 +160,13 @@
 		user-select: none;
 	}
 	.arrow-button:hover {
-		background-color: var(--brownish);
+		background-color: #1e90ffcc;
 	}
 	.arrow-button:disabled {
-		background-color: #ccc;
+		background-color: #999;
 		color: #999;
 		cursor: not-allowed;
+		filter: brightness(0.5);
 	}
 	.arrow-button:active {
 		background-color: var(--brownish);
@@ -173,6 +174,8 @@
 	}
 	.arrow-button img {
 		height: 30px;
+
+		filter: brightness(0) invert(1);
 	}
 	#arrow-left {
 		transform: rotate(180deg);
