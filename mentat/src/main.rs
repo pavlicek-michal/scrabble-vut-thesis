@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+// main code taken from the Rust Books
+
 use std::env;
 use std::process;
 use std::sync::Arc;
