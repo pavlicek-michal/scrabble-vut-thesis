@@ -1,17 +1,12 @@
 use core::f64;
 use std::{
-    cmp::Ordering,
     collections::HashMap,
     fs::File,
-    io::{BufRead, BufReader, Write},
-    time::Instant,
+    io::{BufRead, BufReader},
 };
 
 use crate::{
-    board::{
-        create_multiplier_board, BoardPosition, Direction, MultiplierBoard, ScrabbleBoard,
-        GRID_SIZE,
-    },
+    board::{BoardPosition, Direction, MultiplierBoard, ScrabbleBoard, GRID_SIZE},
     char_utils::LETTER_VALUES,
     dictionary::Dictionary,
     gaddag::JokerPositions,
@@ -376,12 +371,9 @@ fn monte_carlo(
     let original_board = game_info.current_board.clone();
     let original_letter_bag = game_info.letter_bag.clone();
 
-    let mut n = 0;
-
     for play in top_plays.iter_mut() {
         let mut total_score_diff = 0.0;
         let mut simulations_completed = 0;
-        n += 1;
         /* println!(
             "trying play #{}: {} with score {}",
             n, play.word, play.score
@@ -409,7 +401,7 @@ fn monte_carlo(
         use rand::thread_rng;
         let mut rng = thread_rng();
 
-        for sim_num in 0..num_simulations {
+        for _ in 0..num_simulations {
             // Restore game state for this simulation
             game_info.racks = post_play_racks.clone();
             game_info.scores = post_play_scores;
@@ -423,7 +415,7 @@ fn monte_carlo(
 
             // 2. Generate opponent's random rack
             // First, return opponent's tiles to letter bag
-            let mut opponent_rack = if original_turn == 0 {
+            let opponent_rack = if original_turn == 0 {
                 game_info.racks.1.clone()
             } else {
                 game_info.racks.0.clone()
@@ -465,7 +457,7 @@ fn monte_carlo(
             }
 
             // 3. Generate opponent's plays
-            let mut opponent_plays = get_all_plays(game_info);
+            let opponent_plays = get_all_plays(game_info);
             // static_analysis(game_info, &mut opponent_plays);
 
             // 4. Simulate opponent's best play if there are any
@@ -528,7 +520,7 @@ fn monte_carlo(
             }
 
             // 6. Generate our follow-up plays
-            let mut our_plays = get_all_plays(game_info);
+            let our_plays = get_all_plays(game_info);
             // static_analysis(game_info, &mut our_plays);
 
             // 7. Simulate our best follow-up play if there are any
@@ -976,7 +968,7 @@ pub fn play_best_play<'a, 'b>(
 
         println!("Calling minimax with depth {}", depth);
         // Use minimax to find best move
-        let (best_move_option, eval) = minimax(
+        let (best_move_option, _) = minimax(
             game_info,
             depth,
             isize::MIN,

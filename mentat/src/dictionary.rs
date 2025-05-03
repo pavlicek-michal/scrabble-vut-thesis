@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-use crate::board::BoardPosition;
 use crate::board::ScrabbleBoard;
 use crate::dawg::DAWGNode;
 use crate::gaddag::GADDAGNode;
@@ -38,7 +37,7 @@ impl Dictionary {
     pub fn contains(&self, word: &str) -> bool {
         match self {
             Dictionary::Trie(t) => t.contains(word),
-            Dictionary::DAWG(d) => todo!("When finishing DAWG"),
+            Dictionary::DAWG(_) => todo!("When finishing DAWG"),
             Dictionary::GADDAG(g) => g.contains(word),
         }
     }
@@ -46,21 +45,8 @@ impl Dictionary {
     pub fn len(&self) -> usize {
         match self {
             Dictionary::Trie(t) => t.len(),
-            Dictionary::DAWG(d) => 0,
+            Dictionary::DAWG(_) => 0,
             Dictionary::GADDAG(g) => g.len(),
-        }
-    }
-
-    pub fn find_plays(
-        &self,
-        board: &ScrabbleBoard,
-        anchor: &BoardPosition,
-        rack: &HashMap<char, usize>,
-    ) -> Vec<String> {
-        match self {
-            Dictionary::Trie(t) => todo!("When finishing Trie"),
-            Dictionary::DAWG(d) => todo!("When finishing DAWG"),
-            Dictionary::GADDAG(g) => todo!("asd"), // g.find_plays(board, anchor, rack),
         }
     }
 
@@ -71,8 +57,8 @@ impl Dictionary {
         row: usize,
     ) -> Vec<(String, (usize, usize), JokerPositions)> {
         match self {
-            Dictionary::Trie(t) => todo!("When finishing Trie"),
-            Dictionary::DAWG(d) => todo!("When finishing DAWG"),
+            Dictionary::Trie(_) => todo!("When finishing Trie"),
+            Dictionary::DAWG(_) => todo!("When finishing DAWG"),
             Dictionary::GADDAG(g) => g.row_plays(rack, board, row),
         }
     }

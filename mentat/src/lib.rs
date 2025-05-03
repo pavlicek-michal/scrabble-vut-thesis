@@ -8,18 +8,14 @@ pub mod simulation;
 pub mod trie;
 
 use std::collections::HashMap;
-use std::error::Error;
 use std::fs::{self};
 
-use board::{create_multiplier_board, ScrabbleBoard};
-use board::{BoardPosition, Direction, GRID_SIZE};
+use board::{BoardPosition, Direction};
 use dictionary::Dictionary;
 
 // web
-use actix_web::{post, web, App, HttpResponse, HttpServer, Responder};
 use gaddag::JokerPositions;
-use serde::{Deserialize, Serialize};
-use simulation::{init_game, GameState};
+use serde::Serialize;
 
 #[derive(Serialize, Clone, Debug)]
 pub struct ScrabblePlay {
@@ -55,13 +51,6 @@ pub fn load_dictionary(path: &str) -> Dictionary {
     dict
 }
 
-pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
-    let dict = load_dictionary(&config.dict_path);
-    // let dict = Dictionary::gaddag();
-
-    Ok(())
-}
-
 #[derive(Debug)]
 pub struct Config {
     pub dict_path: String,
@@ -82,6 +71,8 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
+    use crate::board::{create_multiplier_board, ScrabbleBoard};
+
     use super::*;
 
     #[test]
