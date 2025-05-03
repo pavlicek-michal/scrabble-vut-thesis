@@ -1,4 +1,10 @@
-// main code taken from the Rust Books
+/*
+ * Mentat - A Scrabble AI
+ * Created as a part of Bachelor's thesis at VUT Brno
+ * Author: Michal Pavlíček xpavlim00
+ * Description: This is a file that contains the main function for the Mentat Scrabble AI
+ *              and exposes the API for the backend.
+ */
 
 use std::collections::HashMap;
 use std::env;

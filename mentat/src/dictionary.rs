@@ -1,3 +1,10 @@
+/*
+ * Mentat - A Scrabble AI
+ * Created as a part of Bachelor's thesis at VUT Brno
+ * Author: Michal Pavlíček xpavlim00
+ * Description: Dictionary is used for switching between different types of data structures.
+ */
+
 use std::collections::HashMap;
 
 use crate::board::ScrabbleBoard;

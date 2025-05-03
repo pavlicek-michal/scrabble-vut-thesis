@@ -1,3 +1,10 @@
+/*
+ * Mentat - A Scrabble AI
+ * Created as a part of Bachelor's thesis at VUT Brno
+ * Author: Michal Pavlíček xpavlim00
+ * Description: Core for game strategies static_evaluation, Monte Carlo and Minimax.
+ */
+
 use core::f64;
 use std::{
     collections::HashMap,

@@ -1,4 +1,11 @@
-/* There is 39 distinct letters in Czech version of Scrabble */
+/*
+ * Mentat - A Scrabble AI
+ * Created as a part of Bachelor's thesis at VUT Brno
+ * Author: Michal Pavlíček xpavlim00
+ * Description: Contains helper function for working with letters and their values.
+ */
+
+/* There are 42 distinct letters in Czech version of Scrabble */
 pub const NUM_LETTERS: usize = 42;
 
 /* these are the letters */

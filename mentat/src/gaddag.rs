@@ -1,6 +1,9 @@
-//! This file contains the implementation of the Trie data structure.
-//!     Each node has 39 children, one for each letter tile.
-//!     The children are stored as a constant length array, which is faster than using a HashMap.
+/*
+ * Mentat - A Scrabble AI
+ * Created as a part of Bachelor's thesis at VUT Brno
+ * Author: Michal Pavlíček xpavlim00
+ * Description: Contains GADDAG implementation and all related functions.
+ */
 
 use std::collections::HashMap;
 
