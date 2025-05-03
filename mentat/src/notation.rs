@@ -1,6 +1,11 @@
+/*
+ * Mentat - A Scrabble AI
+ * Created as a part of Bachelor's thesis at VUT Brno
+ * Author: Michal Pavlíček xpavlim00
+ * Description: Unfinished file containing the code for reading and parsing the game notation files.
+ */
+
 use crate::board;
-/// This file will be able to convert from various notations into my internal representation
-/// It will contain Finite automata for reading from files and checking that the format is right
 use std::collections::LinkedList;
 use std::fs;
 

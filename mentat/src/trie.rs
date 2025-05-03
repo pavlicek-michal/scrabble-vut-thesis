@@ -1,6 +1,9 @@
-//! This file contains the implementation of the Trie data structure.
-//!     Each node has 39 children, one for each letter tile.
-//!     The children are stored as a constant length array, which is faster than using a HashMap.
+/*
+ * Mentat - A Scrabble AI
+ * Created as a part of Bachelor's thesis at VUT Brno
+ * Author: Michal Pavlíček xpavlim00
+ * Description: Trie data structure implementation
+ */
 
 use crate::char_utils;
 
@@ -8,9 +11,9 @@ use crate::char_utils;
 #[derive(Debug, Clone)]
 pub struct TrieNode {
     /*
-        Each node has 39 children, one for each letter tile.
-        24 of them corresponds to English alphabet (without W and Q),
-        and 15 is from the Czech alphabet.
+        Each node has 42 children, one for each letter tile.
+        26 of them corresponds to English alphabet (without W and Q),
+        and 16 is from the Czech alphabet.
     */
     pub children: [Option<Box<TrieNode>>; char_utils::NUM_LETTERS],
     pub is_word: bool,

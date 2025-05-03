@@ -1,6 +1,12 @@
-use serde::Serialize;
+/*
+ * Mentat - A Scrabble AI
+ * Created as a part of Bachelor's thesis at VUT Brno
+ * Author: Michal Pavlíček xpavlim00
+ * Description: This file contains the board struct and its methods.
+ */
 
 use crate::{char_utils, dictionary::Dictionary, gaddag::JokerPositions, notation::AnnotatedGame};
+use serde::Serialize;
 
 pub const GRID_SIZE: usize = 15;
 
