@@ -1,6 +1,8 @@
 <script>
 	import { goto } from '$app/navigation';
 	import logo from '$lib/images/skrebl.png';
+	import eye from '$lib/images/icons/eye.svg';
+	import eyeOff from '$lib/images/icons/eye-off.svg';
 	import { userStore } from '$lib/stores/userStore.svelte';
 	import { onMount } from 'svelte';
 
@@ -12,6 +14,7 @@
 	});
 
 	let loading = false;
+	let showPassword = false; // Add state for password visibility
 	let errors = {
 		nickname: '',
 		email: '',
@@ -25,6 +28,11 @@
 		email: false,
 		password: false
 	};
+
+	// Toggle password visibility
+	function togglePasswordVisibility() {
+		showPassword = !showPassword;
+	}
 
 	async function handleFormSubmit(event) {
 		event.preventDefault();
@@ -164,20 +172,34 @@
 
 			<div class="form-group">
 				<label for="password">Heslo: <i>*</i></label>
-				<input
-					type="password"
-					id="password"
-					name="password"
-					required
-					class={touched.password && errors.password ? 'error' : ''}
-					on:blur={() => handleBlur('password')}
-				/>
+				<div class="password-input-container">
+					<input
+						type={showPassword ? 'text' : 'password'}
+						id="password"
+						name="password"
+						required
+						class={touched.password && errors.password ? 'error' : ''}
+						on:blur={() => handleBlur('password')}
+					/>
+					<button
+						type="button"
+						class="password-toggle"
+						on:click={togglePasswordVisibility}
+						aria-label={showPassword ? 'Skrýt heslo' : 'Zobrazit heslo'}
+					>
+						{#if showPassword}
+							<img src={eye} alt="Zobrazit heslo" />
+						{:else}
+							<img src={eyeOff} alt="Skrýt heslo" />
+						{/if}
+					</button>
+				</div>
 				{#if touched.password && errors.password}
 					<div class="error-message">{errors.password}</div>
 				{/if}
 			</div>
 
-			<button type="submit" disabled={loading}>
+			<button type="submit" disabled={loading} id="submit-button">
 				{#if loading}
 					Registruji...
 				{:else}
@@ -312,7 +334,7 @@
 		text-align: center;
 	}
 
-	.left button {
+	.left #submit-button {
 		width: 100%;
 		padding: 10px;
 		background-color: var(--letter-green);
@@ -325,11 +347,11 @@
 		transition: background-color 0.3s ease;
 	}
 
-	.left button:hover:not([disabled]) {
+	.left #submit-button:hover:not([disabled]) {
 		background-color: #4caf50;
 	}
 
-	.left button[disabled] {
+	.left #submit-button[disabled] {
 		background-color: #a5d6a7;
 		cursor: not-allowed;
 	}
@@ -343,6 +365,42 @@
 	.left p a {
 		color: var(--letter-green);
 		font-weight: 600;
+	}
+
+	/* Password input container styles */
+	.password-input-container {
+		position: relative;
+		width: 100%;
+	}
+
+	.password-input-container input {
+		width: 100%;
+		padding-right: 45px; /* Make room for the toggle button */
+	}
+
+	.password-toggle {
+		position: absolute;
+		right: 5px;
+		top: 50%;
+		transform: translateY(-50%);
+		background: none;
+		border: none;
+		cursor: pointer;
+		padding: 5px;
+		font-size: 1.2rem;
+		color: #666;
+		transition: color 0.3s ease;
+
+		display: flex;
+	}
+
+	.password-toggle:hover {
+		color: var(--letter-green);
+	}
+
+	.password-toggle:focus {
+		outline: 2px solid var(--letter-green);
+		outline-offset: 2px;
 	}
 
 	.right {
