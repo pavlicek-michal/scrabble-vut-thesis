@@ -9,6 +9,4 @@ pub struct DAWGNode {
     */
     pub children: [Option<Box<DAWGNode>>; char_utils::NUM_LETTERS],
     pub is_word: bool,
-    has_children: bool,
-    unused_pointers: usize,
 }
