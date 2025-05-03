@@ -78,7 +78,11 @@
 	</td>
 	<td class="center-align">{move.score}</td>
 	<td class="center-align">{move.value.toFixed(1)}</td>
-	<td class="center-align">{Object.keys(move.rack_leave).join('')}</td>
+	<td class="center-align"
+		>{Object.entries(move.rack_leave)
+			.map(([letter, count]) => letter.repeat(count))
+			.join('')}</td
+	>
 </tr>
 
 <style>
