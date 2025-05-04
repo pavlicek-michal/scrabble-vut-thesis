@@ -13,6 +13,11 @@ use crate::gaddag::GADDAGNode;
 use crate::gaddag::JokerPositions;
 use crate::trie::TrieNode;
 
+/**
+ * Dictionary is an enum that can be either a Trie, DAWG or GADDAG.
+ * It is used to switch between different types of data structures.
+ * Documentation for each type of dictionary can be found in the respective modules.
+ */
 #[derive(Debug, Clone)]
 pub enum Dictionary {
     Trie(TrieNode),

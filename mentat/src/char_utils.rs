@@ -8,13 +8,14 @@
 /* There are 42 distinct letters in Czech version of Scrabble */
 pub const NUM_LETTERS: usize = 42;
 
-/* these are the letters */
+/* List of all Czech letters in Scrabble */
 pub const LETTERS: [char; NUM_LETTERS] = [
     'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'R', 'S', 'T',
     'U', 'V', 'X', 'Y', 'Z', 'Á', 'Č', 'Ď', 'É', 'Ě', 'Í', 'Ň', 'Ó', 'Ř', 'Š', 'Ť', 'Ů', 'Ú', 'Ý',
     'Ž', 'W', 'Q', '*',
 ];
 
+/* A value of each letter in Scrabble */
 pub const LETTER_VALUES: [(char, u8); NUM_LETTERS] = [
     ('A', 1),
     ('B', 3),
@@ -60,7 +61,7 @@ pub const LETTER_VALUES: [(char, u8); NUM_LETTERS] = [
     ('*', 0),
 ];
 
-// how many tiles are there for each letter
+/* How many times each letter is in the letter bag */
 pub const LETTER_COUNTS: [(char, u8); NUM_LETTERS] = [
     ('A', 5),
     ('B', 2),
@@ -106,54 +107,11 @@ pub const LETTER_COUNTS: [(char, u8); NUM_LETTERS] = [
     ('*', 2),
 ];
 
-pub fn index_to_char(index: usize) -> char {
-    if index < 16 {
-        return (index as u8 + 'A' as u8) as char;
-    } else if index >= 16 && index < 21 {
-        return (index as u8 + 'A' as u8 + 1) as char;
-    } else if index >= 21 && index < 24 {
-        return (index as u8 + 'A' as u8 + 2) as char;
-    } else if index == 24 {
-        return 'Á';
-    } else if index == 25 {
-        return 'Č';
-    } else if index == 26 {
-        return 'Ď';
-    } else if index == 27 {
-        return 'É';
-    } else if index == 28 {
-        return 'Ě';
-    } else if index == 29 {
-        return 'Í';
-    } else if index == 30 {
-        return 'Ň';
-    } else if index == 31 {
-        return 'Ó';
-    } else if index == 32 {
-        return 'Ř';
-    } else if index == 33 {
-        return 'Š';
-    } else if index == 34 {
-        return 'Ť';
-    } else if index == 35 {
-        return 'Ů';
-    } else if index == 36 {
-        return 'Ú';
-    } else if index == 37 {
-        return 'Ý';
-    } else if index == 38 {
-        return 'Ž';
-    } else if index == 39 {
-        return 'W';
-    } else if index == 40 {
-        return 'Q';
-    } else if index == 41 {
-        return '*';
-    } else {
-        panic!("Invalid index: {}", index);
-    }
-}
-
+/**
+ * Convert a character to an index in the range 0-41.
+ * The index is used to access the letter values and counts.
+ * It speeds up the generation of valid moves.
+ */
 pub fn char_to_index(chr: char) -> usize {
     if chr >= 'A' && chr <= 'Z' {
         return chr as usize - 'A' as usize;
