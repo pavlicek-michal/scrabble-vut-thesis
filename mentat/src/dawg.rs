@@ -7,6 +7,10 @@
 
 use crate::char_utils;
 
+/**
+ * DAWG (Directed Acyclic Word Graph) was supposed to be a minimized trie.
+ * There was no time to finish it, so it is not used in the project.
+ */
 #[derive(Debug, Clone)]
 pub struct DAWGNode {
     pub children: [Option<Box<DAWGNode>>; char_utils::NUM_LETTERS],
