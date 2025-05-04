@@ -23,6 +23,9 @@ use rand::seq::SliceRandom;
 use rand::thread_rng;
 use std::collections::HashMap as StdHashMap;
 
+/**
+ * Enum representing the type of move in the game.
+ */
 pub enum MoveType {
     PlaceWord(ScrabblePlay),
     Exchange,
@@ -30,6 +33,10 @@ pub enum MoveType {
     GameOver,
 }
 
+/**
+ * Struct representing a rack leave.
+ * A rack leave is a set of letters that can be left on the rack after a move.
+ */
 #[derive(Clone, Debug)]
 pub struct RackLeave {
     pub leave: HashMap<char, usize>,
@@ -38,6 +45,10 @@ pub struct RackLeave {
     pub curr_score: usize,
 }
 
+/**
+ * Struct representing the information about a rack leave.
+ * This way is a Rack Leave stored in the rack_leaves.txt file.
+ */
 #[derive(Clone, Debug)]
 pub struct RackLeaveInfo {
     pub leave: HashMap<char, usize>,
@@ -45,6 +56,12 @@ pub struct RackLeaveInfo {
     pub total_average_score: usize,
 }
 
+/**
+ * Struct representing the game state.
+ * This struct contains all the information about the current game state,
+ * including the dictionary, the current board, the racks of both players,
+ * the scores, the turn, the letter bag, and the game length.
+ */
 pub struct GameState<'a> {
     pub dictionary: &'a Dictionary,
     pub current_board: ScrabbleBoard<'a>,
@@ -66,6 +83,7 @@ impl<'a> GameState<'a> {
         turn: usize,
         rack_leaves_map: StdHashMap<String, (usize, usize)>,
     ) -> Self {
+        // Distribution of letters in the letter bag in Czech Scrabble
         let mut letter_bag = vec![
             'A', 'A', 'A', 'A', 'A', 'Á', 'Á', 'B', 'B', 'C', 'C', 'C', 'Č', 'D', 'D', 'D', 'Ď',
             'E', 'E', 'E', 'E', 'E', 'É', 'É', 'Ě', 'Ě', 'F', 'G', 'H', 'H', 'H', 'I', 'I', 'I',
@@ -92,6 +110,9 @@ impl<'a> GameState<'a> {
     }
 }
 
+/**
+ * Function to read rack leaves from a file and store them in a HashMap.
+ */
 pub fn preprocess_rack_leaves(
     rack_leave_infos: &Vec<RackLeaveInfo>,
 ) -> StdHashMap<String, (usize, usize)> {
@@ -106,7 +127,10 @@ pub fn preprocess_rack_leaves(
     lookup_map
 }
 
-// function to convert rack to string key
+/**
+ * Function to convert a rack (a HashMap of characters and their counts) to a string representation.
+ * Used for looking up rack leaves.
+ */
 fn rack_to_string(rack: &HashMap<char, usize>) -> String {
     let mut chars: Vec<(char, usize)> = rack.iter().map(|(&k, &v)| (k, v)).collect();
     chars.sort_by_key(|&(k, _)| k);
@@ -129,7 +153,10 @@ fn rack_to_string(rack: &HashMap<char, usize>) -> String {
     result
 }
 
-// function to convert rack dict to a string of chars
+/**
+ * Function to convert a rack (a HashMap of characters and their counts) to a string representation.
+ * Used for looking up rack leaves.
+ */
 fn rack_to_char_string(rack: &HashMap<char, usize>) -> String {
     // for example {'A': 5, 'B': 2} -> AAAAABB
     let mut chars: Vec<(char, usize)> = rack.iter().map(|(&k, &v)| (k, v)).collect();
@@ -144,6 +171,15 @@ fn rack_to_char_string(rack: &HashMap<char, usize>) -> String {
     result
 }
 
+/**
+ * Function to initialize the game state.
+ * This function creates a new game state with the given dictionary,
+ * sets up the board, and initializes the racks for both players.
+ * @param dict The dictionary to use for the game.
+ * @param multiplier_board The multiplier board to use for the game.
+ * @param rack_leaves_map The map of rack leaves to use for the game.
+ * @return A new game state with the given parameters.
+ */
 pub fn init_game<'a>(
     dict: &'a Dictionary,
     multiplier_board: &'a MultiplierBoard,
@@ -189,28 +225,19 @@ pub fn init_game<'a>(
     game_state
 }
 
-// Function works with GameState regardless of its lifetime parameter
+/**
+ * Function to play a move in the game.
+ * This function updates the game state based on the player's move,
+ * removes the letters from the player's rack, and adds new letters to the rack if needed.
+ * @param game_info The game state to update.
+ * @param player_move The move to play.
+ * @param fill_rack Whether to fill the rack after playing the move.
+ */
 pub fn play_move(game_info: &mut GameState<'_>, player_move: &ScrabblePlay, fill_rack: bool) {
     // get player's rack whose turn it is
     let player_rack = if game_info.turn == 0 {
-        // print word and score and rack
-        /* println!(
-            "Player {} played word: {} with rack: {:?} for score: {}",
-            game_info.turn + 1,
-            player_move.word,
-            game_info.racks.0,
-            player_move.score
-        ); */
         &mut game_info.racks.0
     } else {
-        // print word and score and rack
-        /* println!(
-            "Player {} played word: {} with rack: {:?} for score: {}",
-            game_info.turn + 1,
-            player_move.word,
-            game_info.racks.1,
-            player_move.score
-        ); */
         &mut game_info.racks.1
     };
 
@@ -259,10 +286,12 @@ pub fn play_move(game_info: &mut GameState<'_>, player_move: &ScrabblePlay, fill
         curr_pos.1 += 1;
     }
 
+    // the word is in the notation format, so we need to convert it to the actual position
     let word_position = match player_move.direction {
         Direction::Horizontal => (player_move.position.0, player_move.position.1),
         Direction::Vertical => (player_move.position.1, player_move.position.0),
     };
+
     game_info
         .current_board
         .place_word(word_position, &word, player_move.direction)
@@ -290,6 +319,7 @@ pub fn play_move(game_info: &mut GameState<'_>, player_move: &ScrabblePlay, fill
         return;
     }
 
+    // add letters to player's rack
     for _ in 0..used_tiles {
         if game_info.letter_bag.len() == 0 {
             break;
@@ -303,18 +333,29 @@ pub fn play_move(game_info: &mut GameState<'_>, player_move: &ScrabblePlay, fill
     }
 }
 
-// this functions tries to find the rack leave in the rack_leaves.txt file
-// and adjusts the score of the rack leave
+/**
+ * Function to perform static analysis on the game state and adjust the score of rack leaves.
+ * This function uses the rack_leaves_map to find the average score of rack leaves
+ * and adjusts the score of the rack leave accordingly.
+ * @param game_info The game state to analyze.
+ * @param plays The list of plays to analyze.
+ */
 pub fn static_analysis(game_info: &mut GameState<'_>, plays: &mut [ScrabblePlay]) {
+    // It was found that this is the average score of rack leaves in the future
+    // therefore we can use it to adjust the score of the rack leaves
     const MEDIAN_VALUE: f64 = 18.875;
 
+    // for each candidate play, check if the rack leave is in the rack_leaves_map
     for play in plays.iter_mut() {
         let key = rack_to_string(&play.rack_leave);
 
+        // get the information from the loaded rack_leaves_map
         if let Some(&(times_seen, total_score)) = game_info.rack_leaves_map.get(&key) {
+            // count the interesting values
             let average_score = total_score as f64 / times_seen as f64;
             let diff = average_score - MEDIAN_VALUE;
             play.value += diff * 2.0; // favor good rack leaves more that bad rack leaves
+                                      // (found to be good heuristics. ideally more simulations would be ran)
         } else {
             // if rack leave is empty, don't add any points
             if play.rack_leave.is_empty() {
@@ -366,6 +407,15 @@ pub fn static_analysis(game_info: &mut GameState<'_>, plays: &mut [ScrabblePlay]
     }
 }
 
+/**
+ * Function to perform Monte Carlo simulation on the game state.
+ * This function simulates a number of random games after playing a move
+ * and evaluates the expected score difference.
+ * @param game_info The game state to analyze.
+ * @param top_plays The list of plays to analyze.
+ * @param num_simulations The number of simulations to run.
+ * @return The best play based on the simulation results.
+ */
 fn monte_carlo(
     game_info: &mut GameState<'_>,
     top_plays: &mut [ScrabblePlay],
@@ -378,13 +428,10 @@ fn monte_carlo(
     let original_board = game_info.current_board.clone();
     let original_letter_bag = game_info.letter_bag.clone();
 
+    // for each candidate play
     for play in top_plays.iter_mut() {
         let mut total_score_diff = 0.0;
         let mut simulations_completed = 0;
-        /* println!(
-            "trying play #{}: {} with score {}",
-            n, play.word, play.score
-        ); */
 
         // Play the move once outside the simulation loop
         game_info.racks = original_racks.clone();
@@ -393,7 +440,7 @@ fn monte_carlo(
         game_info.current_board = original_board.clone();
         game_info.letter_bag = original_letter_bag.clone();
 
-        // 1. Simulate playing this move
+        // Simulate playing this move
         play_move(game_info, play, false);
 
         // Save the post-play state
@@ -420,7 +467,8 @@ fn monte_carlo(
             let opponent_turn = 1 - original_turn;
             game_info.turn = opponent_turn;
 
-            // 2. Generate opponent's random rack
+            // Generate opponent's random rack
+
             // First, return opponent's tiles to letter bag
             let opponent_rack = if original_turn == 0 {
                 game_info.racks.1.clone()
@@ -457,17 +505,18 @@ fn monte_carlo(
                 }
             }
 
+            // save opponent's rack to game state
             if original_turn == 0 {
                 game_info.racks.1 = opponent_rack.clone();
             } else {
                 game_info.racks.0 = opponent_rack.clone();
             }
 
-            // 3. Generate opponent's plays
+            // Generate opponent's plays
             let opponent_plays = get_all_plays(game_info);
             // static_analysis(game_info, &mut opponent_plays);
 
-            // 4. Simulate opponent's best play if there are any
+            // Simulate opponent's best play if there are any
             if !opponent_plays.is_empty() {
                 let best_opponent_play = opponent_plays
                     .iter()
@@ -479,7 +528,7 @@ fn monte_carlo(
             // Switch turn back to original player
             game_info.turn = original_turn;
 
-            // 5. Draw random tiles for us (or as many as available)
+            // Draw random tiles for us (or as many as available)
             let mut our_rack = if original_turn == 0 {
                 game_info.racks.0.clone()
             } else {
@@ -526,11 +575,11 @@ fn monte_carlo(
                 game_info.racks.1 = our_rack.clone();
             }
 
-            // 6. Generate our follow-up plays
+            // Generate our follow-up plays
             let our_plays = get_all_plays(game_info);
             // static_analysis(game_info, &mut our_plays);
 
-            // 7. Simulate our best follow-up play if there are any
+            // Simulate our best follow-up play if there are any
             if !our_plays.is_empty() {
                 let best_our_play = our_plays
                     .iter()
@@ -539,7 +588,7 @@ fn monte_carlo(
                 play_move(game_info, &best_our_play, false);
             }
 
-            // 8. Calculate score difference
+            // Calculate score difference
             let our_final_score = if original_turn == 0 {
                 game_info.scores.0
             } else {
@@ -558,11 +607,9 @@ fn monte_carlo(
             simulations_completed += 1;
         }
 
-        // 9. Update play's value based on average score difference
+        // Update play's value based on average score difference
         let avg_score_diff = total_score_diff / simulations_completed as f64;
         play.value = avg_score_diff;
-
-        // println!("Play: {}, Score Diff: {}", play.word, avg_score_diff);
     }
 
     // Restore original game state
@@ -574,11 +621,6 @@ fn monte_carlo(
 
     // Re-sort plays by updated value
     top_plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
-
-    /* println!("Top plays after Monte Carlo simulation:");
-    for play in top_plays.iter() {
-        println!("Play: {}, Value: {}", play.word, play.value);
-    } */
 
     if top_plays.len() > 0 {
         return top_plays[0].clone();
@@ -597,6 +639,16 @@ fn monte_carlo(
     }
 }
 
+/**
+ * Function to perform the minimax algorithm with alpha-beta pruning.
+ * This function recursively evaluates the game state and returns the best move.
+ * @param game_state The game state to analyze.
+ * @param depth The maximum depth of the search tree.
+ * @param alpha The alpha value for alpha-beta pruning.
+ * @param beta The beta value for alpha-beta pruning.
+ * @param maximizing_player Whether the current player is maximizing or minimizing.
+ * @return The best move and its evaluation score.
+ */
 fn minimax<'a, 'b>(
     game_state: &'a mut GameState<'b>,
     depth: usize,
@@ -702,7 +754,12 @@ fn minimax<'a, 'b>(
     }
 }
 
-// Evaluate the board position from Player 0's perspective
+/**
+ * Evaluate the current position of the game state.
+ * This function calculates the score differential between the two players,
+ * and adds the value of remaining tiles if the game is over.
+ * Takes into account if game is over and adds the value of remaining tiles.
+ */
 fn evaluate_position(game_state: &GameState) -> isize {
     // Basic score differential
     let score_diff = game_state.scores.0 as isize - game_state.scores.1 as isize;
@@ -721,7 +778,11 @@ fn evaluate_position(game_state: &GameState) -> isize {
     score_diff
 }
 
-// Calculate the point value of letters in a rack
+/**
+ * Calculate the value of a rack.
+ * This function sums the values of the letters in the rack,
+ * excluding jokers.
+ */
 fn calculate_rack_value(rack: &HashMap<char, usize>) -> isize {
     let mut value = 0;
     for (letter, count) in rack {
@@ -739,7 +800,9 @@ fn calculate_rack_value(rack: &HashMap<char, usize>) -> isize {
     value
 }
 
-// Create a clone of the game state for simulation
+/**
+ * Clone the game state.
+ */
 fn clone_game_state<'a, 'b>(game_state: &'a GameState<'b>) -> GameState<'b> {
     GameState {
         dictionary: game_state.dictionary,
@@ -754,18 +817,29 @@ fn clone_game_state<'a, 'b>(game_state: &'a GameState<'b>) -> GameState<'b> {
     }
 }
 
+/**
+ * Function to get all possible plays for the current game state.
+ * Invokes the get_anchors function, gaddag move finding and so on.
+ * Does this for both direction transposing the game board in between.
+ * Calculates score and value of each play
+ * @param game_info The game state to analyze.
+ * @return A vector of all possible plays.
+ */
 pub fn get_all_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePlay> {
     let mut plays: Vec<ScrabblePlay> = vec![];
     let mut generated_words: Vec<(String, BoardPosition, JokerPositions)> = vec![];
 
+    // find anchors and calculate cross checks
     game_info.current_board.get_anchors();
 
+    // set rack to who's turn it is
     let rack = if game_info.turn == 0 {
         game_info.racks.0.clone()
     } else {
         game_info.racks.1.clone()
     };
 
+    // find all possible words in the current board for horizontal direction
     for row in 0..GRID_SIZE {
         generated_words.extend(game_info.dictionary.find_row_word_placements(
             &game_info.current_board,
@@ -774,6 +848,7 @@ pub fn get_all_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePl
         ));
     }
 
+    // calculate score and value of each play
     for (word, pos, jokers) in generated_words.iter() {
         let score = game_info.current_board.calculate_score(
             pos,
@@ -838,6 +913,7 @@ pub fn get_all_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePl
             curr_pos.1 += 1;
         }
 
+        // standardize the play into the ScrabblePlay struct
         let play = ScrabblePlay {
             word: notation_word,
             position: *pos,
@@ -852,10 +928,15 @@ pub fn get_all_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePl
         plays.push(play);
     }
 
+    // clear the previously found generated words
     let mut generated_words: Vec<(String, BoardPosition, JokerPositions)> = vec![];
+
+    // transpose the board for vertical direction
     game_info.current_board = game_info.current_board.transpose();
+    // find anchors and calculate cross checks for vertical direction
     game_info.current_board.get_anchors();
 
+    // find all possible words in the current board for vertical direction
     for col in 0..GRID_SIZE {
         generated_words.extend(game_info.dictionary.find_row_word_placements(
             &game_info.current_board,
@@ -864,6 +945,7 @@ pub fn get_all_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePl
         ));
     }
 
+    // calculate score and value of each play
     for (word, pos, jokers) in generated_words.iter() {
         let score = game_info.current_board.calculate_score(
             pos,
@@ -928,6 +1010,7 @@ pub fn get_all_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePl
             curr_pos.1 += 1;
         }
 
+        // standardize the play into the ScrabblePlay struct
         let play = ScrabblePlay {
             word: notation_word,
             position: *pos,
@@ -948,6 +1031,10 @@ pub fn get_all_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePl
     return plays;
 }
 
+/**
+ * Function to count the total number of tiles in both racks.
+ * This function sums the number of tiles in both racks and returns the total count.
+ */
 fn count_total_tiles(rack1: &HashMap<char, usize>, rack2: &HashMap<char, usize>) -> usize {
     let mut count = 0;
     for (_, num) in rack1.iter() {
@@ -959,7 +1046,14 @@ fn count_total_tiles(rack1: &HashMap<char, usize>, rack2: &HashMap<char, usize>)
     count
 }
 
-// Function works with GameState regardless of its lifetime parameter
+/**
+ * Function to play the best move based on the game state.
+ * This function chooses when to use the minimax algorithm or monte carlo simulation
+ * based on the game state and the number of tiles remaining.
+ * @param game_info The game state to analyze.
+ * @param p1_local_max_move The maximum move for player 1.
+ * @return The best move to play.
+ */
 pub fn play_best_play<'a, 'b>(
     game_info: &'a mut GameState<'b>,
     p1_local_max_move: &mut usize,
@@ -1250,6 +1344,10 @@ pub fn play_best_play<'a, 'b>(
     }
 }
 
+/**
+ * Function to load rack leaves from a file.
+ * This function reads the file "rack_leaves.txt" and parses the contents into a vector of RackLeaveInfo structs.
+ */
 pub fn load_rack_leaves() -> Vec<RackLeaveInfo> {
     // load rack_leaves from file "rack_leaves.txt"
     let mut rack_leave_infos: Vec<RackLeaveInfo> = vec![];

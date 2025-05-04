@@ -9,6 +9,7 @@ use crate::board;
 use std::collections::LinkedList;
 use std::fs;
 
+/* Enum for every type of Scrabble move */
 #[derive(Debug)]
 enum MoveType {
     Exchange,
@@ -19,6 +20,7 @@ enum MoveType {
     EndGame,
 }
 
+/* Struct for move written in the official Scrabble notation */
 #[derive(Debug)]
 pub struct PlayerTurn {
     player: String,
@@ -29,6 +31,7 @@ pub struct PlayerTurn {
     note: String,
 }
 
+/* Metadata for game information */
 enum Metadata {
     CharacterEncoding(String),
     Description(String),
@@ -37,6 +40,11 @@ enum Metadata {
     Note(String),
 }
 
+/*
+ * Struct for the whole game, containing all moves and metadata
+ * The moves are stored in a linked list, so that we can easily add and remove moves
+ * The metadata is also stored in a linked list, so that we can easily add and remove metadata
+ */
 pub struct AnnotatedGame {
     title: String,
     player1: String,
@@ -45,6 +53,9 @@ pub struct AnnotatedGame {
     metadata: LinkedList<Metadata>,
 }
 
+/**
+ * AnnotatedGame implementation
+ */
 impl AnnotatedGame {
     pub fn new() -> AnnotatedGame {
         AnnotatedGame {
@@ -106,6 +117,9 @@ impl AnnotatedGame {
     }
 }
 
+/**
+ * Loads the game from a file and parses it into the AnnotatedGame struct
+ */
 pub fn load_game_from_file(file: &str) -> AnnotatedGame {
     let mut notation = AnnotatedGame::new();
 
@@ -119,6 +133,11 @@ pub fn load_game_from_file(file: &str) -> AnnotatedGame {
 }
 
 // FSM
+/**
+ * Converts the notation to a move on the board
+ * The notation is in the form of "A1" or "12A" or "A12"
+ * The first letter is the row, the second letter is the column
+ */
 fn convert_notation_to_move(coords: &str, word: &str) -> Option<board::WordPlacement> {
     let count = coords.chars().count();
     if count < 2 || count > 3 {
@@ -171,6 +190,10 @@ fn convert_notation_to_move(coords: &str, word: &str) -> Option<board::WordPlace
     None
 }
 
+/**
+ * Parses the game data from the file and fills the AnnotatedGame struct
+ * The function is called from load_game_from_file
+ */
 fn parse_game_data(contents: String, notation: &mut AnnotatedGame) {
     for line in contents.lines() {
         let trimmed = line.trim();
