@@ -965,13 +965,13 @@ pub fn play_best_play<'a, 'b>(
     game_info: &'a mut GameState<'b>,
     p1_local_max_move: &mut usize,
 ) -> MoveType {
-    if false && game_info.letter_bag.is_empty() && game_info.turn == 0 {
+    if game_info.letter_bag.is_empty() && game_info.turn == 0 {
         // Set depth based on remaining tiles (deeper search for fewer tiles)
         let total_tiles_remaining = count_total_tiles(&game_info.racks.0, &game_info.racks.1);
-        let depth = if total_tiles_remaining <= 4 {
+        let depth = if total_tiles_remaining <= 7 {
             total_tiles_remaining + 1 // Search to end of game
         } else {
-            3 // Default search depth for larger positions
+            7 // Default search depth for larger positions
         };
 
         println!("Calling minimax with depth {}", depth);
@@ -1101,9 +1101,24 @@ pub fn play_best_play<'a, 'b>(
             if plays.len() > 4 {
                 top_plays.push(plays[4].clone());
             }
+            if plays.len() > 5 {
+                top_plays.push(plays[5].clone());
+            }
+            if plays.len() > 6 {
+                top_plays.push(plays[6].clone());
+            }
+            if plays.len() > 7 {
+                top_plays.push(plays[7].clone());
+            }
+            if plays.len() > 8 {
+                top_plays.push(plays[8].clone());
+            }
+            if plays.len() > 9 {
+                top_plays.push(plays[9].clone());
+            }
 
             let best_play = if game_info.turn == 0 {
-                let top_play = monte_carlo(game_info, &mut top_plays, 100);
+                let top_play = monte_carlo(game_info, &mut top_plays, 300);
 
                 if top_play.score == 0 {
                     return MoveType::Pass;
