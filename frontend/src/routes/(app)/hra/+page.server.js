@@ -1,3 +1,18 @@
+/*  
+	@file (app)/hra/+page.server.js
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Server-side script for Scrabble game page
+	@details This script gets the game ID from the URL and fetches the game data from the API.
+			 It returns the game data to the client-side script for rendering.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+ */
+
 // returns random 7 letters as array for Scrabble
 export async function load({ fetch, url, request }) {
 	const gameId = url.searchParams.get('gameId');

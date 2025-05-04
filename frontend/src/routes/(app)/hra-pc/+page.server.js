@@ -1,3 +1,17 @@
+/*  
+	@file (app)/hra-pc/+page.server.js
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Server-side code for the Scrabble game with AI opponent
+	@details This file either starts a new game or loads an existing game based on the gameId URL parameter.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+ */
+
 // returns random 7 letters as array for Scrabble
 export async function load({ fetch, url, request }) {
 	// try to get param gameId

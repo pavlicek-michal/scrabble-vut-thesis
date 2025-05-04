@@ -1,3 +1,16 @@
+<!-- 
+	@file src/lib/components/Rack.svelte
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Component for displaying the player's rack of letters in a Scrabble game.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+-->
+
 <script>
 	import Tile from './Tile.svelte';
 	import cancel from '$lib/images/icons/cancel.png';

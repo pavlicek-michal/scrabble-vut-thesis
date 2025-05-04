@@ -1,3 +1,16 @@
+<!-- 
+	@file src/lib/components/AnalysisRack.svelte
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Component for displaying the analysis rack in game analysis.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+-->
+
 <script>
 	import { LETTER_VALUES } from '$lib/game/scoreCalculation';
 	import Tile from './Tile.svelte';

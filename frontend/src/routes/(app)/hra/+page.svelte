@@ -1,3 +1,18 @@
+<!-- 
+	@file (app)/hra/+page.svelte
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Scrabble game page with WebSocket connection
+	@details This file contains the main logic for the Scrabble game page,
+			 including WebSocket connection, game state management, and UI components.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+-->
+
 <script>
 	import Dialog from '$lib/components/dialogs/Dialog.svelte';
 	import ExchangeDialog from '$lib/components/dialogs/ExchangeDialog.svelte';

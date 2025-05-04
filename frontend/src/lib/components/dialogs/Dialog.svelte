@@ -1,3 +1,20 @@
+<!-- 
+	@file src/lib/components/dialogs/Dialog.svelte
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Parent component for all dialogs
+	@details This component is a parent component for all dialogs.
+			 It is used to display a dialog with a title, text, and a button.
+			 The button can be used to close the dialog or to perform an action.
+			 The dialog can also be closed by clicking outside of it.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+-->
+
 <script>
 	let { children, isOpen = $bindable() } = $props();
 </script>

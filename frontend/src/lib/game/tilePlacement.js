@@ -1,3 +1,18 @@
+/*  
+	@file src/lib/game/tilePlacement.js
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Tile placement and scoring functions for the game.
+	@details This file contains functions for placing tiles on the board, checking if the placement is valid,
+			 and calculating scores for the played words.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+ */
+
 import { getWordFromTiles } from '$lib/game/dictionary';
 import { showToast } from '$lib/stores/toast.svelte';
 import { findAllWords } from './dictionary';

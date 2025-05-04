@@ -1,3 +1,19 @@
+<!-- 
+	@file (app)/hledani-hry/+page.svelte
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Matchmaking page for the game
+	@details This file contains the matchmaking page for the game.
+			 It displays the current status of the matchmaking process
+			 and allows the user to cancel the search.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+-->
+
 <script>
 	import { goto } from '$app/navigation';
 	import GameBoard from '$lib/components/GameBoard.svelte';

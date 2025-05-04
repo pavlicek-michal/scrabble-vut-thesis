@@ -1,3 +1,20 @@
+<!-- 
+	@file (app)/seznam-her/+page.svelte
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Displays a list of games played by the user in the past.
+	@details
+		- The page displays a list of games played by the user, showing the game ID, date, and players with their scores.
+		- Each game is clickable and leads to a detailed analysis of that game.
+		- If no games are found, a message is displayed instead.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+-->
+
 <script>
 	import UserHeader from '$lib/components/UserHeader.svelte';
 	import MiniBoard from '$lib/components/MiniBoard.svelte'; // We'll create this component

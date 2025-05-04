@@ -1,3 +1,19 @@
+<!-- 
+	@file src/lib/components/Tile.svelte
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Component for a tile in the game.
+	@details This component is responsible for rendering a tile in the game.
+			 It handles drag and drop functionality, as well as the tile's
+			 appearance and behavior when placed on the board or in the rack.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+-->
+
 <script>
 	import { spring } from 'svelte/motion';
 	import { draggingStore } from '$lib/stores/draggingStore.svelte.js';

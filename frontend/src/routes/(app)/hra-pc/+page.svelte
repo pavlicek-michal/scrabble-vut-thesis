@@ -1,3 +1,21 @@
+<!-- 
+	@file (app)/hra-pc/+page.svelte
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Page for playing against AI in Scrabble game
+	@details
+		- This page is used for playing against AI in Scrabble game.
+		- It contains the game board, rack, and game info.
+		- It handles the game logic and communication with the server.
+		- It also includes user interaction dialogs for various game actions.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+-->
+
 <script>
 	import Dialog from '$lib/components/dialogs/Dialog.svelte';
 	import ExchangeDialog from '$lib/components/dialogs/ExchangeDialog.svelte';

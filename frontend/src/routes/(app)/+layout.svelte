@@ -1,3 +1,17 @@
+<!-- 
+	@file (app)/+layout.svelte
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Layout of the application
+	@details It contains the sidebar with the logo and links to the main page, settings and logout.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+-->
+
 <script>
 	// load user from local storage to store
 	import { userStore } from '$lib/stores/userStore.svelte';
