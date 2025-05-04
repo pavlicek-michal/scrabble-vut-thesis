@@ -466,7 +466,7 @@ fn monte_carlo(
 
             // 3. Generate opponent's plays
             let mut opponent_plays = get_all_plays(game_info);
-            // static_analysis(game_info, &mut opponent_plays);
+            static_analysis(game_info, &mut opponent_plays);
 
             // 4. Simulate opponent's best play if there are any
             if !opponent_plays.is_empty() {
@@ -529,7 +529,7 @@ fn monte_carlo(
 
             // 6. Generate our follow-up plays
             let mut our_plays = get_all_plays(game_info);
-            // static_analysis(game_info, &mut our_plays);
+            static_analysis(game_info, &mut our_plays);
 
             // 7. Simulate our best follow-up play if there are any
             if !our_plays.is_empty() {
@@ -1039,7 +1039,7 @@ pub fn play_best_play<'a, 'b>(
     } else {
         let mut plays = get_all_plays(game_info);
 
-        // static_analysis(game_info, &mut plays);
+        static_analysis(game_info, &mut plays);
 
         let mut top_plays = Vec::new();
 
@@ -1052,7 +1052,7 @@ pub fn play_best_play<'a, 'b>(
                 .unwrap_or_else(|| a.value.partial_cmp(&b.value).unwrap())
         }); */
 
-        plays.sort_by(|a, b| b.score.cmp(&a.score));
+        plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
 
         // in the first move of the game, many of the plays are the same, only the position is different
         // so we need to filter them out to save time
