@@ -137,4 +137,4 @@ Created by Michal Pavlíček, 2025, as a part of his bachelor thesis at VUT Brno
 
 ## Disclaimer
 
-This README was generated with the help of Claude.
+This README was generated with the help of [Claude](https://claude.ai) by Anthropic.
