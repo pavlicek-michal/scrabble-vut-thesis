@@ -68,6 +68,12 @@
 	const reconnectDelay = 100;
 	let reconnectTimer = null;
 
+	let permissionStatus = $state(null);
+
+	onMount(() => {
+		permissionStatus = Notification.permission;
+	});
+
 	onMount(() => {
 		connectWebSocket();
 
@@ -168,12 +174,14 @@
 			case 'your_turn':
 				gameInfo.yourTurn = true;
 				document.title = 'Jsi na tahu!';
+				requestAndShowNotification();
 				break;
 			case 'opponent_turn':
 				gameInfo.yourTurn = false;
 				break;
 			case 'opponent_passed':
 				document.title = 'Jsi na tahu!';
+				requestAndShowNotification();
 
 				gameInfo.playerOne.pointsRound = 0;
 				gameInfo.playerTwo.pointsRound = 0;
@@ -212,6 +220,8 @@
 				break;
 			case 'opponent_exchanged':
 				document.title = 'Jsi na tahu!';
+				requestAndShowNotification();
+
 				gameInfo.playerOne.pointsRound = 0;
 				gameInfo.playerTwo.pointsRound = 0;
 				gameInfo.yourTurn = true;
@@ -228,6 +238,7 @@
 				break;
 			case 'opponent_played':
 				document.title = 'Jsi na tahu!';
+				requestAndShowNotification();
 
 				gameInfo.playerOne.pointsRound = 0;
 
@@ -540,6 +551,31 @@
 		}
 
 		updateTiles();
+	}
+
+	async function requestAndShowNotification() {
+		// Only works if Notifications API is supported
+		if (!('Notification' in window)) {
+			alert('Your browser does not support notifications');
+			return;
+		}
+
+		// If permission not granted yet, request it
+		if (permissionStatus !== 'granted') {
+			const permission = await Notification.requestPermission();
+			permissionStatus = permission;
+
+			if (permission !== 'granted') {
+				alert('Permission for notifications was denied');
+				return;
+			}
+		}
+
+		// Show a notification
+		new Notification('Jsi na tahu!', {
+			body: 'Protihráč právě hrál. Je čas na tvůj tah!',
+			icon: '/favicon.png' // Use your own icon path
+		});
 	}
 
 	function updatePlayerOneScoreRound(pointsRound) {
