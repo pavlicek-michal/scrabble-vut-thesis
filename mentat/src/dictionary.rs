@@ -49,14 +49,6 @@ impl Dictionary {
         }
     }
 
-    pub fn len(&self) -> usize {
-        match self {
-            Dictionary::Trie(t) => t.len(),
-            Dictionary::DAWG(_) => 0,
-            Dictionary::GADDAG(g) => g.len(),
-        }
-    }
-
     pub fn row_plays(
         &self,
         board: &ScrabbleBoard,
