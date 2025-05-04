@@ -49,7 +49,7 @@ impl Dictionary {
         }
     }
 
-    pub fn row_plays(
+    pub fn find_row_word_placements(
         &self,
         board: &ScrabbleBoard,
         rack: &HashMap<char, usize>,
@@ -58,7 +58,7 @@ impl Dictionary {
         match self {
             Dictionary::Trie(_) => todo!("When finishing Trie"),
             Dictionary::DAWG(_) => todo!("When finishing DAWG"),
-            Dictionary::GADDAG(g) => g.row_plays(rack, board, row),
+            Dictionary::GADDAG(g) => g.find_row_word_placements(rack, board, row),
         }
     }
 

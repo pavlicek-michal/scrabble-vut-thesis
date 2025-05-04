@@ -767,7 +767,7 @@ pub fn get_all_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePl
     };
 
     for row in 0..GRID_SIZE {
-        generated_words.extend(game_info.dictionary.row_plays(
+        generated_words.extend(game_info.dictionary.find_row_word_placements(
             &game_info.current_board,
             &rack,
             row,
@@ -857,7 +857,7 @@ pub fn get_all_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePl
     game_info.current_board.get_anchors();
 
     for col in 0..GRID_SIZE {
-        generated_words.extend(game_info.dictionary.row_plays(
+        generated_words.extend(game_info.dictionary.find_row_word_placements(
             &game_info.current_board,
             &rack,
             col,

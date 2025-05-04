@@ -25,8 +25,6 @@ pub struct GADDAGNode {
     */
     pub children: [Option<Box<GADDAGNode>>; char_utils::NUM_LETTERS],
     pub is_word: bool,
-    pub has_children: bool,
-    pub unused_pointers: usize,
 }
 
 impl GADDAGNode {
@@ -44,28 +42,22 @@ impl GADDAGNode {
                 None, // Q,    *
             ],
             is_word: false,
-            has_children: false,
-            unused_pointers: char_utils::NUM_LETTERS,
         }
     }
 
-    pub fn find_states(&self, states: &mut Vec<GADDAGNode>, find_final: bool) {
-        if self.is_word == find_final {
-            states.push(self.clone());
-        }
-
-        for child in self.children.iter() {
-            if let Some(child) = child {
-                child.find_states(states, find_final);
-            }
-        }
-    }
-
+    /*
+     * Insert a word into the GADDAG trie in all possible variations.
+     * The word is inserted in the form of "first_half*second_half".
+     * The first half is reversed and the second half is not.
+     * @param word: The word to insert.
+     */
     pub fn insert(&mut self, word: &str) {
-        // generates all word variations for gaddag
+        // Use each character in the word as a separator
         for i in 1..(word.chars().count() + 1) {
             let mut first_half = String::new();
             let mut second_half = String::new();
+
+            // Split the word into two halves
             for (j, chr) in word.chars().enumerate() {
                 if j < i {
                     first_half.push(chr);
@@ -73,34 +65,49 @@ impl GADDAGNode {
                     second_half.push(chr);
                 }
             }
+
+            // Reverse the first half
             let final_word = format!(
                 "{}*{}",
                 first_half.chars().rev().collect::<String>(),
                 second_half
             );
+
+            // Insert the word into the GADDAG trie
             self._insert(&final_word);
         }
 
-        // for contains test, star first will never be found by word generation algorithm
+        // according to theory, this is not needed, but it is easier to test contains() function
         self._insert(format!("*{}", word).as_str());
     }
 
+    /*
+     * Insert a word into the GADDAG trie.
+     * The word should contain a star, which is used as a separator.
+     * @param word: The word to insert.
+     */
     fn _insert(&mut self, word: &str) {
         let mut curr_node: &mut GADDAGNode = self;
 
         for chr in word.chars() {
             let index = char_utils::char_to_index(chr);
+
+            // Check if the child node exists, if not create it
             if curr_node.children[index].is_none() {
                 curr_node.children[index] = Some(Box::new(GADDAGNode::new()));
-                curr_node.unused_pointers -= 1;
             }
-            curr_node.has_children = true;
             curr_node = curr_node.children[index].as_mut().unwrap();
         }
 
+        // Mark the end of the word
         curr_node.is_word = true;
     }
 
+    /**
+     * Check if the GADDAG contains a word.
+     * @param word: The word to check.
+     * @return: True if the word is in the GADDAG, false otherwise.
+     */
     pub fn contains(self: &GADDAGNode, word: &str) -> bool {
         if word.chars().count() <= 1 {
             return false;
@@ -108,6 +115,7 @@ impl GADDAGNode {
 
         let mut word_index: usize = 0;
         let mut curr_node: &GADDAGNode = self;
+
         if !word.contains("*") {
             curr_node = match self.children[char_utils::char_to_index('*')].as_ref() {
                 Some(node) => node,
@@ -119,10 +127,12 @@ impl GADDAGNode {
             let chr: char = word.chars().nth(word_index).unwrap();
             let index: usize = char_utils::char_to_index(chr);
 
+            // Check if the child node exists, if not return false
             if curr_node.children[index].is_none() {
                 return false;
             }
 
+            // Move to the child node
             curr_node = curr_node.children[index].as_ref().unwrap();
 
             word_index += 1;
@@ -131,18 +141,21 @@ impl GADDAGNode {
         curr_node.is_word
     }
 
-    pub fn len(&self) -> usize {
-        let mut len: usize = 0;
-        for child in self.children.iter() {
-            if let Some(child) = child {
-                len += child.len();
-            }
-        }
-
-        len + 1
-    }
-
-    fn get_prefix(&self, board: &ScrabbleBoard, pos: BoardPosition) -> (String, (u8, u8)) {
+    /**
+     * Get the letters that are preceding a given position on the board.
+     * This function checks if there is a letter on the board to the left of the given position.
+     * And if there isn't, it calculates how long the prefix can be.
+     * @param board: The board to check.
+     * @param pos: The position to check.
+     * @return: A tuple containing the prefix or the possible length of the prefix.
+     *          If prefix is empty, it means that there is no letter on the board and min and max size are returned.
+     *          Otherwise a mandatory prefix is returned and min and max size are 0.
+     */
+    fn get_prefix_from_board(
+        &self,
+        board: &ScrabbleBoard,
+        pos: BoardPosition,
+    ) -> (String, (u8, u8)) {
         // either returns tiles already on board or number of empty squares
         let mut prefix = String::new();
         let mut max_size = 0;
@@ -150,19 +163,24 @@ impl GADDAGNode {
 
         let row = pos.0;
         let mut col = pos.1;
+
+        // get the tile at the given position
         let mut tile = &board.grid[row][col];
 
         loop {
             match tile {
                 Tile::Anchor(_) => {
-                    // we don't need to check further because prefix can't contain an anchor
+                    // we don't need to check further because prefix can't contain an anchor (would've already been covered previously)
                     return (prefix, (min_size, max_size));
                 }
+                // contains a letter, so we need to add it to the prefix
                 Tile::LetterSquare(letter) => {
                     prefix.insert(0, *letter);
                     max_size += 1;
                     min_size = max_size;
                 }
+                // empty square, so we need to check if it is the first one
+                // if it is, we need to set min_size to 0, otherwise we can increase max_size
                 Tile::EmptySquare => {
                     if min_size != 0 {
                         return (prefix, (min_size, max_size));
@@ -180,7 +198,18 @@ impl GADDAGNode {
         (prefix, (min_size, max_size))
     }
 
-    fn update_rack(&self, mut rack: HashMap<char, usize>, letter: char) -> HashMap<char, usize> {
+    /**
+     * Update the rack by removing a letter from it.
+     * If the letter count reaches 0, remove it from the rack.
+     * @param rack: The rack to update.
+     * @param letter: The letter to remove.
+     * @return: The updated rack.
+     */
+    fn consume_letter_from_rack(
+        &self,
+        mut rack: HashMap<char, usize>,
+        letter: char,
+    ) -> HashMap<char, usize> {
         if let Some(count) = rack.get_mut(&letter) {
             *count -= 1;
             if *count == 0 {
@@ -191,23 +220,35 @@ impl GADDAGNode {
         rack
     }
 
-    pub fn row_plays(
+    /**
+     * Function to find all possible plays in a given row as described in my thesis.
+     * It checks all possible prefixes and suffixes for each anchor in the row.
+     * @param rack: The rack to use.
+     * @param board: The board to use.
+     * @param row: The row to check.
+     * @return: A vector of tuples containing the word, the position of the anchor and the joker positions.
+     */
+    pub fn find_row_word_placements(
         &self,
         rack: &HashMap<char, usize>,
         board: &ScrabbleBoard,
         row: usize,
     ) -> Vec<(String, BoardPosition, JokerPositions)> {
-        // function heavily inspired from Udacity "Design of Computer Programs" https://learn.udacity.com/courses/cs212
+        // function inspired by Udacity "Design of Computer Programs" https://learn.udacity.com/courses/cs212
         let mut plays: Vec<(String, BoardPosition, JokerPositions)> = vec![];
 
+        // for each column
         'outer: for col in 0..GRID_SIZE {
+            // check if there is an anchor in the column
             if let Tile::Anchor(_) = &board.grid[row][col] {
+                // get either what letters are in front of the anchor or how many empty squares are there
                 let (prefix, length_allowed) = if col > 0 {
-                    self.get_prefix(board, (row, col - 1))
+                    self.get_prefix_from_board(board, (row, col - 1))
                 } else {
                     ("".to_string(), (0, 0))
                 };
 
+                // if there is a letter in front of the anchor, we need to read it
                 if length_allowed.0 != 0 {
                     // two options:
                     //  1) there is nothing following the anchor
@@ -223,7 +264,7 @@ impl GADDAGNode {
                         if curr_node.children[index].is_some() {
                             curr_node = curr_node.children[index].as_ref().unwrap();
                         } else {
-                            // no need to continue
+                            // no need to continue since the prefix is not in GADDAG
                             continue 'outer;
                         }
                     }
@@ -236,7 +277,8 @@ impl GADDAGNode {
                     if let Some(suffix_node) =
                         curr_node.children[char_utils::char_to_index('*')].as_ref()
                     {
-                        // we found a suffix node, so we can generate all possible words
+                        // we found a separator node, so we can generate all possible suffixes
+                        // and add them to the plays vector
                         let new_rack = rack.clone();
                         suffix_node.add_suffixes(
                             &mut plays,
@@ -250,14 +292,17 @@ impl GADDAGNode {
                             vec![],
                         );
                     }
-                } else {
+                }
+                // if there is no prefix, we need to generate all possible prefixes
+                else {
                     // all possible prefixes have to be generated
                     // two options:
                     // 1) there is nothing following the anchor
                     // 2) there is a letter after the anchor
-
                     let curr_node = self;
                     if col > 0 {
+                        // generate all possible prefixes
+                        // this function also calls add_suffixes for each found valid prefix
                         curr_node.generate_prefixes(
                             board,
                             &mut rack.clone(),
@@ -269,8 +314,7 @@ impl GADDAGNode {
                         );
                     }
 
-                    // TODO: Add call with no prefix, just reading the star
-                    // read star
+                    // try with empty prefix
                     match curr_node.children[char_utils::char_to_index('*')].as_ref() {
                         Some(next_node) => {
                             next_node.add_suffixes(
@@ -294,7 +338,18 @@ impl GADDAGNode {
         plays
     }
 
-    fn process_letters(
+    /**
+     * Function used for generating all possible prefixes for a given position.
+     * It tries every letter from the rack and calls add_suffixes for each found valid prefix.
+     * @param board: The board to use.
+     * @param rack: The rack to use.
+     * @param pos: The position to check.
+     * @param prefix_so_far: The prefix so far.
+     * @param anchor: The position of the anchor.
+     * @param plays: The vector of plays to add to.
+     * @param joker_positions: The positions of the jokers used.
+     */
+    fn handle_possible_prefix_letters(
         &self,
         board: &ScrabbleBoard,
         rack: &mut HashMap<char, usize>,
@@ -304,24 +359,32 @@ impl GADDAGNode {
         plays: &mut Vec<(String, BoardPosition, JokerPositions)>,
         joker_positions: JokerPositions,
     ) {
+        // try all letters from rack
         for letter in rack.keys() {
             // * in rack means it's a joker.
             // therefore try every letter in place of it
             if *letter == '*' {
+                // trying every letter
                 for c in char_utils::LETTERS {
                     if c == '*' {
                         continue;
                     }
 
                     let index = char_utils::char_to_index(c);
+
+                    // if it can be read by the GADDAG
                     if let Some(next_node) = self.children[index].as_ref() {
+                        // add to prefix so far
                         let mut new_prefix_so_far = prefix_so_far.clone();
                         new_prefix_so_far.insert(0, c);
+                        // update the rack by removing the letter
                         let mut new_rack = rack.clone();
-                        new_rack = self.update_rack(new_rack, *letter);
+                        new_rack = self.consume_letter_from_rack(new_rack, *letter);
+                        // add the joker position to the list of joker positions
                         let mut new_joker_positions = joker_positions.clone();
                         new_joker_positions.push(pos);
 
+                        // if the letter is in GADDAG, we can try to add suffixes
                         if let Some(suffix_node) =
                             next_node.children[char_utils::char_to_index('*')].as_ref()
                         {
@@ -338,6 +401,7 @@ impl GADDAGNode {
                             );
                         }
 
+                        // if the position is not the first one, we can try to generate further prefixes
                         if pos.1 > 0 {
                             next_node.generate_prefixes(
                                 board,
@@ -353,15 +417,21 @@ impl GADDAGNode {
                 }
                 continue;
             }
+            // here, the letter is not a joker
 
             let index = char_utils::char_to_index(*letter);
 
+            // if the letter is in GADDAG
             if let Some(next_node) = self.children[index].as_ref() {
+                // add letter to prefix so far
                 let mut new_prefix_so_far = prefix_so_far.clone();
                 new_prefix_so_far.insert(0, *letter);
-                let mut new_rack = rack.clone();
-                new_rack = self.update_rack(new_rack, *letter);
 
+                // update the rack by removing the letter
+                let mut new_rack = rack.clone();
+                new_rack = self.consume_letter_from_rack(new_rack, *letter);
+
+                // if the letter is in GADDAG, we can try to add suffixes
                 if let Some(suffix_node) =
                     next_node.children[char_utils::char_to_index('*')].as_ref()
                 {
@@ -378,6 +448,7 @@ impl GADDAGNode {
                     );
                 }
 
+                // if the position is not the first one, we can try to generate further prefixes
                 if pos.1 > 0 {
                     next_node.generate_prefixes(
                         board,
@@ -393,7 +464,16 @@ impl GADDAGNode {
         }
     }
 
-    // this function tries to walk the GADDAG and call add_suffixes each time it encounters *
+    /**
+     * A function to generate all possible prefixes for a given position.
+     * @param board: The board to use.
+     * @param rack: The rack to use.
+     * @param pos: The position to check.
+     * @param prefix_so_far: The prefix so far.
+     * @param anchor: The position of the anchor.
+     * @param plays: The vector of plays to add to.
+     * @param joker_positions: The positions of the jokers used.
+     */
     fn generate_prefixes(
         &self,
         board: &ScrabbleBoard,
@@ -406,14 +486,19 @@ impl GADDAGNode {
     ) {
         let tile = &board.grid[pos.0][pos.1];
         match tile {
+            // if we hit anchor, stop because the anchor was already covered
+            // and we would be finding the same word multiple times
             Tile::Anchor(_) => {
                 return;
             }
+            // if there is a letter on the board, we need to stop,
+            // as we are only generating new prefixes
             Tile::LetterSquare(_) => {
                 return;
             }
+            // handle the case when there is an empty square
             Tile::EmptySquare => {
-                self.process_letters(
+                self.handle_possible_prefix_letters(
                     board,
                     rack,
                     pos,
@@ -426,7 +511,18 @@ impl GADDAGNode {
         }
     }
 
-    fn check_word_valid(
+    /**
+     * Validates a constructed word and adds it to the results list if valid.
+     * @param word_so_far: The word constructed so far in the current traversal.
+     * @param start_pos: The starting position of the word on the board.
+     * @param results: Vector to store valid word placements.
+     * @param anchored: Boolean indicating whether the word is properly anchored to an existing tile.
+     * @param board: The current Scrabble board state.
+     * @param pos: The current position being checked (typically one beyond the last letter).
+     * @param notation_word: The word in display notation (with lowercase for board letters).
+     * @param joker_positions: Positions where joker tiles are used in this word.
+     */
+    fn record_valid_word_placement(
         &self,
         word_so_far: &String,
         start_pos: BoardPosition,
@@ -437,7 +533,9 @@ impl GADDAGNode {
         notation_word: &String,
         joker_positions: JokerPositions,
     ) {
+        // if the word has been added a suffix and it is a valid word according to GADDAG
         if anchored && self.is_word {
+            // check that there is nothing to the right of the word
             let mut right_empty = true;
             if pos.1 < GRID_SIZE {
                 if let Tile::LetterSquare(_) = &board.grid[pos.0][pos.1] {
@@ -445,6 +543,7 @@ impl GADDAGNode {
                 }
             }
             if right_empty {
+                // add the word to the results vector
                 results.push((
                     notation_word.clone(),
                     (start_pos.0, start_pos.1),
@@ -454,6 +553,19 @@ impl GADDAGNode {
         }
     }
 
+    /**
+     * Function to add suffixes to a given prefix.
+     * It is called recursively to generate all possible suffixes for a given prefix.
+     * @param results: The vector to store valid word placements.
+     * @param board: The current Scrabble board state.
+     * @param rack: The rack to use.
+     * @param pos: The position to check.
+     * @param word_so_far: The word constructed so far in the current traversal.
+     * @param start_pos: The starting position of the word on the board.
+     * @param anchored: Boolean indicating whether the word is properly anchored to an existing tile.
+     * @param notation_word: The word in display notation (with lowercase for board letters).
+     * @param joker_positions: Positions where joker tiles are used in this word.
+     */
     fn add_suffixes(
         &self,
         results: &mut Vec<(String, (usize, usize), JokerPositions)>,
@@ -466,32 +578,44 @@ impl GADDAGNode {
         notation_word: &String,
         joker_positions: JokerPositions,
     ) {
+        // do not overflow the board
         if pos.1 >= GRID_SIZE {
             return;
         }
 
         // Inspired by Udacity "Design of Computer Programs" https://learn.udacity.com/courses/cs212
         let tile = &board.grid[pos.0][pos.1];
+        // treat the tile differently be it is Anchor, LetterSquare or EmptySquare
         match tile {
+            // if it is an anchor, it means cross check control might have been performed on it
             Tile::Anchor(allowed_chars_opt) => {
-                // try every allowed char, which also must be in rack
+                // if it had cross check control done, try every allowed char, which also must be in rack
                 if let Some(allowed_chars) = allowed_chars_opt {
                     for letter in allowed_chars.chars.iter() {
+                        // if the letter in rack is joker, try every allowed char in place of it
                         if let Some(count) = rack.get(&'*') {
                             if *count > 0 {
                                 let index = char_utils::char_to_index(*letter);
+                                // if the current allowed char is in GADDAG
                                 if let Some(next_node) = self.children[index].as_ref() {
+                                    // add the letter to the word so far
                                     let mut new_word = word_so_far.clone();
                                     new_word.push(*letter);
+
+                                    // update the position to the right of the anchor
                                     let mut new_pos = pos.clone();
                                     new_pos.1 += 1;
+
+                                    // note that we used joker on this position
                                     let mut new_joker_positions = joker_positions.clone();
                                     new_joker_positions.push(pos);
 
+                                    // add the letter to the notation word
                                     let mut new_notation_word = notation_word.clone();
                                     new_notation_word.push(*letter);
 
-                                    next_node.check_word_valid(
+                                    // check if the word is valid
+                                    next_node.record_valid_word_placement(
                                         &new_word,
                                         start_pos,
                                         results,
@@ -502,10 +626,11 @@ impl GADDAGNode {
                                         new_joker_positions.clone(),
                                     );
 
+                                    // try to add additional suffixes
                                     next_node.add_suffixes(
                                         results,
                                         board,
-                                        &self.update_rack(rack.clone(), '*'),
+                                        &self.consume_letter_from_rack(rack.clone(), '*'),
                                         new_pos,
                                         &new_word,
                                         start_pos,
@@ -517,19 +642,26 @@ impl GADDAGNode {
                             }
                         }
 
+                        // if the allowed char is in rack, try to use it
                         if let Some(count) = rack.get(letter) {
                             if *count > 0 {
                                 let index = char_utils::char_to_index(*letter);
+                                // if the current allowed char is in GADDAG
                                 if let Some(next_node) = self.children[index].as_ref() {
+                                    // add the letter to the word so far
                                     let mut new_word = word_so_far.clone();
                                     new_word.push(*letter);
+
+                                    // update the position to the right of the anchor
                                     let mut new_pos = pos.clone();
                                     new_pos.1 += 1;
 
+                                    // note that we used joker on this position
                                     let mut new_notation_word = notation_word.clone();
                                     new_notation_word.push(*letter);
 
-                                    next_node.check_word_valid(
+                                    // check if the word is valid
+                                    next_node.record_valid_word_placement(
                                         &new_word,
                                         start_pos,
                                         results,
@@ -540,10 +672,11 @@ impl GADDAGNode {
                                         joker_positions.clone(),
                                     );
 
+                                    // try to add additional suffixes
                                     next_node.add_suffixes(
                                         results,
                                         board,
-                                        &self.update_rack(rack.clone(), *letter),
+                                        &self.consume_letter_from_rack(rack.clone(), *letter),
                                         new_pos,
                                         &new_word,
                                         start_pos,
@@ -558,26 +691,34 @@ impl GADDAGNode {
                 } else {
                     // try all letters from rack (the anchor has no cross checks)
                     for letter in rack.keys() {
+                        // if the letter in rack is joker, try every allowed char in place of it
                         if *letter == '*' {
-                            // joker
                             for c in char_utils::LETTERS {
                                 if c == '*' {
                                     continue;
                                 }
 
                                 let index = char_utils::char_to_index(c);
+                                // if this currently tried letter is in GADDAG
                                 if let Some(next_node) = self.children[index].as_ref() {
+                                    // add the letter to the word so far
                                     let mut new_word = word_so_far.clone();
                                     new_word.push(c);
+
+                                    // update the position to the right of the anchor
                                     let mut new_pos = pos.clone();
                                     new_pos.1 += 1;
+
+                                    // note that we used joker on this position
                                     let mut new_joker_positions = joker_positions.clone();
                                     new_joker_positions.push(pos);
 
+                                    // add the letter to the notation word
                                     let mut new_notation_word = notation_word.clone();
                                     new_notation_word.push(c);
 
-                                    next_node.check_word_valid(
+                                    // check if the word is valid
+                                    next_node.record_valid_word_placement(
                                         &new_word,
                                         start_pos,
                                         results,
@@ -588,10 +729,11 @@ impl GADDAGNode {
                                         new_joker_positions.clone(),
                                     );
 
+                                    // try to add additional suffixes
                                     next_node.add_suffixes(
                                         results,
                                         board,
-                                        &self.update_rack(rack.clone(), *letter),
+                                        &self.consume_letter_from_rack(rack.clone(), *letter),
                                         new_pos,
                                         &new_word,
                                         start_pos,
@@ -603,17 +745,24 @@ impl GADDAGNode {
                             }
                         }
 
+                        // letter is not a joker, so we can try to use it
                         let index = char_utils::char_to_index(*letter);
+                        // if this currently tried letter is in GADDAG
                         if let Some(next_node) = self.children[index].as_ref() {
+                            // add the letter to the word so far
                             let mut new_word = word_so_far.clone();
                             new_word.push(*letter);
+
+                            // update the position to the right of the anchor
                             let mut new_pos = pos.clone();
                             new_pos.1 += 1;
 
+                            // note that we used joker on this position
                             let mut new_notation_word = notation_word.clone();
                             new_notation_word.push(*letter);
 
-                            next_node.check_word_valid(
+                            // check if the word is valid
+                            next_node.record_valid_word_placement(
                                 &new_word,
                                 start_pos,
                                 results,
@@ -624,10 +773,11 @@ impl GADDAGNode {
                                 joker_positions.clone(),
                             );
 
+                            // try to add additional suffixes
                             next_node.add_suffixes(
                                 results,
                                 board,
-                                &self.update_rack(rack.clone(), *letter),
+                                &self.consume_letter_from_rack(rack.clone(), *letter),
                                 new_pos,
                                 &new_word,
                                 start_pos,
@@ -639,9 +789,11 @@ impl GADDAGNode {
                     }
                 }
             }
+            // there is a letter on the board, so we need to read it mandatorily
             Tile::LetterSquare(letter) => {
                 // mandatorily try to read it
                 let index = char_utils::char_to_index(*letter);
+                // if it can't be read by GADDAG, we need to stop
                 if let Some(next_node) = self.children[index].as_ref() {
                     let mut new_word = word_so_far.clone();
                     new_word.push(*letter);
@@ -651,7 +803,8 @@ impl GADDAGNode {
                     let mut new_notation_word = notation_word.clone();
                     new_notation_word.push(letter.to_lowercase().next().unwrap());
 
-                    next_node.check_word_valid(
+                    // check if the word is valid
+                    next_node.record_valid_word_placement(
                         &new_word,
                         start_pos,
                         results,
@@ -662,6 +815,7 @@ impl GADDAGNode {
                         joker_positions.clone(),
                     );
 
+                    // try to add additional suffixes
                     next_node.add_suffixes(
                         results,
                         board,
@@ -675,29 +829,38 @@ impl GADDAGNode {
                     );
                 }
             }
+            // the tile is empty, and not an anchor, so we can try to use it
             Tile::EmptySquare => {
                 // try every letter from rack
                 for letter in rack.keys() {
                     if *letter == '*' {
-                        // joker
+                        // there is a joker in the rack, so we need to try every letter in place of it
                         for c in char_utils::LETTERS {
                             if c == '*' {
                                 continue;
                             }
 
                             let index = char_utils::char_to_index(c);
+                            // if the currently tried letter is in GADDAG
                             if let Some(next_node) = self.children[index].as_ref() {
+                                // add the letter to the word so far
                                 let mut new_word = word_so_far.clone();
                                 new_word.push(c);
+
+                                // update the position to the right of the anchor
                                 let mut new_pos = pos.clone();
                                 new_pos.1 += 1;
+
+                                // note that we used joker on this position
                                 let mut new_joker_positions = joker_positions.clone();
                                 new_joker_positions.push(pos);
 
+                                // add the letter to the notation word
                                 let mut new_notation_word = notation_word.clone();
                                 new_notation_word.push(c);
 
-                                next_node.check_word_valid(
+                                // check if the word is valid
+                                next_node.record_valid_word_placement(
                                     &new_word,
                                     start_pos,
                                     results,
@@ -708,10 +871,11 @@ impl GADDAGNode {
                                     new_joker_positions.clone(),
                                 );
 
+                                // try to add additional suffixes
                                 next_node.add_suffixes(
                                     results,
                                     board,
-                                    &self.update_rack(rack.clone(), *letter),
+                                    &self.consume_letter_from_rack(rack.clone(), *letter),
                                     new_pos,
                                     &new_word,
                                     start_pos,
@@ -723,17 +887,24 @@ impl GADDAGNode {
                         }
                     }
 
+                    // letter is not a joker, so we can try to use it
                     let index = char_utils::char_to_index(*letter);
+                    // if the currently tried letter is in GADDAG
                     if let Some(next_node) = self.children[index].as_ref() {
+                        // add the letter to the word so far
                         let mut new_word = word_so_far.clone();
                         new_word.push(*letter);
+
+                        // update the position to the right of the anchor
                         let mut new_pos = pos.clone();
                         new_pos.1 += 1;
 
+                        // note that we used joker on this position
                         let mut new_notation_word = notation_word.clone();
                         new_notation_word.push(*letter);
 
-                        next_node.check_word_valid(
+                        // check if the word is valid
+                        next_node.record_valid_word_placement(
                             &new_word,
                             start_pos,
                             results,
@@ -744,10 +915,11 @@ impl GADDAGNode {
                             joker_positions.clone(),
                         );
 
+                        // try to add additional suffixes
                         next_node.add_suffixes(
                             results,
                             board,
-                            &self.update_rack(rack.clone(), *letter),
+                            &self.consume_letter_from_rack(rack.clone(), *letter),
                             new_pos,
                             &new_word,
                             start_pos,
