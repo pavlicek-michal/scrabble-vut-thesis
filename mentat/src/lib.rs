@@ -18,13 +18,18 @@ pub mod trie;
 use std::collections::HashMap;
 use std::fs::{self};
 
-use board::{BoardPosition, Direction};
-use dictionary::Dictionary;
-
-// web
-use gaddag::JokerPositions;
 use serde::Serialize;
 
+use board::{BoardPosition, Direction};
+use dictionary::Dictionary;
+use gaddag::JokerPositions;
+
+/**
+ * Struct representing a play in Scrabble.
+ * Contains information about the word played, its position on the board,
+ * score, value, direction, joker positions, rack leave,
+ * whether it's a bingo, and the player number.
+ */
 #[derive(Serialize, Clone, Debug)]
 pub struct ScrabblePlay {
     pub word: String,
@@ -41,6 +46,12 @@ pub struct ScrabblePlay {
 //                letter, how many of them
 type Rack = HashMap<char, usize>;
 
+/**
+ * Function to load a dictionary from a file.
+ * The dictionary is expected to have one word per line.
+ * The function reads the file, creates a GADDAG data structure, and inserts each word into it.
+ * Returns the populated Dictionary.
+ */
 pub fn load_dictionary(path: &str) -> Dictionary {
     println!("Path to dictionary: {}", path);
     let dict_file = fs::read_to_string(path).unwrap();
