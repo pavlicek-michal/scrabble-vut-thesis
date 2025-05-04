@@ -1,3 +1,17 @@
+<!-- 
+	@file src/lib/components/GameInfo.svelte
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Component for displaying game information in the sidebar
+	@details This component is used in the game view to display player information, letter bag, and move history.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+-->
+
 <script>
 	const { gameInfo } = $props();
 

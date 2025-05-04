@@ -1,3 +1,16 @@
+<!-- 
+	@file src/lib/components/dialogs/GameOverDialog.svelte
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Dialog for game over messages.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+-->
+
 <script>
 	import { goto } from '$app/navigation';
 	import Dialog from './Dialog.svelte';

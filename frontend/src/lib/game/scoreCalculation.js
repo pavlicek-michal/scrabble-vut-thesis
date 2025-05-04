@@ -1,3 +1,16 @@
+/*  
+	@file src/lib/game/scoreCalculation.js
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief File for calculating score of played tiles and checking if the placement is valid.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+ */
+
 import { findAllWords } from './dictionary';
 import { BOARD_SIZE, isPlacementValid, jokers, scrabbleBoard } from './tilePlacement';
 

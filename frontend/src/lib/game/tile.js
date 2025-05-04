@@ -1,3 +1,17 @@
+/*  
+	@file src/lib/game/tile.js
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Tile class for representing a tile in the game.
+	@details This class represents a tile in the game, including its letter, value, and position on the board or in the rack.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+ */
+
 export class Tile {
 	static idCounter = 0;
 	static IN_RACK = 0;

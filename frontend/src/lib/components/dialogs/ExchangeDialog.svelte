@@ -1,3 +1,16 @@
+<!-- 
+	@file src/lib/components/dialogs/ExchangeDialog.svelte
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Dialog for exchanging letters in the game.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+-->
+
 <script>
 	import Tile from '../Tile.svelte';
 	import Dialog from './Dialog.svelte';

@@ -1,3 +1,17 @@
+<!-- 
+	@file src/lib/components/AnalysisSidebar.svelte
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Component for displaying the analysis sidebar in the game
+	@details This component displays the best words for the current move in the game.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+-->
+
 <script>
 	import AnalysisMove from './AnalysisMove.svelte';
 	import arrow from '$lib/images/icons/arrow.png';

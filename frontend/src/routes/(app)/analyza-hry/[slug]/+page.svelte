@@ -1,3 +1,19 @@
+<!-- 
+	@file (app)/analyza-hry/[slug]/+page.svelte
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Game analysis page
+	@details This file contains the game analysis page.
+	 		 It displays the game board, the players' racks, and the game moves.
+			 It also allows the user to navigate through the game moves and see the AI analysis of each move.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+-->
+
 <script>
 	import AnalysisRack from '$lib/components/AnalysisRack.svelte';
 	import AnalysisSidebar from '$lib/components/AnalysisSidebar.svelte';
@@ -56,7 +72,7 @@
 			body: JSON.stringify({
 				board: board,
 				rack: rack,
-				num_moves: 50,
+				num_moves: 100,
 				version: 1
 			})
 		})

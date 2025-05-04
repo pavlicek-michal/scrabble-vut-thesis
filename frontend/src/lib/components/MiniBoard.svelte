@@ -1,3 +1,16 @@
+<!-- 
+	@file src/lib/components/MiniBoard.svelte
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief MiniBoard component for displaying a simplified version of the Scrabble board used in game history.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+-->
+
 <script>
 	import { TILE_CONFIG } from '$lib/game/scoreCalculation';
 	import { createTile } from '$lib/game/tile';

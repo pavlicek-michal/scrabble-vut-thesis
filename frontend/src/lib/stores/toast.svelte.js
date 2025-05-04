@@ -1,4 +1,17 @@
-// toast.js
+/*  
+	@file src/lib/stores/toast.svelte.js
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Store for managing toast notifications in Svelte application.
+	@details There is another component for displaying the toasts in the UI that uses this store.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+ */
+
 import { readable, get } from 'svelte/store';
 
 // Toast state using runes

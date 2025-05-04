@@ -1,3 +1,16 @@
+/*  
+	@file src/lib/game/dictionary.js
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief File for dictionary functions such as checking if a word is valid or not.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+ */
+
 import {
 	BOARD_SIZE,
 	getDirectionCoordsAndSort,

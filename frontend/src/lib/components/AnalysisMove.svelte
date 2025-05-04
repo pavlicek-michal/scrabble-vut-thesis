@@ -1,3 +1,16 @@
+<!-- 
+	@file src/lib/components/AnalysisMove.svelte
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Component for displaying a move in the analysis table.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+-->
+
 <script>
 	let { move, chosenMove, setChosenMove, tryWord } = $props();
 

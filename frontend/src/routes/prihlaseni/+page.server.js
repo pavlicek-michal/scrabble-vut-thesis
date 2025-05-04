@@ -1,3 +1,18 @@
+/*  
+	@file prihlaseni/+page.server.js
+	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+	@brief Server side script for the login page of the Skrebl.cz web application.
+	@details This script handles the server-side logic for the login page,
+			 including fetching user data from the API and redirecting to
+			 the home page if the user is already logged in.
+
+	Skrebl.cz - Czech online Scrabble game with AI analysis
+	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+	Department of Intelligent Systems
+
+	Supervisor: Ing. Lukáš Semerád, Ph.D.
+	2025
+ */
 import { userStore } from '$lib/stores/userStore.svelte.js';
 import { redirect } from '@sveltejs/kit';
 
