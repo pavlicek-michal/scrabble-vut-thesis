@@ -12,6 +12,9 @@
 -->
 
 <script>
+	// component for a move within the sidebar
+	// displays the move in a table row
+
 	let { move, chosenMove, setChosenMove, tryWord } = $props();
 
 	let notationMove = $state([]);
@@ -36,6 +39,7 @@
 		}
 	}
 
+	// convert the move to a notation move
 	let nextUsed = $state(false);
 	for (const letter of move.word.replaceAll(')', '')) {
 		if (letter == '(') {

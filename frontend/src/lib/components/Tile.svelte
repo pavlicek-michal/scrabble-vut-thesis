@@ -39,6 +39,7 @@
 		}
 	});
 
+	// any of these can mean a tile is a joker (displayed as a star in a white circle)
 	let joker = $state(false);
 	if (letter == '*' || tile.isJoker || tile.getValue() == 0) {
 		joker = true;
@@ -48,6 +49,7 @@
 
 	let tileElement = $state(null);
 
+	// some nice values found through trial and error
 	const springStiffness = 0.4;
 	const springDamping = 0.9;
 
@@ -57,6 +59,7 @@
 		originalContainer = tileElement?.parentElement;
 	});
 
+	// spring is Svelte's way of animating values
 	let tilePosition = spring(
 		{ x: 0, y: 0 },
 		{
@@ -66,6 +69,11 @@
 	);
 	let dragStartX, dragStartY, initialX, initialY;
 
+	/**
+	 * Function to start dragging the tile.
+	 * sets up the initial position and adds event listeners for mouse movement and release.
+	 * @param event
+	 */
 	function startDrag(event) {
 		if (placed || !yourTurn) return;
 
@@ -89,17 +97,26 @@
 		onBoard = false;
 	}
 
+	/**
+	 * Function to update the position of the tile while dragging.
+	 * It calculates the new position based on the mouse movement and updates the tile's position accordingly.
+	 * Also can switch tiles if the dragged tile is over another tile in the rack.
+	 * @param event
+	 */
 	function updateDrag(event) {
 		if (placed || !yourTurn) return;
 
 		if (isDragging) {
+			// how much the mouse moved since the last event
 			const deltaX = event.clientX - dragStartX;
 			const deltaY = event.clientY - dragStartY;
 
+			// set the new position of the tile which is animated by spring
 			tilePosition.set({ x: initialX + deltaX, y: initialY + deltaY });
 			if (draggingStore.rackHoveredTile == null) {
 				return;
 			}
+			// for switching tiles in the rack
 			if (
 				draggingStore.rackHoveredTile !== tileElement &&
 				draggingStore.rackHoveredTileInstance.row == null &&
@@ -107,7 +124,6 @@
 				tile.row == null &&
 				tile.col == null
 			) {
-				console.log(draggingStore.rackHoveredTileInstance);
 				tilePosition = spring(
 					{ x: 0, y: 0 },
 					{
@@ -122,6 +138,9 @@
 		}
 	}
 
+	/**
+	 * Function to clean up after dragging is finished.
+	 */
 	function cleanupDragging() {
 		draggingStore.dragging = false;
 		isDragging = false;
@@ -132,7 +151,10 @@
 		tileElement.blur();
 	}
 
-	// Check if tile can be placed on the hovered tile
+	/**
+	 * Function to check if the tile can be placed on the hovered tile.
+	 * It checks if the hovered tile is not null and if it is empty or already contains the dragged tile.
+	 */
 	function canPlaceTile() {
 		return (
 			draggingStore.hoveredTile !== null &&
@@ -141,7 +163,12 @@
 		);
 	}
 
-	// Place tile on the hovered tile
+	/**
+	 * Function to place the tile on the hovered tile.
+	 * It appends the tile element to the hovered tile's letter element and updates its position.
+	 * If the tile is a joker, it opens a dialog to choose a letter.
+	 * The hovered tile is a square on board where the tile is placed.
+	 */
 	function placeTileOnHovered() {
 		draggingStore.hoveredTile.letterElement.appendChild(tileElement);
 
@@ -169,12 +196,19 @@
 		updateTiles();
 	}
 
+	/**
+	 * Function to update the letter of the tile.
+	 * @param newLetter
+	 */
 	function updateLetter(newLetter) {
 		letter = newLetter;
 		tile.letter = newLetter;
 	}
 
-	// Reset tile to its original position
+	/**
+	 * Function to reset the tile to its original position.
+	 * If no board tile was hovered, put the tile back in the rack.
+	 */
 	function resetTilePosition() {
 		onBoard = false;
 		originalContainer.appendChild(tileElement);
@@ -194,7 +228,11 @@
 		}
 	}
 
-	// Main endDrag function composed of subfunctions
+	/**
+	 * Handles the end of the drag event.
+	 * It checks if the tile can be placed on the hovered tile and either places it or resets its position.
+	 * It also cleans up the dragging state and removes event listeners.
+	 */
 	function endDrag() {
 		if (placed || !yourTurn) return;
 
@@ -212,6 +250,10 @@
 		document.body.style.cursor = 'auto';
 	}
 
+	/**
+	 * Same functions as above, but for touch events.
+	 * @param event
+	 */
 	function handleTouchStart(event) {
 		if (placed || !yourTurn) return;
 
@@ -237,6 +279,10 @@
 		onBoard = false;
 	}
 
+	/**
+	 * Same functions as above, but for touch events.
+	 * @param event
+	 */
 	function handleTouchMove(event) {
 		if (placed || !yourTurn) return;
 
@@ -285,6 +331,10 @@
 		return null;
 	}
 
+	/**
+	 * Same functions as above, but for touch events.
+	 * @param event
+	 */
 	function handleTouchEnd(event) {
 		if (placed || !yourTurn) return;
 
@@ -310,6 +360,8 @@
 	}
 </script>
 
+<!-- svelte-ignore a11y_mouse_events_have_key_events -->
+<!-- svelte-ignore event_directive_deprecated -->
 <div
 	bind:this={tileElement}
 	class={`letter ${isDragging ? 'dragging' : onBoard ? 'on-board' : placed ? 'placed' : ''}`}

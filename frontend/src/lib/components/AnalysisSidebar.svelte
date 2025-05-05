@@ -13,6 +13,8 @@
 -->
 
 <script>
+	// component that is displayed during analysis on the side
+
 	import AnalysisMove from './AnalysisMove.svelte';
 	import arrow from '$lib/images/icons/arrow.png';
 	import arrowFast from '$lib/images/icons/arrow_fast.png';

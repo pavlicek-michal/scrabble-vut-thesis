@@ -11,7 +11,7 @@
 	2025
 -->
 
-<!-- Toasts.svelte -->
+<!-- A component for showing toasts that get added through the toast store -->
 <script>
 	import { fade, fly } from 'svelte/transition';
 	import { getToasts, removeToast, toasts } from '$lib/stores/toast.svelte.js';
@@ -19,6 +19,8 @@
 
 <div class="toasts-wrapper">
 	{#each toasts as toast (toast.id)}
+		<!-- svelte-ignore a11y_click_events_have_key_events -->
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			class="toast-container"
 			in:fly={{ y: 50, duration: 300 }}

@@ -13,6 +13,8 @@
 -->
 
 <script>
+	// Component for displaying the game board in a Scrabble-like game
+
 	import { MULTIPLIER_POSITIONS } from '$lib/game/scoreCalculation';
 	import { draggingStore } from '$lib/stores/draggingStore.svelte.js';
 	import Tile from './Tile.svelte';
