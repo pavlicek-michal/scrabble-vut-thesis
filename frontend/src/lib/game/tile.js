@@ -12,6 +12,9 @@
 	2025
  */
 
+/**
+ * Tile class for internal representation of a tile in the game.
+ */
 export class Tile {
 	static idCounter = 0;
 	static IN_RACK = 0;
@@ -24,6 +27,7 @@ export class Tile {
 		this.value = value;
 		this.row = row;
 		this.col = col;
+		// status of the tile: 0 - in rack, 1 - on board, 2 - placed
 		this.status = Tile.IN_RACK;
 		this.justPlaced = false;
 		this.isJoker = false;
@@ -64,6 +68,15 @@ export class Tile {
 	}
 }
 
+/**
+ * If you said new Tile in some files, Svelte would take it as a component.
+ * So we need to create a function that creates a tile.
+ * @param letter
+ * @param value
+ * @param row
+ * @param col
+ * @returns {Tile}
+ */
 export function createTile(letter, value, row = null, col = null) {
 	return new Tile(letter, value, row, col);
 }
