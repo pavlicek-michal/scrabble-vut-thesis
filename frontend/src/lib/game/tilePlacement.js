@@ -24,14 +24,17 @@ export var scrabbleBoard;
 export var jokers = [];
 createBoard();
 
+// create a 15x15 board filled with 0s
 export function createBoard() {
 	scrabbleBoard = Array(BOARD_SIZE)
 		.fill()
 		.map(() => Array(BOARD_SIZE).fill(0));
 }
+// get the tile at the given position
 export function getTile(row, col) {
 	return scrabbleBoard[row][col];
 }
+// set the tile at the given position
 export function setTile(row, col, value) {
 	if (row >= BOARD_SIZE || col >= BOARD_SIZE) return false;
 	if (row < 0 || col < 0) return false;
@@ -39,17 +42,15 @@ export function setTile(row, col, value) {
 	scrabbleBoard[row][col] = value;
 	return true;
 }
-export function printBoard() {
-	for (let i = 0; i < scrabbleBoard.length; i++) {
-		let row = '';
-		for (let j = 0; j < scrabbleBoard[i].length; j++) {
-			row += scrabbleBoard[i][j] + ' ';
-		}
-		console.log(row);
-	}
-	console.log('------------------');
-}
 
+/**
+ * places the word on the board at the given position
+ * correctly checks if the word can be placed there
+ * @param word
+ * @param row
+ * @param col
+ * @param isVertical
+ */
 function placeWord(word, row, col, isVertical) {
 	for (let i = 0; i < word.length; i++) {
 		const targetRow = isVertical ? row + i : row;
@@ -67,6 +68,11 @@ function placeWord(word, row, col, isVertical) {
 	return true;
 }
 
+/**
+ * checks that the tiles are not placed on existing tiles on the board
+ * @param tiles
+ * @returns {boolean} true if the board is empty, false otherwise
+ */
 function checkIfBoardEmpty(tiles) {
 	for (let i = 0; i < tiles.length; i++) {
 		const row = tiles[i].getPosition().row;
@@ -80,6 +86,11 @@ function checkIfBoardEmpty(tiles) {
 	return true;
 }
 
+/**
+ * checks that newly placed tiles are aligned in one row or column
+ * @param {*} tiles
+ * @returns {boolean} true if the tiles are aligned, false otherwise
+ */
 function areTilesAligned(tiles) {
 	if (tiles.length <= 1) return true;
 
@@ -92,6 +103,11 @@ function areTilesAligned(tiles) {
 	return rowsAreEqual || colsAreEqual;
 }
 
+/**
+ * gets direction of the tiles and sorts them
+ * @param {*} tiles
+ * @returns {{ direction: string | null, sortedTiles: Tile[] | null, coords: { row: number, col: number } }}
+ */
 export function getDirectionCoordsAndSort(tiles) {
 	if (!areTilesAligned(tiles)) return { direction: null, sortedTiles: null };
 
@@ -109,7 +125,11 @@ export function getDirectionCoordsAndSort(tiles) {
 	};
 }
 
-// checks if only one word is formed in the played direction
+/**
+ * Checks that there is not a space between the tiles
+ * @param {*} tiles
+ * @returns {boolean} true if the tiles are continuous, false otherwise
+ */
 function areTilesContinuous(tiles) {
 	if (tiles.length === 0) return false;
 
@@ -157,6 +177,12 @@ function areTilesContinuous(tiles) {
 	return true;
 }
 
+/**
+ * Checks that placed tiles are connected to already placed tiles on the board
+ * (rule in Scrabble)
+ * @param {*} tiles
+ * @returns {boolean} true if the tiles are connected, false otherwise
+ */
 function doTilesConnect(tiles) {
 	// in first move, check if [7, 7] is occupied, else nothing
 	// check if board is empty
@@ -192,10 +218,11 @@ function doTilesConnect(tiles) {
 	return connects;
 }
 
-/* function isWordInDict(word, dictionary) {
-	return dictionary.has(word.toUpperCase());
-} */
-
+/**
+ * Uses the above functions to check if the placement of tiles is valid.
+ * @param {*} tiles
+ * @returns {boolean} true if the placement is valid, false otherwise
+ */
 export function isPlacementValid(tiles) {
 	if (tiles.length === 0) return false;
 
@@ -212,8 +239,14 @@ export function isPlacementValid(tiles) {
 	return empty && aligned && continuous && connects;
 }
 
+/**
+ * Play a move from tiles + check if the words are valid
+ * @param {*} tiles
+ * @param {*} checkWordsValidity
+ */
 export async function playTiles(tiles, checkWordsValidity) {
 	let playedTiles = []; // holds position and letter
+	// finds played tiles and joker positions
 	for (let i = 0; i < tiles.length; i++) {
 		playedTiles.push({
 			position: tiles[i].getPosition(),

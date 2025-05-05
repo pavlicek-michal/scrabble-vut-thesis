@@ -18,7 +18,13 @@ import {
 	scrabbleBoard
 } from '$lib/game/tilePlacement';
 
+/**
+ * Function to find what word was created out of tiles.
+ * @param tiles tiles to find the word from
+ * @returns {string} word created out of sorted tiles
+ */
 export function getWordFromTiles(tiles) {
+	// find the direction of the word and sort the tiles by coordinates
 	const { direction, sortedTiles } = getDirectionCoordsAndSort(tiles);
 	if (!direction) return null;
 
@@ -30,16 +36,21 @@ export function getWordFromTiles(tiles) {
 		for (let i = start.col; i <= end.col; i++) {
 			let tile = tiles.find((tile) => tile.getPosition().col === i);
 			if (tile) {
+				// 0 value means joker, lowercase specifies that it is joker
 				if (tile.getValue() == 0) {
 					word += tile.getLetter().toLowerCase();
 				} else {
 					word += tile.getLetter();
 				}
 			} else {
+				// if tile is not in tiles, it means that it was not user-added
+				// and needs to be filled with the corresponding letter from the board
+				// that was already present
 				word += getTile(start.row, i);
 			}
 		}
 	} else {
+		// same for vertical
 		for (let i = start.row; i <= end.row; i++) {
 			if (tiles.find((tile) => tile.getPosition().row === i)) {
 				word += tiles.find((tile) => tile.getPosition().row === i).getLetter();
@@ -52,6 +63,14 @@ export function getWordFromTiles(tiles) {
 	return word;
 }
 
+/**
+ * finds all words on the board that are created by the new tiles
+ * and that need to be scored and checked for validity, even perpendicular ones
+ * @param board
+ * @param tileObjects
+ * @param replaceJokerWithStar for some cases we want to replace joker with star
+ * @returns {Array} array of found words and their details
+ */
 export function findAllWords(board, tileObjects, replaceJokerWithStar = false) {
 	/* convert tileObjects to tiles, that are { row, col, letter } */
 	const tiles = tileObjects.map((tile) => {

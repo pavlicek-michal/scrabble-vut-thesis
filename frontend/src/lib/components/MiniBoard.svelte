@@ -12,7 +12,7 @@
 -->
 
 <script>
-	import { TILE_CONFIG } from '$lib/game/scoreCalculation';
+	import { MULTIPLIER_POSITIONS } from '$lib/game/scoreCalculation';
 	import { createTile } from '$lib/game/tile';
 
 	// Props
@@ -68,11 +68,13 @@
 	const getTileClasses = (x, y) => {
 		const classes = ['mini-tile'];
 		if (x === 7 && y === 7) classes.push('center');
-		if (TILE_CONFIG.doubleWord.some(([a, b]) => a === x && b === y)) classes.push('double-word');
-		if (TILE_CONFIG.tripleWord.some(([a, b]) => a === x && b === y)) classes.push('triple-word');
-		if (TILE_CONFIG.doubleLetter.some(([a, b]) => a === x && b === y))
+		if (MULTIPLIER_POSITIONS.doubleWord.some(([a, b]) => a === x && b === y))
+			classes.push('double-word');
+		if (MULTIPLIER_POSITIONS.tripleWord.some(([a, b]) => a === x && b === y))
+			classes.push('triple-word');
+		if (MULTIPLIER_POSITIONS.doubleLetter.some(([a, b]) => a === x && b === y))
 			classes.push('double-letter');
-		if (TILE_CONFIG.tripleLetter.some(([a, b]) => a === x && b === y))
+		if (MULTIPLIER_POSITIONS.tripleLetter.some(([a, b]) => a === x && b === y))
 			classes.push('triple-letter');
 
 		return classes.join(' ');

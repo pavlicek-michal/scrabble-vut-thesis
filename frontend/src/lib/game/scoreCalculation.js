@@ -14,6 +14,7 @@
 import { findAllWords } from './dictionary';
 import { BOARD_SIZE, isPlacementValid, jokers, scrabbleBoard } from './tilePlacement';
 
+// values of letters in Czech Scrabble
 export const LETTER_VALUES = {
 	A: 1,
 	B: 3,
@@ -56,7 +57,9 @@ export const LETTER_VALUES = {
 	Ž: 4,
 	'*': 0
 };
-export const TILE_CONFIG = {
+
+// position of multipliers on the board
+export const MULTIPLIER_POSITIONS = {
 	doubleWord: [
 		[1, 1],
 		[2, 2],
@@ -134,6 +137,7 @@ function isLowerCase(str) {
 
 // Find if playedTiles is on top of some multiplier
 // Add all words' letters together
+// essentially the same function as in Rust implementation
 export function calculateScore(wordsCoords, words) {
 	let totalScore = 0;
 
@@ -156,19 +160,19 @@ export function calculateScore(wordsCoords, words) {
 
 			// check if is lowercase and is not already on board
 			if (isLowerCase(letter) && scrabbleBoard[row][col] == 0) {
-				if (TILE_CONFIG.doubleLetter.some(([r, c]) => r === row && c === col)) {
+				if (MULTIPLIER_POSITIONS.doubleLetter.some(([r, c]) => r === row && c === col)) {
 					wordScore += letterScore;
-				} else if (TILE_CONFIG.tripleLetter.some(([r, c]) => r === row && c === col)) {
+				} else if (MULTIPLIER_POSITIONS.tripleLetter.some(([r, c]) => r === row && c === col)) {
 					wordScore += letterScore * 2;
-				} else if (TILE_CONFIG.doubleWord.some(([r, c]) => r === row && c === col)) {
+				} else if (MULTIPLIER_POSITIONS.doubleWord.some(([r, c]) => r === row && c === col)) {
 					wordMultiplier *= 2;
-				} else if (TILE_CONFIG.tripleWord.some(([r, c]) => r === row && c === col)) {
+				} else if (MULTIPLIER_POSITIONS.tripleWord.some(([r, c]) => r === row && c === col)) {
 					wordMultiplier *= 3;
 				}
 			} else if (letter == '*') {
-				if (TILE_CONFIG.doubleWord.some(([r, c]) => r === row && c === col)) {
+				if (MULTIPLIER_POSITIONS.doubleWord.some(([r, c]) => r === row && c === col)) {
 					wordMultiplier *= 2;
-				} else if (TILE_CONFIG.tripleWord.some(([r, c]) => r === row && c === col)) {
+				} else if (MULTIPLIER_POSITIONS.tripleWord.some(([r, c]) => r === row && c === col)) {
 					wordMultiplier *= 3;
 				}
 			}
@@ -182,6 +186,11 @@ export function calculateScore(wordsCoords, words) {
 	return totalScore;
 }
 
+/**
+ * Calculates the score for a play of tiles on the board. Uses all the above functions.
+ * @param {Array} tiles - Array of tile objects representing the played tiles.
+ * @returns {number} - The total score for the play.
+ */
 export function getScoreForPlay(tiles) {
 	if (tiles.length === 0) return 0;
 
