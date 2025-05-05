@@ -1,16 +1,27 @@
+"""
+@file main.py
+@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+@brief Backend for Skrebl.cz - Czech online Scrabble game with AI analysis
+
+Skrebl.cz - Czech online Scrabble game with AI analysis
+Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+Department of Intelligent Systems
+
+Supervisor: Ing. Lukáš Semerád, Ph.D.
+2025
+"""
+
 import os
-from fastapi import FastAPI, Depends, HTTPException, Request
-from sqlalchemy import select
+from fastapi import FastAPI, Depends, Request
 import uvicorn
 from fastapi.middleware.cors import CORSMiddleware
 
 """ db """
 from sqlalchemy.ext.asyncio import AsyncSession
 from db import Base, engine, get_db
-from sqlalchemy.orm import selectinload
 
 """ models """
-from models import Game, Move, User
+from models import User
 
 """ routes """
 from matchmaking_routes import GameManager, matchmaking_router, active_games
@@ -41,6 +52,7 @@ app.include_router(pc_game_router)
 async def get_current_user_no_exceptions(
     request: Request, db: AsyncSession = Depends(get_db)
 ):
+    """Wrapper for get_current_user to not raise exceptions"""
     return await get_current_user(request=request, db=db, raise_exceptions=False)
 
 
@@ -48,6 +60,7 @@ async def get_current_user_no_exceptions(
 async def root(
     current_user: User = Depends(get_current_user_no_exceptions),
 ):
+    """Root endpoint to check if the current user is busy with a game."""
     if current_user:
         # check if user is in any active games
         is_busy = GameManager.is_player_busy(current_user.id)

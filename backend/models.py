@@ -1,3 +1,16 @@
+"""
+@file models.py
+@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+@brief Database models for the Skrebl.cz project
+
+Skrebl.cz - Czech online Scrabble game with AI analysis
+Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+Department of Intelligent Systems
+
+Supervisor: Ing. Lukáš Semerád, Ph.D.
+2025
+"""
+
 from sqlalchemy import Column, DateTime, Integer, String, ForeignKey, func
 from sqlalchemy.orm import relationship
 from db import Base
@@ -30,7 +43,7 @@ class Game(Base):
     player1_points = Column(Integer, default=0)
     player2_points = Column(Integer, default=0)
 
-    letter_bag = Column(String, default="")
+    letter_bag = Column(String, default="")  # "AABBC"..
 
     player1_rack = Column(String, default="")
     player2_rack = Column(String, default="")

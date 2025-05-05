@@ -1,3 +1,16 @@
+"""
+@file game_routes.py
+@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+@brief Routes used for online game management and WebSocket communication.
+
+Skrebl.cz - Czech online Scrabble game with AI analysis
+Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+Department of Intelligent Systems
+
+Supervisor: Ing. Lukáš Semerád, Ph.D.
+2025
+"""
+
 from operator import or_
 from typing import Annotated, Dict, List, Tuple
 from fastapi import (
@@ -33,6 +46,12 @@ connections: Dict[str, WebSocket] = {}
 
 
 class WebSocketHandler:
+    """
+    Handles the connection and communication for a player in a game.
+    This class manages the WebSocket connection, including sending and receiving messages,
+    and updating the game state in the database.
+    """
+
     @staticmethod
     async def handle_connection(
         websocket: WebSocket, current_user: User, db: AsyncSession, game_id: str
@@ -103,11 +122,6 @@ class WebSocketHandler:
             # Don't remove from connections dictionary here to allow reconnection
         except Exception as e:
             print(f"Error handling WebSocket connection: {e}")
-        finally:
-            # If the connection is lost due to an exception rather than a clean disconnect,
-            # we might want to handle that differently, but for now we'll keep the reference
-            # to allow reconnection attempts
-            pass
 
     @staticmethod
     async def handle_incoming_message(
@@ -165,7 +179,6 @@ class WebSocketHandler:
                 return
 
             removed_letters: List[str] = message["exchangedLetters"]
-            print(removed_letters)
             temp_letter_bag = game.letter_bag
 
             temp_letter_bag += removed_letters
@@ -239,7 +252,6 @@ class WebSocketHandler:
         elif message["type"] == "resign":
             # remove game id from active games
             game_id = game.id
-            print(f"GameId {game_id}, active games: {active_games}")
             if game_id in active_games:
                 del active_games[game_id]
 
@@ -276,8 +288,6 @@ class WebSocketHandler:
             )
 
         elif message["type"] == "play":
-            print(message)
-
             # Extract move details from scrabbleNotation
             scrabble_notation = message["scrabbleNotation"]
             word = scrabble_notation["word"]
@@ -285,10 +295,6 @@ class WebSocketHandler:
             col = scrabble_notation["coords"]["col"]
             direction = scrabble_notation["direction"]
             points = scrabble_notation["points"]
-
-            # Create a readable move string for logging
-            move_str = f"{word} {row}{col} +{points}"
-            print(f"Player {message['playerId']} played move \"{move_str}\".")
 
             # Verify player is part of the game
             player1_id = game.player1_id
@@ -324,14 +330,11 @@ class WebSocketHandler:
             number_of_new_tiles = len(played_tiles)
             letter_bag = game.letter_bag
             if len(played_tiles) > len(letter_bag):
-                # Here either give the player remaining letters,
+                # Here give the player remaining letters
                 number_of_new_tiles = len(letter_bag)
 
             # Update letter bag and racks
             player_rack: str = game.player1_rack if is_player1 else game.player2_rack
-            print(
-                f"Before move - Bag: {letter_bag}, Rack: {player_rack}, Played: {played_tiles}"
-            )
 
             new_tiles = letter_bag[:number_of_new_tiles]
             updated_letter_bag = letter_bag[number_of_new_tiles:]
@@ -351,10 +354,6 @@ class WebSocketHandler:
             else:
                 game.player2_rack = player_rack
 
-            print(
-                f"After move - Bag: {game.letter_bag}, Rack: {player_rack}, New tiles: {new_tiles}"
-            )
-
             # Add the move and update game in database
             db.add(new_move)
             db.add(game)
@@ -362,7 +361,6 @@ class WebSocketHandler:
             try:
                 await db.commit()
                 await db.refresh(game)  # Refresh game object to get updated state
-                print(f"Move recorded successfully: {move_str}")
 
                 # Optionally notify opponent
                 # await notify_opponent(opponent_id, game, new_move)
@@ -375,7 +373,6 @@ class WebSocketHandler:
             if len(player_rack) == 0:
                 # remove game id from active games
                 game_id = game.id
-                print(f"GameId {game_id}, active games: {active_games}")
                 if game_id in active_games:
                     del active_games[game_id]
 
@@ -483,12 +480,12 @@ class WebSocketHandler:
 async def check_game_over(
     game: Game, current_user: User, player1_id: str, player2_id: str
 ) -> bool:
-    # check if last 6 successive move have been skip or exchange
-    # if yes game is over
-    # TODO: Fix, weird behaviour
+    """
+    Check if the game is over based on the last 6 moves.
+    If all moves are either "EXCHANGE" or "PASS", the game is over.
+    """
     if len(game.moves) >= 6:
         last_moves = game.moves[-6:]
-        print(last_moves)
         if all(
             move.move_type in ["EXCHANGE", "PASS"]
             for move in last_moves
@@ -496,7 +493,6 @@ async def check_game_over(
         ):
             # remove game id from active games
             game_id = game.id
-            print(f"GameId {game_id}, active games: {active_games}")
             if game_id in active_games:
                 del active_games[game_id]
 
@@ -558,31 +554,6 @@ async def check_game_over(
     return False
 
 
-async def get_cookie_or_token(websocket: WebSocket):
-    # Print all cookies from the WebSocket headers
-    headers = websocket.headers
-    cookie_header = headers.get("cookie", "No cookies found")
-    # print all headers
-    print("All headers:", headers)
-
-    print("cookie header:", cookie_header)
-
-    if cookie_header != "No cookies found":
-        cookies = dict(pair.split("=", 1) for pair in cookie_header.split("; "))
-        cookie = cookies.get("access_token")
-    else:
-        print("No cookies present in the request.")
-        return None
-
-    if not cookie:
-        raise WebSocketException(
-            code=status.WS_1008_POLICY_VIOLATION,
-            reason="No session cookie provided",
-        )
-    return cookie
-
-
-# WebSocket route
 @game_router.websocket("/ws/game/{game_id}/{player_id}/")
 async def player_websocket_endpoint(
     websocket: WebSocket,
@@ -590,10 +561,10 @@ async def player_websocket_endpoint(
     player_id: str,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
+    """WebSocket endpoint for player connection to a game.
+    This endpoint is used to establish a WebSocket connection for a player in a game."""
     current_user = await db.execute(select(User).where(User.id == player_id))
     current_user = current_user.scalars().first()
-
-    print(f"Player {current_user.nickname} is trying to connect to game {game_id}.")
 
     # Check if the user is a player in the game
     game = await db.execute(select(Game).where(Game.id == game_id))
@@ -611,8 +582,6 @@ async def player_websocket_endpoint(
             reason="You are not a player in this game.",
         )
 
-    # Always handle the connection, even if there's an existing entry in connections dictionary
-    # This allows for reconnection after disconnection
     try:
         await WebSocketHandler.handle_connection(websocket, current_user, db, game_id)
     except WebSocketDisconnect:
@@ -625,12 +594,14 @@ async def get_game(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    print(f"player {current_user.nickname} is trying to get game {game_id} info.")
+    """Get game details for the current user."""
 
     # Get game with moves pre-loaded
     game_result = await db.execute(
         select(Game)
-        .options(selectinload(Game.moves))  # Eager load moves
+        .options(
+            selectinload(Game.moves)
+        )  # Eager load moves, did not work without this
         .where(Game.id == game_id)
     )
     game = game_result.scalars().first()
@@ -641,7 +612,6 @@ async def get_game(
     # Determine player's rack and validate participation
     opponent_nickname = ""
     if not game.player2:
-        # PC Game
         rack = game.player1_rack
     else:
         if current_user.id == game.player1_id:
@@ -728,7 +698,6 @@ async def get_user_games(
     db: AsyncSession = Depends(get_db),
 ):
     """Get all games for the current user."""
-    print(f"player {current_user.nickname} is trying to get all games.")
 
     games_result = await db.execute(
         select(Game).where(
