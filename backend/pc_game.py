@@ -141,7 +141,11 @@ class GameManager:
             try:
                 await db.commit()
                 await db.refresh(game)
-                return {"rack": new_tiles, **opponent_move_result}
+                return {
+                    "rack": new_tiles,
+                    "letter_bag": " ".join(sorted(game.letter_bag + game.player2_rack)),
+                    **opponent_move_result,
+                }
             except Exception as e:
                 await db.rollback()
                 print(f"Database update failed: {e}")
@@ -174,7 +178,10 @@ class GameManager:
             try:
                 await db.commit()
                 await db.refresh(game)
-                return opponent_move_result
+                return {
+                    "letter_bag": " ".join(sorted(game.letter_bag + game.player2_rack)),
+                    **opponent_move_result,
+                }
             except Exception as e:
                 await db.rollback()
                 print(f"Database update failed: {e}")
@@ -246,6 +253,7 @@ class GameManager:
                 return {
                     **opponent_move_result,
                     "rack": new_tiles,  # Return only the new tiles received
+                    "letter_bag": " ".join(sorted(game.letter_bag + game.player2_rack)),
                 }
             except Exception as e:
                 await db.rollback()
