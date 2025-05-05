@@ -224,11 +224,12 @@
 				let word = move.word?.replaceAll(')', '');
 				let nextWasAlreadyPlaced = false;
 				for (const letter of word) {
+					console.log(letter);
 					if (letter == '(') {
 						nextWasAlreadyPlaced = true;
 						continue;
 					}
-					if (letter == letter.toUpperCase()) {
+					if (!nextWasAlreadyPlaced && letter == letter.toUpperCase()) {
 						const tileInstance = createTile(letter, LETTER_VALUES[letter], currRow, currCol);
 						setTile(currRow, currCol, letter);
 						tileInstance.place();
@@ -439,12 +440,6 @@
 				}
 			}
 		}
-		for (let i = 0; i < tilesToExchange.length; i++) {
-			const letter = tilesToExchange[i];
-			gameInfo.letters.letterBag += letter;
-		}
-
-		gameInfo.letters.letterBag = gameInfo.letters.letterBag.split('').sort().join(' ');
 
 		// Send move to server and get response
 		const responseData = await sendMoveToServer('exchange', { tilesToExchange });
@@ -452,12 +447,6 @@
 		for (let i = 0; i < responseData.rack.length; i++) {
 			const letter = responseData.rack[i];
 			addNewTile(letter);
-		}
-
-		// remove each new letter from gameInfo.letters.letterBag
-		for (let i = 0; i < responseData.rack.length; i++) {
-			const letter = responseData.rack[i];
-			gameInfo.letters.letterBag = gameInfo.letters.letterBag.replace(letter, '');
 		}
 
 		// Process the server response
@@ -590,6 +579,13 @@
 			if (data.error) {
 				console.error('Error:', data.error);
 				return null;
+			}
+
+			console.log('HIEEEER: ', data);
+
+			if (data.letter_bag) {
+				// sort letter bag and update gameInfo
+				gameInfo.letters.letterBag = data.letter_bag.split('').sort().join(' ');
 			}
 
 			gameInfo.playerOne.pointsRound = 0;
@@ -818,9 +814,6 @@
 				tileInstance.justPlaced = true;
 				markAsJustPlaced(tileInstance.id);
 				tiles.push(tileInstance);
-
-				// Update letter bag
-				gameInfo.letters.letterBag = gameInfo.letters.letterBag.replace(letter, '');
 			} else if (letter === letter.toLowerCase()) {
 				// Joker tile
 				const tileInstance = createTile(letter.toUpperCase(), 0, currRow, currCol);
@@ -831,9 +824,6 @@
 				markAsJustPlaced(tileInstance.id);
 				tiles.push(tileInstance);
 				jokers.push({ row: currRow, col: currCol });
-
-				// Update letter bag
-				gameInfo.letters.letterBag = gameInfo.letters.letterBag.replace('*', '');
 			}
 
 			// Move to next position
