@@ -51,7 +51,7 @@
 	};
 </script>
 
-<div class="main-content">
+<div class="main-content" class:justify-center={!userStore.nickname}>
 	{#if userStore.nickname}
 		<UserHeader />
 	{/if}
@@ -185,6 +185,12 @@
 	}
 	.quick-actions a:hover {
 		background-color: #167b13cc;
+	}
+
+	@media (min-width: 1350px) {
+		.justify-center {
+			justify-content: center;
+		}
 	}
 
 	@media (max-width: 1350px) {
