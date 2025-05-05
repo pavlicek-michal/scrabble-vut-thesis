@@ -12,6 +12,8 @@
 -->
 
 <script>
+	// Component used as rack in game analysis
+
 	import { LETTER_VALUES } from '$lib/game/scoreCalculation';
 	import Tile from './Tile.svelte';
 

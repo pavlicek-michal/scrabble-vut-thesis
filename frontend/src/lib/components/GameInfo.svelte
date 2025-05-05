@@ -13,8 +13,12 @@
 -->
 
 <script>
+	// This component is the sidebar during the game including
+	// player information, letter bag, and move history.
+
 	const { gameInfo } = $props();
 
+	// Maps the string to a format with capital letters after parentheses
 	const mapString = (str) => str.replace(/\((.)/g, (_, c) => '(' + c.toUpperCase());
 </script>
 

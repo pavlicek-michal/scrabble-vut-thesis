@@ -16,6 +16,7 @@
 	import { goto } from '$app/navigation';
 </script>
 
+<!-- This is the box that is present in the non-game pages showing user name -->
 <div class="header">
 	<div class="user-info">
 		<img

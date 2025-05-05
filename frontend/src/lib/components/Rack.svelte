@@ -40,52 +40,10 @@
 
 	let tilesOnBoard = $derived(tiles.filter((tile) => tile.isOnBoard()));
 
-	// Store tile instances
-	let possibleLetters = [
-		'A',
-		'B',
-		'C',
-		'D',
-		'E',
-		'F',
-		'G',
-		'H',
-		'I',
-		'J',
-		'K',
-		'L',
-		'M',
-		'N',
-		'O',
-		'P',
-		'Q',
-		'R',
-		'S',
-		'T',
-		'U',
-		'V',
-		'W',
-		'X',
-		'Y',
-		'Z'
-	];
-	let letters = $state(generateRandomLetters());
-	// Generate random letters
-	function generateRandomLetters() {
-		const randomLetters = [];
-		for (let i = 0; i < 7; i++) {
-			const randomIndex = Math.floor(Math.random() * possibleLetters.length);
-			randomLetters.push(possibleLetters[randomIndex]);
-		}
-		return randomLetters;
-	}
-
-	// Initialize tile instances
-	var indexCounter = $state(0);
-
-	function initializeTileInstances() {}
-	initializeTileInstances();
-
+	/**
+	 * Used for calculating the score for the current play.
+	 * It is called when the player places a tile on the board.
+	 */
 	function calcScoreWrapper() {
 		const score = getScoreForPlay(tiles.filter((tile) => tile.isOnBoard()));
 		updatePlayerOneScoreRound(score);
@@ -93,6 +51,10 @@
 		placementValid = isPlacementValid(tiles.filter((tile) => tile.isOnBoard()));
 	}
 
+	/**
+	 * Moves ownership of tiles from the rack to the board.
+	 * This is done by removing the tile from the rack and placing it on the board.
+	 */
 	function moveTileOwnership() {
 		for (const tile of tiles.filter((tile) => tile.isOnBoard())) {
 			let id = 'x-' + tile.getPosition().row + ':y-' + tile.getPosition().col;
