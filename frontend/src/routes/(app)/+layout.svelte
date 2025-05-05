@@ -22,6 +22,7 @@
 
 	let { data } = $props();
 
+	// The JWT is valid, so we can load the user data from the server
 	if (data.user) {
 		userStore.nickname = data.user.nickname;
 		userStore.email = data.user.email;
@@ -29,8 +30,8 @@
 	}
 </script>
 
+<!-- svelte-ignore slot_element_deprecated -->
 <main>
-	<!-- TODO: Toggle .open -->
 	<div class="sidebar">
 		<a href="/">
 			<img src={logo} alt="Logo Skrebl.cz" class="logo" />

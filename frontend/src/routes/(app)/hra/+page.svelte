@@ -40,6 +40,11 @@
 	let gameOverDialogMessage = $state('');
 
 	let loading = $state(false);
+	/**
+	 * Function to check the validity of words using the Rust server.
+	 * @param words list of words to check
+	 * @returns {boolean} true if all words are valid, false otherwise and shows a toast message
+	 */
 	async function checkWordsValidity(words) {
 		loading = true;
 		try {
@@ -78,17 +83,20 @@
 		}
 	}
 
+	// variables for WebSocket connection
 	let reconnectAttempts = 0;
 	const maxReconnectAttempts = 10;
 	const reconnectDelay = 100;
 	let reconnectTimer = null;
 
+	// displaying browser notifications on opponent's turn
 	let permissionStatus = $state(null);
-
 	onMount(() => {
 		permissionStatus = Notification.permission;
 	});
 
+	// function handling webSocket connection
+	// and reconnection logic
 	onMount(() => {
 		connectWebSocket();
 
@@ -101,7 +109,8 @@
 			}
 		};
 	});
-
+	// function handling webSocket connection
+	// and reconnection logic
 	function connectWebSocket() {
 		const wsServer = import.meta.env.VITE_WS_SERVER;
 		const gameId = $page.url.searchParams.get('gameId');
@@ -181,20 +190,27 @@
 		}
 	}
 
+	/**
+	 * Function to handle incoming WebSocket messages.
+	 * @param {Object} message - The message object received from the WebSocket.
+	 */
 	function handleWebSocketMessage(message) {
-		console.log('Received message:', message);
 		switch (message.type) {
 			case 'message':
 				break;
 			case 'your_turn':
+				// only used on load who's turn it is
 				gameInfo.yourTurn = true;
 				document.title = 'Jsi na tahu!';
 				requestAndShowNotification();
 				break;
 			case 'opponent_turn':
+				// only used on load who's turn it is
 				gameInfo.yourTurn = false;
 				break;
 			case 'opponent_passed':
+				// opponent passed, show notification and update gameInfo
+
 				document.title = 'Jsi na tahu!';
 				requestAndShowNotification();
 
@@ -214,6 +230,8 @@
 
 				break;
 			case 'exchanged_letters':
+				// you exchanged letters, show notification and update gameInfo
+
 				// message has rack, addnewtile to the rack
 				for (let i = 0; i < message.new_letters.length; i++) {
 					const letter = message.new_letters[i];
@@ -234,6 +252,7 @@
 
 				break;
 			case 'opponent_exchanged':
+				// opponent exchanged letters, show notification and update gameInfo
 				document.title = 'Jsi na tahu!';
 				requestAndShowNotification();
 
@@ -252,6 +271,9 @@
 				showToast(`${data.opponentNickname} vyměnil/a písmena.`, { type: 'info', duration: 10000 });
 				break;
 			case 'opponent_played':
+				// opponent played a word, show notification, update
+				// game info and add the tiles to the board
+
 				document.title = 'Jsi na tahu!';
 				requestAndShowNotification();
 
@@ -327,6 +349,9 @@
 				);
 				break;
 			case 'rack_update':
+				// after playing a move, these are the letters
+				// you get in your rack. displays toast
+
 				tiles = [...tiles.filter((tile) => tile)];
 				// message has rack, addnewtile to the rack
 				for (let i = 0; i < message.rack.length; i++) {
@@ -346,6 +371,8 @@
 				});
 				break;
 			case 'game_over':
+				// game is over, show notification and update gameInfo
+
 				document.title = 'Skrebl: Zahrej si Scrabble!';
 				gameInfo.yourTurn = false;
 
@@ -379,9 +406,17 @@
 		createBoard();
 	});
 
+	/**
+	 * Function to send the played word to the opponent.
+	 * @param words - List of words played by the player.
+	 * @param points - Points scored for the played word.
+	 * @param playedTiles - List of tiles played by the player.
+	 * @param scrabbleNotation - Scrabble notation for the played word.
+	 */
 	function sendPlayToOpponent(words, points, playedTiles, scrabbleNotation) {
 		document.title = 'Skrebl: Zahrej si Scrabble!';
 
+		// try to trigger reactivity
 		tiles.forEach((tile) => {
 			tile.justPlaced = false;
 		});
@@ -418,9 +453,12 @@
 		gameInfo.playerTwo.pointsRound = 0;
 	}
 
+	// all the tile instances, whether on board or in rack
 	let tiles = $state([]);
 
 	let justPlacedTileIds = $state(new Set());
+	// just placed are tiles that opponent played in the last move
+	// to highlight new tiles on the board
 	function markAsJustPlaced(tileId) {
 		justPlacedTileIds.add(tileId);
 		justPlacedTileIds = justPlacedTileIds; // Trigger reactivity
@@ -429,6 +467,7 @@
 		justPlacedTileIds = new Set();
 	}
 
+	// function to trigger reactivity
 	function updateTiles() {
 		tiles = tiles.map((tile) => {
 			return tile;
@@ -461,6 +500,8 @@
 		moveHistory: []
 	});
 
+	// if the game is already in progress, load the game state
+	// such as the board, tiles and move history
 	if (gameInfo.moveHistory.length > 0) {
 		if (gameInfo.moveHistory[gameInfo.moveHistory.length - 1].player == userStore.nickname) {
 			gameInfo.playerOne.pointsRound = gameInfo.moveHistory[gameInfo.moveHistory.length - 1].points;
@@ -470,7 +511,6 @@
 			gameInfo.playerOne.pointsRound = 0;
 		}
 	}
-
 	let order = 1;
 	if (data && data.moves) {
 		for (const move of data?.moves) {
@@ -524,12 +564,18 @@
 			}
 		}
 	}
+	// rack is always loaded from the server
 	if (data.rack) {
 		for (let i = 0; i < data.rack.length; i++) {
 			tiles.push(new Tile(data?.rack[i], LETTER_VALUES[data?.rack[i]]));
 		}
 	}
 
+	/**
+	 * Function to add a new tile to the tiles array. Used when
+	 * a player played a move and got new tiles from the server.
+	 * @param letter
+	 */
 	function addNewTile(letter) {
 		if (letter == '') return;
 		let tile = new Tile(letter, LETTER_VALUES[letter]);
@@ -539,7 +585,7 @@
 		tiles.push(tile);
 	}
 
-	// Shuffle tiles array ()
+	// Shuffle tiles array. used by a button next to the rack
 	function shuffleRackTiles() {
 		// Create a copy of the tiles array to avoid direct mutation
 		const shuffledTiles = [...tiles];
@@ -554,6 +600,7 @@
 		tiles = shuffledTiles;
 	}
 
+	// Used to manually switch two tiles in the rack
 	function switchTwoTiles(tile1, tile2) {
 		const index1 = tiles.findIndex((tile) => tile.id === tile1.id);
 		const index2 = tiles.findIndex((tile) => tile.id === tile2.id);
@@ -568,6 +615,9 @@
 		updateTiles();
 	}
 
+	/**
+	 * Function to send a request for a browser notification to be shown.
+	 */
 	async function requestAndShowNotification() {
 		// Only works if Notifications API is supported
 		if (!('Notification' in window)) {
@@ -605,6 +655,7 @@
 		chooseJokerLetter: false
 	});
 
+	// functions for working with dialogs
 	let jokerLetterUpdate = $state(null);
 	function toggleChooseJokerLetterDialog(updateLetter) {
 		openDialogs.chooseJokerLetter = !openDialogs.chooseJokerLetter;

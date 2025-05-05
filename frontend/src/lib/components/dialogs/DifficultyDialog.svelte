@@ -12,13 +12,14 @@
 -->
 
 <script>
+	import { goto } from '$app/navigation';
 	import Dialog from './Dialog.svelte';
 
 	let { isOpen = $bindable() } = $props();
 
 	// Difficulty selection handler
 	const handleSelectDifficulty = (difficulty) => {
-		window.location.href = `/hra-pc?obtiznost=${difficulty}`;
+		goto(`/hra-pc?obtiznost=${difficulty}`);
 	};
 </script>
 

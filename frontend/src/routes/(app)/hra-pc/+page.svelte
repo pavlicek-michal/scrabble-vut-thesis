@@ -29,7 +29,7 @@
 	import { createTile, Tile } from '$lib/game/tile';
 	import { userStore } from '$lib/stores/userStore.svelte';
 	import { createBoard, jokers, setTile } from '$lib/game/tilePlacement.js';
-	import { goto } from '$app/navigation';
+	import { goto, replaceState } from '$app/navigation';
 	import { page } from '$app/stores';
 	import GameOverDialog from '$lib/components/dialogs/GameOverDialog.svelte';
 	import ChooseJokerLetterDialog from '$lib/components/dialogs/ChooseJokerLetterDialog.svelte';
@@ -42,6 +42,13 @@
 
 	let loading = $state(false);
 
+	/**
+	 * Checks if the given words are valid according to the server's dictionary.
+	 * If they are not, it shows a toast message with the invalid words.
+	 * @async
+	 * @param {Array} words - Array of words to check
+	 * @return {boolean} - True if all words are valid, false otherwise
+	 */
 	async function checkWordsValidity(words) {
 		loading = true;
 		try {
@@ -58,7 +65,6 @@
 			}
 
 			const data = await response.json();
-			console.log('Dictionary response:', data);
 
 			if (data.invalid_words.length !== 0) {
 				showToast(
@@ -81,14 +87,19 @@
 	}
 
 	onMount(() => {
+		// if no game is loaded, then the server side code
+		// requested the creation of new game on the backend
+		// this sets the id in the url, so that upon refresh
+		// the correct game info is loaded
 		if (!$page.url.searchParams?.has('gameId')) {
 			$page.url.searchParams.set('gameId', gameId);
-			goto(`?${$page.url.searchParams.toString()}`);
+			goto(`?${$page.url.searchParams.toString()}`, { replaceState: true });
 		}
 	});
 
 	let won = $state(null);
 	let gameOverDialogMessage = $state('');
+	// variable to store whether any dialogs are open
 	let openDialogs = $state({
 		resign: false,
 		skip: false,
@@ -97,18 +108,25 @@
 		chooseJokerLetter: false
 	});
 
+	// reset the underlying board on leaving
+	// this caused issues if you started a new game
+	// without reloading the page
 	onDestroy(() => {
 		createBoard();
 	});
 
+	// stores all tiles, whether in rack or on board
 	let tiles = $state([]);
 
+	// this function forces tiles refresh
+	// used for reactivity triggers
 	function updateTiles() {
 		tiles = tiles.map((tile) => {
 			return tile;
 		});
 	}
 
+	// only placed tiles on board
 	let placedTiles = $derived(tiles.filter((tile) => tile.isPlaced()));
 	let gameInfo = $state({
 		yourTurn: true,
@@ -134,6 +152,8 @@
 		moveHistory: []
 	});
 
+	// if the game with this ID already existed, the server
+	// sent some info. load this info into the gameInfo object
 	if (gameInfo.moveHistory.length > 0) {
 		if (gameInfo.moveHistory[gameInfo.moveHistory.length - 1].player == userStore.nickname) {
 			gameInfo.playerOne.pointsRound = gameInfo.moveHistory[gameInfo.moveHistory.length - 1].points;
@@ -143,7 +163,6 @@
 			gameInfo.playerOne.pointsRound = 0;
 		}
 	}
-
 	let order = 1;
 	if (data && data.moves) {
 		for (const move of data?.moves) {
@@ -233,12 +252,19 @@
 			}
 		}
 	}
+	// rack should be sent every time from the server.
+	// this will reactively show up in the Rack component
 	if (data.rack) {
 		for (let i = 0; i < data.rack.length; i++) {
 			tiles.push(new Tile(data?.rack[i], LETTER_VALUES[data?.rack[i]]));
 		}
 	}
 
+	/**
+	 * Adds a new tile to the tiles array.
+	 * Used for example when playing a move:
+	 * the placed tiles are removed from rack and new ones are generated
+	 */
 	function addNewTile(letter) {
 		if (letter == '') return;
 		let tile = new Tile(letter, LETTER_VALUES[letter]);
@@ -248,7 +274,9 @@
 		tiles.push(tile);
 	}
 
-	// Shuffle tiles array ()
+	/**
+	 * used by a button on the rack to shuffle player's tiles randomly
+	 */
 	function shuffleRackTiles() {
 		// Create a copy of the tiles array to avoid direct mutation
 		const shuffledTiles = [...tiles];
@@ -263,10 +291,15 @@
 		tiles = shuffledTiles;
 	}
 
+	/**
+	 * Updates the score for player one for the current round.
+	 * @param {number} pointsRound - The points scored by player one in the current round.
+	 */
 	function updatePlayerOneScoreRound(pointsRound) {
 		gameInfo.playerOne.pointsRound = pointsRound;
 	}
 
+	// Code logic for choosing a letter for joker tile
 	let jokerLetterUpdate = $state(null);
 	function toggleChooseJokerLetterDialog(updateLetter) {
 		openDialogs.chooseJokerLetter = !openDialogs.chooseJokerLetter;
@@ -276,6 +309,10 @@
 		jokerLetterUpdate(letter);
 	}
 
+	/**
+	 * Handles opening a dialog by its name
+	 * @param dialogName - Name of the dialog to open
+	 */
 	function openDialog(dialogName) {
 		for (const dialog in openDialogs) {
 			openDialogs[dialog] = false;
@@ -429,6 +466,9 @@
 		loading = false;
 	}
 
+	/**
+	 * Handles the resignation of the player
+	 */
 	async function resign() {
 		document.title = 'Skrebl: Zahrej si Scrabble!';
 
@@ -448,10 +488,18 @@
 	}
 
 	let justPlacedTileIds = $state(new Set());
+	/**
+	 * Marks a tile as just placed. Used for enemy plays to
+	 * highlight which tiles are new.
+	 * @param {string} tileId - ID of the tile to mark
+	 */
 	function markAsJustPlaced(tileId) {
 		justPlacedTileIds.add(tileId);
 		justPlacedTileIds = justPlacedTileIds; // Trigger reactivity
 	}
+	/**
+	 * Removes the placed flag from all tiles.
+	 */
 	function clearJustPlaced() {
 		justPlacedTileIds = new Set();
 	}
@@ -797,6 +845,12 @@
 		}
 	}
 
+	/**
+	 * Switches two tiles in the tiles array. Used
+	 * for manually moving tiles around in the rack.
+	 * @param {Object} tile1 - First tile to switch
+	 * @param {Object} tile2 - Second tile to switch
+	 */
 	function switchTwoTiles(tile1, tile2) {
 		const index1 = tiles.findIndex((tile) => tile.id === tile1.id);
 		const index2 = tiles.findIndex((tile) => tile.id === tile2.id);

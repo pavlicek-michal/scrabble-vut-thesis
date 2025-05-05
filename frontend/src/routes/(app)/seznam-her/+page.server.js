@@ -12,6 +12,7 @@
  */
 
 export async function load({ fetch, url, request }) {
+	// Fetch the list of games from the server
 	const response = await fetch(import.meta.env.VITE_API_SERVER + '/get_user_games/', {
 		method: 'GET',
 		credentials: 'include'

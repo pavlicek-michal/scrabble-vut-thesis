@@ -23,6 +23,7 @@ export async function load({ fetch, cookies }) {
 		};
 	}
 
+	// Check if JWT token is valid by sending a request to the API server
 	const response = await fetch(apiServer + '/me/', {
 		method: 'GET',
 		headers: {

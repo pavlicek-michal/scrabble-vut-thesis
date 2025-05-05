@@ -37,6 +37,8 @@ export async function load({ fetch, cookies }) {
 		});
 
 	if (response) {
+		// means we got success response from the server,
+		// the frontend page will be redirected to the home page
 		return {
 			user: response
 		};
