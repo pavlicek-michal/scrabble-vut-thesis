@@ -250,6 +250,11 @@
 					duration: 10000
 				});
 
+				if (message.letter_bag) {
+					gameInfo.letters.letterBag = message.letter_bag.split('').sort().join(' ');
+				}
+				gameInfo.playerOne.pointsRound = 0;
+
 				break;
 			case 'opponent_exchanged':
 				// opponent exchanged letters, show notification and update gameInfo
@@ -343,6 +348,10 @@
 
 				gameInfo.yourTurn = true;
 
+				if (message.letter_bag) {
+					gameInfo.letters.letterBag = message.letter_bag.split('').sort().join(' ');
+				}
+
 				showToast(
 					`${data.opponentNickname} zahrál/a ${message.word.toUpperCase()} za ${message.points} bodů.`,
 					{ type: 'info', duration: 10000 }
@@ -369,6 +378,10 @@
 					type: 'info',
 					duration: 10000
 				});
+
+				if (message.letter_bag) {
+					gameInfo.letters.letterBag = message.letter_bag.split('').sort().join(' ');
+				}
 				break;
 			case 'game_over':
 				// game is over, show notification and update gameInfo

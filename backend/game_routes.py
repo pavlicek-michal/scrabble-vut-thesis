@@ -236,6 +236,12 @@ class WebSocketHandler:
                 {
                     "type": "exchanged_letters",
                     "new_letters": gained_letters,
+                    "letter_bag": " ".join(
+                        sorted(
+                            game.letter_bag
+                            + (game.player2_rack if is_player1 else game.player1_rack)
+                        )
+                    ),
                 }
             )
 
@@ -461,6 +467,16 @@ class WebSocketHandler:
                             "row": row,
                             "col": col,
                             "move_type": "PLAY",
+                            "letter_bag": " ".join(
+                                sorted(
+                                    game.letter_bag
+                                    + (
+                                        game.player1_rack
+                                        if is_player1
+                                        else game.player2_rack
+                                    )
+                                )
+                            ),
                         }
                     )
                 except Exception as e:
@@ -471,6 +487,16 @@ class WebSocketHandler:
                     {
                         "type": "rack_update",
                         "rack": new_tiles,
+                        "letter_bag": " ".join(
+                            sorted(
+                                game.letter_bag
+                                + (
+                                    game.player2_rack
+                                    if is_player1
+                                    else game.player1_rack
+                                )
+                            )
+                        ),
                     }
                 )
         else:
