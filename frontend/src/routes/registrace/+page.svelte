@@ -91,7 +91,7 @@
 
 		if (!isValid) return;
 
-		// Set loading state
+		// show loading spinner
 		loading = true;
 
 		try {
@@ -123,13 +123,14 @@
 					errors.general = data.detail || 'Nastala chyba při registraci';
 				}
 			} else {
-				// Success! Redirect
+				// Success! Redirect to login page
 				goto('/prihlaseni');
 			}
 		} catch (error) {
 			console.error('Error:', error);
 			errors.general = 'Nelze se připojit k serveru. Zkuste to prosím později.';
 		} finally {
+			// Hide loading spinner
 			loading = false;
 		}
 	}

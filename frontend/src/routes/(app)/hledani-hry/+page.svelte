@@ -23,6 +23,14 @@
 	import { redirect } from '@sveltejs/kit';
 	import { onDestroy, onMount } from 'svelte';
 
+	/**
+	 * REST API function to search for a game.
+	 * If there is already a player waiting for a game,
+	 * the game is created and the player is connected to it.
+	 * If there is no player waiting for a game, WebSocket connection is created
+	 * and the player is added to the waiting queue (this is done in the onMount).
+	 * @param id
+	 */
 	function searchGame(id) {
 		fetch(import.meta.env.VITE_API_SERVER + '/matchmake/', {
 			method: 'POST',
@@ -44,11 +52,13 @@
 	}
 
 	let ws;
+	/**
+	 * WebSocket connection to the server used for waiting
+	 * on another player to join the queue.
+	 */
 	onMount(() => {
-		// randomly generate a nickname
 		const wsServer = import.meta.env.VITE_WS_SERVER;
 		ws = new WebSocket(`${wsServer}/ws/connect/${userStore.id}/`);
-		ws.onopen = () => {};
 		ws.onmessage = (event) => {
 			const data = JSON.parse(event.data);
 			console.log('Received:', data);
@@ -60,8 +70,11 @@
 				// close the WebSocket connection
 				ws.close();
 
+				// create a new game board (used to be a problem if new game was started
+				// without refreshing the page)
 				createBoard();
 
+				//load the game page which fetches the game data (player rack, enemy...)
 				goto(`/hra?gameId=${data.game_id}`);
 			}
 		};

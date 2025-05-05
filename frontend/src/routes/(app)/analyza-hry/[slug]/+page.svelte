@@ -33,6 +33,7 @@
 	let currentRack = $derived(gameMoves ? gameMoves[currentMove]?.current_rack : {});
 	let turn = $state(false);
 
+	// sets who had the first turn
 	if (data.moves && data.moves[0]?.player_nickname == userStore.nickname) {
 		turn = true;
 	}
@@ -46,6 +47,10 @@
 	let playerOnePointsIncrement = $state(0);
 	let playerTwoPointsIncrement = $state(0);
 
+	/**
+	 * Upon getting to a move, this fetches the best moves from the
+	 * AI Rust server and sets the valid moves to the response.
+	 */
 	function fetchMoves() {
 		let rack = currentRack;
 		loadingMoves = true;
@@ -94,16 +99,22 @@
 			});
 	}
 
+	// on mount fetch moves for empty board
 	onMount(() => {
 		fetchMoves();
 	});
 
+	/**
+	 * used by a button to go to the start of the game (turn 0)
+	 */
 	function goToStart() {
 		setChosenMove(null);
 		turn = gameMoves[0]?.player_nickname == userStore.nickname;
+		// remove all tiles from the board
 		tiles = [];
 		board = Array.from({ length: 15 }, () => Array(15).fill('.'));
 
+		// reset all point values
 		playerOnePoints = 0;
 		playerTwoPoints = 0;
 		playerOnePointsIncrement = 0;
@@ -115,6 +126,9 @@
 		}
 	}
 
+	/**
+	 * used by a button to go to the end of the game (last turn)
+	 */
 	function goToEnd() {
 		setChosenMove(null);
 		console.log(gameMoves);
@@ -126,6 +140,7 @@
 			currentMove = gameMoves.length;
 
 			// Add all tiles to the board
+			// it needs to go over all moves and add scores and tiles to the board
 			for (const move of gameMoves) {
 				if (move.move_type == 'PLAY') {
 					let row = parseInt(move.row);
@@ -145,6 +160,7 @@
 							continue;
 						}
 
+						// places letters on the board
 						board[row][col] = letter;
 						const newTile = createTile(letter.toUpperCase(), 1, row, col);
 						if (letter == letter.toLowerCase()) {
@@ -160,6 +176,7 @@
 						}
 					}
 
+					// adds points to the player
 					if (move.player_nickname == userStore.nickname) {
 						playerOnePoints += move.points;
 						playerOnePointsIncrement = move.points;
@@ -170,13 +187,19 @@
 				}
 			}
 
+			// get moves from the server
 			fetchMoves();
 		}
 	}
 
+	/**
+	 * used by a button to go back one turn
+	 */
 	function decrementCurrentMove() {
+		// chosen move is a move that could've been played
 		setChosenMove(null);
 
+		// switch the turn
 		turn = !turn;
 
 		// Remove any temporary tiles
@@ -246,6 +269,10 @@
 		}
 	}
 
+	/**
+	 * used by a button to go to the next turn
+	 * essentially the same as decrementCurrentMove
+	 */
 	function incrementCurrentMove() {
 		setChosenMove(null);
 
@@ -305,12 +332,15 @@
 		}
 	}
 
+	// used for triggering tiles reactivity
 	function updateTiles() {
 		tiles = tiles.map((tile) => {
 			return tile;
 		});
 	}
 
+	// function used upon clicking a candidate move in the sidebar
+	// the word is placed on the board in blue as a potential move
 	function tryWord(word, position, direction, points) {
 		// remove all temp tiles
 		tiles = tiles.filter((tile) => !tile.temp);
@@ -360,6 +390,7 @@
 		updateTiles();
 	}
 
+	// function used to set the chosen move in the sidebar
 	function setChosenMove(id) {
 		if (chosenMove == id) {
 			chosenMove = null;

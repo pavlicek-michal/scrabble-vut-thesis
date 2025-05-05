@@ -11,6 +11,7 @@
 	2025
  */
 
+// gets all game moves, scores, racks and so on
 export async function load({ fetch, url, request, params }) {
 	const gameId = params.slug;
 

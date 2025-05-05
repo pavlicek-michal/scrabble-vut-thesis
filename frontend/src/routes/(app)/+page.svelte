@@ -28,6 +28,7 @@
 	let showDifficultyDialog = $state(false);
 
 	onMount(() => {
+		// if it was found on the server that the user has an active game, redirect to it
 		if (data.game_id) {
 			alert('Momentálně máš rozehranou hru! Po odkliknutí Tě do ní přesměrujeme.');
 			goto(`/hra?gameId=${data.game_id}`);

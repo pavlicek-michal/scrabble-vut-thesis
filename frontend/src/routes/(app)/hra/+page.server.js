@@ -13,11 +13,14 @@
 	2025
  */
 
-// returns random 7 letters as array for Scrabble
+/**
+ * Function to load game data from the API based on the game ID in the URL.
+ * Loads the current game state, including the player's rack, moves, opponent's nickname,
+ * letter bag, and points.
+ */
 export async function load({ fetch, url, request }) {
 	const gameId = url.searchParams.get('gameId');
 	if (!gameId) {
-		// TODO: Handle this case
 		return {
 			randomLetters: null
 		};
