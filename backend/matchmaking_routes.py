@@ -1,14 +1,26 @@
+"""
+@file matchmaking_routes.py
+@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+@brief Matchmaking routes used for finding players and managing games
+
+Skrebl.cz - Czech online Scrabble game with AI analysis
+Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+Department of Intelligent Systems
+
+Supervisor: Ing. Lukáš Semerád, Ph.D.
+2025
+"""
+
 import asyncio
 from typing import Dict, List, Tuple
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-
 import uuid
 
 from db import get_db
-from models import Game, User
+from models import Game
 
 matchmaking_router = APIRouter()
 
@@ -51,7 +63,6 @@ class WebSocketHandler:
                 # Maintain connection and handle incoming messages
                 await websocket.receive_text()
         except WebSocketDisconnect:
-            print(f"Player {player_id} disconnected.")
             del connections[player_id]
             if player_id in waiting_players:
                 waiting_players.remove(player_id)
@@ -76,7 +87,6 @@ class MatchmakingService:
     async def try_match_players(db) -> dict:
         """Attempt to match the player with an opponent."""
         if len(waiting_players) >= 2:
-            print(f"Matching players: {waiting_players[0]} and {waiting_players[1]}")
             player1_id = waiting_players.pop(0)
             player2_id = waiting_players.pop(0)
 
@@ -119,19 +129,14 @@ class MatchmakingService:
             await db.commit()
             await db.refresh(game)
 
-            print(
-                f"Creating Game {game_id} with players {player1_id} and {player2_id}, with racks {game.player1_rack} and {game.player2_rack}."
-            )
-
             return {"status": "matched", "game_id": game_id}
 
         return {"status": "waiting"}
 
 
-# Routes
 @matchmaking_router.websocket("/ws/connect/{player_id}/")
 async def player_websocket_endpoint(websocket: WebSocket, player_id: PlayerId):
-    """WebSocket endpoint for player connections."""
+    """WebSocket endpoint for player connections. It is used to wait for a player to connect."""
     await WebSocketHandler.handle_connection(websocket, player_id)
 
 
@@ -144,7 +149,6 @@ class Player(BaseModel):
 async def matchmaking_endpoint(player: Player, db: AsyncSession = Depends(get_db)):
     """API endpoint to find or queue for a game."""
     player_id = player.id
-    print(f"Matchmaking request for player: {player_id}")
 
     if GameManager.is_player_busy(player_id):
         print(f"Player {player_id} is already busy.")

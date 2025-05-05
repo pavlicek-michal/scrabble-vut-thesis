@@ -1,3 +1,16 @@
+"""
+@file char_utils.py
+@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+@brief Character utilities for Skrebl.cz
+
+Skrebl.cz - Czech online Scrabble game with AI analysis
+Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+Department of Intelligent Systems
+
+Supervisor: Ing. Lukáš Semerád, Ph.D.
+2025
+"""
+
 LETTER_VALUES = {
     "A": 1,
     "B": 3,

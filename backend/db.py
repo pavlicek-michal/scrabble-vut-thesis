@@ -1,3 +1,16 @@
+"""
+@file db.py
+@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+@brief Database connection and session management for the Scrabble game
+
+Skrebl.cz - Czech online Scrabble game with AI analysis
+Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+Department of Intelligent Systems
+
+Supervisor: Ing. Lukáš Semerád, Ph.D.
+2025
+"""
+
 import os
 from dotenv import load_dotenv
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession

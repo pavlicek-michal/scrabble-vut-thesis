@@ -1,7 +1,19 @@
-from typing import Any, Dict, List, Optional, Tuple
+"""
+@file pc_game.py
+@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+@brief Routes for handling game logic and moves for game vs computer
+
+Skrebl.cz - Czech online Scrabble game with AI analysis
+Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+Department of Intelligent Systems
+
+Supervisor: Ing. Lukáš Semerád, Ph.D.
+2025
+"""
+
+from typing import Any, Dict, Optional, Tuple
 import httpx
-from fastapi import APIRouter, Body, WebSocket, WebSocketDisconnect, Depends
-from pydantic import BaseModel
+from fastapi import APIRouter, Body, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
@@ -30,7 +42,7 @@ class GameManager:
         game_id: GameId,
         difficulty: str,
     ) -> Dict[str, Any]:
-        """Handle a player's move in the game"""
+        """Handle a player's move in the game and delegates it to other functions"""
         # Fetch game from database with preloaded moves
         game = await GameManager._get_game(db, game_id)
         if not game:
@@ -90,10 +102,6 @@ class GameManager:
         points = scrabble_notation["points"]
         played_tiles = move.get("playedTiles", "")
 
-        # Create a readable move string for logging
-        move_str = f"{word} {row}{col} +{points}"
-        print(f"Player {move['playerId']} played move \"{move_str}\".")
-
         # Create and add player's move
         player_move = Move(
             game_id=game.id,
@@ -133,19 +141,7 @@ class GameManager:
             try:
                 await db.commit()
                 await db.refresh(game)
-                print(f"Move recorded successfully: {move_str}")
                 return {"rack": new_tiles, **opponent_move_result}
-            except Exception as e:
-                await db.rollback()
-                print(f"Database update failed: {e}")
-                return {"error": str(e)}
-        else:
-            # If player2 is human (not AI), just save their move
-            try:
-                await db.commit()
-                await db.refresh(game)
-                print(f"Move recorded successfully: {move_str}")
-                return {"type": "move_completed", "rack": player_rack}
             except Exception as e:
                 await db.rollback()
                 print(f"Database update failed: {e}")
@@ -179,16 +175,6 @@ class GameManager:
                 await db.commit()
                 await db.refresh(game)
                 return opponent_move_result
-            except Exception as e:
-                await db.rollback()
-                print(f"Database update failed: {e}")
-                return {"error": str(e)}
-        else:
-            # If player2 passes, just save the move
-            try:
-                await db.commit()
-                await db.refresh(game)
-                return {"type": "move_completed"}
             except Exception as e:
                 await db.rollback()
                 print(f"Database update failed: {e}")
@@ -261,16 +247,6 @@ class GameManager:
                     **opponent_move_result,
                     "rack": new_tiles,  # Return only the new tiles received
                 }
-            except Exception as e:
-                await db.rollback()
-                print(f"Database update failed: {e}")
-                return {"error": str(e)}
-        else:
-            # If player2 exchanges, just save the move
-            try:
-                await db.commit()
-                await db.refresh(game)
-                return {"type": "move_completed", "rack": new_tiles}
             except Exception as e:
                 await db.rollback()
                 print(f"Database update failed: {e}")
@@ -595,6 +571,10 @@ async def start_pc_game(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    """
+    Start a game against the computer. This function will create a new game instance,
+    assign the player to it, and return the game ID and initial rack.
+    """
     return await MatchmakingService.start_game(db, current_user.id)
 
 
@@ -604,6 +584,10 @@ async def send_move(
     current_user: User = Depends(get_current_user),
     body: Dict[str, Any] = Body(...),
 ):
+    """
+    Handle a move sent by the player. This function will process the move,
+    update the game state, and return the result of the move.
+    """
     game_id = body.get("gameId")
     difficulty = body.get("difficulty")
     move = body.get("move")

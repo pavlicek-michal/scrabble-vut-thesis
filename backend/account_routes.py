@@ -1,3 +1,16 @@
+"""
+@file account_routes.py
+@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
+@brief Account routes for user registration, login, and profile management
+
+Skrebl.cz - Czech online Scrabble game with AI analysis
+Bachelor's thesis project at VUT Brno, Faculty of Information Technology
+Department of Intelligent Systems
+
+Supervisor: Ing. Lukáš Semerád, Ph.D.
+2025
+"""
+
 from datetime import timedelta
 import json
 import uuid
@@ -24,17 +37,24 @@ account_router = APIRouter()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
 
+# This model is used to validate the data sent in the registration request
 class UserRegisterBody(BaseModel):
     nickname: str
     email: str
     password: str
 
 
-# User registration
 @account_router.post("/register/")
 async def register(user: UserRegisterBody, db: AsyncSession = Depends(get_db)):
-    print(f"Registering user: {user.email}, {user.nickname}, {user.password}")
+    """
+    Register a new user.
 
+    - **nickname**: str - User's nickname (unique)
+    - **email**: str - User's email (unique)
+    - **password**: str - User's password
+
+    Returns a message indicating success or failure.
+    """
     # Check for email existence
     email_result = await db.execute(select(User).where(User.email == user.email))
     email_exists = email_result.scalars().first()
@@ -64,18 +84,24 @@ async def register(user: UserRegisterBody, db: AsyncSession = Depends(get_db)):
     db.add(new_user)
     await db.commit()
     await db.refresh(new_user)
-    print(f"New user created: {new_user}")
 
     return {"msg": "User registered successfully", "id": new_user.id}
 
 
-# User login (returns a JWT token)
 @account_router.post("/login/")
 async def login(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     db: AsyncSession = Depends(get_db),
 ):
-    print(f"Logging in user: {form_data.username}, {form_data.password}")
+    """
+    Login a user and return an access token. Uses OAuth2PasswordRequestForm.
+    - **form_data**: OAuth2PasswordRequestForm - Form data containing username and password
+        - **username**: str - User's email (used as username)
+        - **password**: str - User's password
+
+    Returns an access token for the user.
+    """
+    # Check if user exists and verify password
     result = await db.execute(select(User).where(User.email == form_data.username))
     user = result.scalars().first()
     if not user or not verify_password(form_data.password, user.hashed_password):
@@ -86,6 +112,8 @@ async def login(
         )
 
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+
+    # Create access token with user email as subject
     access_token = create_access_token(
         data={"sub": user.email}, expires_delta=access_token_expires
     )
@@ -103,6 +131,8 @@ async def login(
         ),
         media_type="application/json",
     )
+    # Set the access token in the response cookie
+    # for user to be able to use it in the frontend
     response.set_cookie(
         key="access_token",
         value=access_token,
@@ -126,6 +156,14 @@ async def get_current_user(
     access_token=None,
     raise_exceptions=True,
 ):
+    """
+    Get the current user from the token.
+
+    - **request**: Request - HTTP request to read cookies
+    - **db**: AsyncSession - Database session
+    - **access_token**: str - Access token
+    - **raise_exceptions**: bool - Whether to raise exceptions or return None
+    """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
@@ -145,8 +183,7 @@ async def get_current_user(
 
     # Decode and verify JWT token
     try:
-        print("Token: ", token)
-        payload = decode_access_token(token)  # Add your decoding function
+        payload = decode_access_token(token)
         email: str = payload.get("sub")
     except Exception as e:
         print("Credentials exception:", e)
@@ -173,83 +210,18 @@ async def get_current_user(
     return user
 
 
-# Protected endpoint example
 @account_router.get("/me/")
 async def read_users_me(current_user: User = Depends(get_current_user)):
+    """
+    Get the current user's information. Checks if user is authenticated.
+
+    - **current_user**: User - The current authenticated user
+
+    Returns the user's information
+    """
     return {
         "id": current_user.id,
         "email": current_user.email,
         "nickname": current_user.nickname,
         "avatar": current_user.avatar,
-    }
-
-
-# TODO: delete later
-@account_router.post("/default/")
-async def create_default_users(db: AsyncSession = Depends(get_db)):
-    """Create two default users for testing purposes."""
-    default_users = [
-        {
-            "email": "okay@okay.okay",
-            "nickname": "OKay646",
-            "password": "Play",
-        },
-        {
-            "email": "michal@gmail.com",
-            "nickname": "Mrkevič",
-            "password": "1234",
-        },
-    ]
-
-    created_users = []
-
-    for user_data in default_users:
-        # Check if user already exists
-        result = await db.execute(
-            select(User).where(
-                (User.email == user_data["email"])
-                | (User.nickname == user_data["nickname"])
-            )
-        )
-        db_user = result.scalars().first()
-
-        if db_user:
-            print(f"Default user {user_data['email']} already exists, skipping")
-            created_users.append(
-                {"msg": f"User {user_data['email']} already exists", "id": db_user.id}
-            )
-            continue
-
-        # Create new user
-        hashed_password = get_password_hash(user_data["password"])
-        # random ID for the user
-        user_id = str(uuid.uuid4())
-        new_user = User(
-            id=user_id,
-            email=user_data["email"],
-            hashed_password=hashed_password,
-            nickname=user_data["nickname"],
-        )
-        db.add(new_user)
-
-        try:
-            await db.commit()
-            await db.refresh(new_user)
-            print(f"Default user created: {new_user.email}")
-            created_users.append(
-                {"msg": "User registered successfully", "id": new_user.id}
-            )
-        except Exception as e:
-            await db.rollback()
-            print(f"Failed to create user {user_data['email']}: {e}")
-            created_users.append(
-                {
-                    "msg": f"Failed to create user {user_data['email']}: {str(e)}",
-                    "id": None,
-                }
-            )
-
-    return {
-        "default_users": created_users,
-        "message": "Default users creation process completed",
     }
