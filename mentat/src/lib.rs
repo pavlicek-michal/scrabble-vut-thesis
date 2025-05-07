@@ -27,6 +27,7 @@ pub struct ScrabblePlay {
     pub position: BoardPosition,
     pub score: usize,
     pub value: f64,
+    pub monte_carlo_value: f64,
     pub direction: Direction,
     pub joker_positions: JokerPositions,
     pub rack_leave: Rack,
@@ -59,7 +60,7 @@ pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
     let dict = load_dictionary(&config.dict_path);
     // let dict = Dictionary::gaddag();
 
-    simulate(&dict, 50);
+    simulate(&dict, 3);
 
     Ok(())
 }

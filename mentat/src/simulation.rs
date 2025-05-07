@@ -522,13 +522,13 @@ fn monte_carlo(
 
             // 6. Generate our follow-up plays
             let mut our_plays = get_all_plays(game_info);
-            // static_analysis(game_info, &mut our_plays);
+            static_analysis(game_info, &mut our_plays);
 
             // 7. Simulate our best follow-up play if there are any
             if !our_plays.is_empty() {
                 let best_our_play = our_plays
                     .iter()
-                    .max_by(|a, b| a.score.cmp(&b.score))
+                    .max_by(|a, b| a.value.partial_cmp(&b.value).unwrap())
                     .unwrap();
                 play_move(game_info, &best_our_play, false);
             }
@@ -554,7 +554,7 @@ fn monte_carlo(
 
         // 9. Update play's value based on average score difference
         let avg_score_diff = total_score_diff / simulations_completed as f64;
-        play.value = avg_score_diff;
+        play.monte_carlo_value = avg_score_diff;
     }
 
     // Restore original game state
@@ -565,7 +565,11 @@ fn monte_carlo(
     game_info.letter_bag = original_letter_bag;
 
     // Re-sort plays by updated value
-    top_plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
+    top_plays.sort_by(|a, b| {
+        b.monte_carlo_value
+            .partial_cmp(&a.monte_carlo_value)
+            .unwrap()
+    });
 
     /* println!("Top plays after Monte Carlo simulation:");
     for play in top_plays.iter() {
@@ -582,6 +586,7 @@ fn monte_carlo(
             joker_positions: vec![],
             score: 0,
             value: 0.0,
+            monte_carlo_value: 0.0,
             rack_leave: HashMap::new(),
             bingo: false,
             player: game_info.turn,
@@ -837,6 +842,7 @@ pub fn get_all_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePl
             joker_positions: jokers.to_vec(),
             score: score.0,
             value: score.0 as f64,
+            monte_carlo_value: 0.0,
             rack_leave: rack_leave,
             bingo: score.1,
             player: game_info.turn,
@@ -927,6 +933,7 @@ pub fn get_all_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePl
             joker_positions: jokers.to_vec(),
             score: score.0,
             value: score.0 as f64,
+            monte_carlo_value: 0.0,
             rack_leave: rack_leave,
             bingo: score.1,
             player: game_info.turn,
@@ -1032,12 +1039,12 @@ pub fn play_best_play<'a, 'b>(
     } else {
         let mut plays = get_all_plays(game_info);
 
-        // static_analysis(game_info, &mut plays);
+        static_analysis(game_info, &mut plays);
 
         let mut top_plays = Vec::new();
 
-        // plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
-        plays.sort_by(|a, b| b.score.cmp(&a.score));
+        plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
+        // plays.sort_by(|a, b| b.score.cmp(&a.score));
 
         // clone best play
         if plays.len() > 0 {
