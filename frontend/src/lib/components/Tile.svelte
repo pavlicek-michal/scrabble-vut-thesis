@@ -387,7 +387,7 @@
 	}}
 >
 	<div class="letter-score">
-		{#if !tile.isJoker}
+		{#if !tile.isJoker && !tile.getValue() == 0}
 			{LETTER_VALUES[letter.toUpperCase()]}
 		{:else}
 			0
