@@ -376,16 +376,9 @@ fn monte_carlo(
     let original_board = game_info.current_board.clone();
     let original_letter_bag = game_info.letter_bag.clone();
 
-    let mut n = 0;
-
     for play in top_plays.iter_mut() {
         let mut total_score_diff = 0.0;
         let mut simulations_completed = 0;
-        n += 1;
-        /* println!(
-            "trying play #{}: {} with score {}",
-            n, play.word, play.score
-        ); */
 
         // Play the move once outside the simulation loop
         game_info.racks = original_racks.clone();
@@ -466,7 +459,7 @@ fn monte_carlo(
 
             // 3. Generate opponent's plays
             let mut opponent_plays = get_all_plays(game_info);
-            static_analysis(game_info, &mut opponent_plays);
+            // static_analysis(game_info, &mut opponent_plays);
 
             // 4. Simulate opponent's best play if there are any
             if !opponent_plays.is_empty() {
@@ -529,7 +522,7 @@ fn monte_carlo(
 
             // 6. Generate our follow-up plays
             let mut our_plays = get_all_plays(game_info);
-            static_analysis(game_info, &mut our_plays);
+            // static_analysis(game_info, &mut our_plays);
 
             // 7. Simulate our best follow-up play if there are any
             if !our_plays.is_empty() {
@@ -562,8 +555,6 @@ fn monte_carlo(
         // 9. Update play's value based on average score difference
         let avg_score_diff = total_score_diff / simulations_completed as f64;
         play.value = avg_score_diff;
-
-        // println!("Play: {}, Score Diff: {}", play.word, avg_score_diff);
     }
 
     // Restore original game state
@@ -966,6 +957,8 @@ pub fn play_best_play<'a, 'b>(
     p1_local_max_move: &mut usize,
 ) -> MoveType {
     if game_info.letter_bag.is_empty() && game_info.turn == 0 {
+        println!("Scores before minimax: {:?}", game_info.scores);
+
         // Set depth based on remaining tiles (deeper search for fewer tiles)
         let total_tiles_remaining = count_total_tiles(&game_info.racks.0, &game_info.racks.1);
         let depth = if total_tiles_remaining <= 7 {
@@ -1039,49 +1032,12 @@ pub fn play_best_play<'a, 'b>(
     } else {
         let mut plays = get_all_plays(game_info);
 
-        static_analysis(game_info, &mut plays);
+        // static_analysis(game_info, &mut plays);
 
         let mut top_plays = Vec::new();
 
-        // sort plays by value
-        /* plays.sort_by(|a, b| {
-            b.value
-                .partial_cmp(&a.value)
-                // if a.value is NaN, b is bigger
-                // if b.value is Nan, a is bigger
-                .unwrap_or_else(|| a.value.partial_cmp(&b.value).unwrap())
-        }); */
-
-        plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
-
-        // in the first move of the game, many of the plays are the same, only the position is different
-        // so we need to filter them out to save time
-        /* if game_info.game_length == 0 {
-                   let mut top_plays_count = 0;
-                   let mut index = 0;
-
-                   loop {
-                       if index >= plays.len() || top_plays_count >= 1 {
-                           break;
-                       }
-
-                       // only consider plays that are Horizontal and the col is <= 7
-                       if plays[index].direction == Direction::Horizontal && plays[index].position.1 <= 7 {
-                           top_plays.push(plays[index].clone());
-                           top_plays_count += 1;
-                       }
-
-                       index += 1;
-                   }
-               } else {
-                   for i in 0..1 {
-                       if i >= plays.len() {
-                           break;
-                       }
-                       top_plays.push(plays[i].clone());
-                   }
-               }
-        */
+        // plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
+        plays.sort_by(|a, b| b.score.cmp(&a.score));
 
         // clone best play
         if plays.len() > 0 {
@@ -1103,18 +1059,6 @@ pub fn play_best_play<'a, 'b>(
             }
             if plays.len() > 5 {
                 top_plays.push(plays[5].clone());
-            }
-            if plays.len() > 6 {
-                top_plays.push(plays[6].clone());
-            }
-            if plays.len() > 7 {
-                top_plays.push(plays[7].clone());
-            }
-            if plays.len() > 8 {
-                top_plays.push(plays[8].clone());
-            }
-            if plays.len() > 9 {
-                top_plays.push(plays[9].clone());
             }
 
             let best_play = if game_info.turn == 0 {
@@ -1145,10 +1089,6 @@ pub fn play_best_play<'a, 'b>(
                     .max_by(|a, b| a.score.cmp(&b.score))
                     .unwrap()
                     .clone();
-                /* println!(
-                    "Player 2 played word {} with score: {}, the scores: {:?}",
-                    play.word, play.score, game_info.scores
-                ); */
 
                 play
             };
@@ -1166,6 +1106,8 @@ pub fn play_best_play<'a, 'b>(
             }
 
             play_move(game_info, &best_play, true);
+
+            println!("Scores: {:?}", game_info.scores);
 
             // if player used all letters, game ends and they get all points from opponent's rack
             if game_info.racks.0.len() == 0 || game_info.racks.1.len() == 0 {
