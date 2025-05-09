@@ -6,6 +6,8 @@ Backend server for the Skrebl.cz project - a Czech Scrabble online game.
 
 This backend provides RESTful APIs and WebSocket support for a multiplayer Scrabble online game with support for both human vs human and human vs AI gameplay. It is built using FastAPI and utilizes SQLite for data storage.
 
+Upon running the server, there is a documentation available at `/docs` where you can explore the API endpoints and their functionalities.
+
 ## Features
 
 -   **User Authentication**: JWT-based authentication with email and password

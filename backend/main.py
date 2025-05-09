@@ -31,8 +31,8 @@ from pc_game import pc_game_router
 
 app = FastAPI(
     title="Skrebl Backend",
-    description="Backend for the Skrebl.cz project",
-    version="0.1",
+    description="Backend API for Czech online Scrabble game with AI analysis - Bachelor's thesis at VUT Brno.",
+    version="1.0",
 )
 
 app.add_middleware(
