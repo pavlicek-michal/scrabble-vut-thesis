@@ -2,6 +2,8 @@
 
 A Scrabble AI engine written in Rust, designed as part of a Bachelor's thesis at VUT Brno. It provides an intelligent game-playing engine for Czech Scrabble with HTTP API support.
 
+Upon running the server, there is a documentation available at `http://localhost:8080/` that provides detailed information about the API endpoints and their usage.
+
 ## Features
 
 -   **Czech Scrabble Support**: Fully implements Czech alphabet with proper tile values and distributions
