@@ -1164,9 +1164,6 @@ pub fn play_best_play<'a, 'b>(
             if plays.len() > 4 {
                 top_plays.push(plays[4].clone());
             }
-            if plays.len() > 5 {
-                top_plays.push(plays[5].clone());
-            }
 
             let best_play = if game_info.turn == 0 {
                 let top_play = monte_carlo(game_info, &mut top_plays, 300);
@@ -1175,19 +1172,7 @@ pub fn play_best_play<'a, 'b>(
                     return MoveType::Pass;
                 }
 
-                let score_play = plays
-                    .iter()
-                    .max_by(|a, b| a.score.cmp(&b.score))
-                    .unwrap()
-                    .clone();
-
-                top_play */
-
-                plays
-                    .iter()
-                    .max_by(|a, b| a.score.cmp(&b.score))
-                    .unwrap()
-                    .clone()
+                top_play
             } else {
                 let play = plays
                     .iter()
