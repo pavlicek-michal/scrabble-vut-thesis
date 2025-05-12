@@ -91,7 +91,7 @@
 	<div class="deep-analysis">
 		<input type="checkbox" name="deepAnalysis" id="deepAnalysis" bind:checked={deepAnalysis} />
 		<label for="deepAnalysis"
-			>Hluboká analýza (trvá až 2 minuty na tah, MC=Monte Carlo, AB=Alfa-beta)</label
+			>Hluboká analýza (až 2 minuty na tah, MC=Monte Carlo, AB=Alfa-beta)</label
 		>
 	</div>
 </section>
