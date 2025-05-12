@@ -30,7 +30,8 @@
 		chosenMove,
 		currentMove,
 		gameMoves,
-		loading
+		loading,
+		deepAnalysis = $bindable()
 	} = $props();
 </script>
 
@@ -87,6 +88,12 @@
 	</div>
 
 	<p id="current-move">Tah {currentMove}/{gameMoves?.length}</p>
+	<div class="deep-analysis">
+		<input type="checkbox" name="deepAnalysis" id="deepAnalysis" bind:checked={deepAnalysis} />
+		<label for="deepAnalysis"
+			>Hluboká analýza (trvá až 2 minuty na tah, MC=Monte Carlo, AB=Alfa-beta)</label
+		>
+	</div>
 </section>
 
 <style>

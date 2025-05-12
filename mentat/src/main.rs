@@ -20,8 +20,11 @@ use lazy_static::lazy_static;
 use mentat::board::create_multiplier_board;
 use mentat::board::ScrabbleBoard;
 use mentat::dictionary::Dictionary;
+use mentat::simulation::count_total_tiles;
 use mentat::simulation::get_all_plays;
 use mentat::simulation::load_rack_leaves;
+use mentat::simulation::minimax;
+use mentat::simulation::monte_carlo;
 use mentat::simulation::preprocess_rack_leaves;
 use mentat::simulation::static_analysis;
 use mentat::simulation::GameState;
@@ -49,7 +52,8 @@ struct MoveRequest {
     board: Vec<Vec<char>>,
     rack: std::collections::HashMap<char, usize>,
     num_moves: usize,
-    version: usize, // 0 is for greedy algorithm, 1 is for static analysis
+    version: usize, // 0 is for greedy algorithm, 1 is for static analysis, 2 is Monte Carlo with Minimax
+    letter_bag: String,
 }
 
 /**
@@ -66,6 +70,79 @@ struct MoveResponse {
 }
 
 /**
+ * Function to analyze the game state and find the best moves.
+ * @param game_info: The current game state.
+ * @param plays: The list of all possible plays.
+ *
+ * For simplicity and time matters only takes into consideration 3 moves and does 250 simulations per move
+ */
+fn monte_carlo_analysis(game_info: &mut GameState, mut plays: &mut Vec<ScrabblePlay>) {
+    let mut top_plays = Vec::new();
+
+    plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
+    // plays.sort_by(|a, b| b.score.cmp(&a.score));
+
+    // clone best play
+    if plays.len() > 0 {
+        if plays[0].score == 0 {
+            return;
+        }
+        top_plays.push(plays[0].clone());
+        if plays.len() > 1 {
+            top_plays.push(plays[1].clone());
+        }
+        if plays.len() > 2 {
+            top_plays.push(plays[2].clone());
+        }
+        if plays.len() > 3 {
+            top_plays.push(plays[3].clone());
+        }
+        if plays.len() > 4 {
+            top_plays.push(plays[4].clone());
+        }
+        // remove those plays from plays
+        for i in 0..5 {
+            if plays.len() > i {
+                plays.remove(0);
+            }
+        }
+
+        let _top_play = monte_carlo(game_info, &mut top_plays, 250);
+
+        // add each top_play to the beginning of plays
+        for play in &top_plays {
+            // check if play is already in plays
+            plays.insert(0, play.clone());
+        }
+    }
+}
+
+fn alpha_beta_analysis(game_info: &mut GameState) -> Vec<(ScrabblePlay, isize)> {
+    // Set depth based on remaining tiles (deeper search for fewer tiles)
+    let total_tiles_remaining = count_total_tiles(&game_info.racks.0, &game_info.racks.1);
+    let depth = if total_tiles_remaining <= 7 {
+        total_tiles_remaining + 1 // Search to end of game
+    } else {
+        7 // Default search depth for larger positions
+    };
+
+    println!("Calling minimax with depth {}", depth);
+    // Use minimax to find best move
+    let mut minimax_moves = vec![];
+    let (best_move_option, _) = minimax(
+        game_info,
+        depth,
+        isize::MIN,
+        isize::MAX,
+        game_info.turn == 0,
+        true,
+        &mut minimax_moves,
+    );
+
+    return minimax_moves;
+}
+
+/**
  * API endpoint to find best moves for the given board and rack.
  * @param dict: The dictionary to use for validation.
  * @param req: The request containing the board and rack.
@@ -74,6 +151,7 @@ struct MoveResponse {
 #[post("/find_moves")]
 async fn find_moves(
     dict: web::Data<Arc<Dictionary>>,
+    rack_leaves: web::Data<Arc<HashMap<String, (usize, usize)>>>,
     req: web::Json<MoveRequest>,
 ) -> impl Responder {
     // reconstruct board and rack from the request.
@@ -97,16 +175,16 @@ async fn find_moves(
         rack.insert(c, count);
     }
 
-    let rack_leave_infos = load_rack_leaves();
-
     let mut game_state = GameState::new(
         &dict,
         board,
         (rack.clone(), rack),
         (0, 0),
         0,
-        preprocess_rack_leaves(&rack_leave_infos),
+        rack_leaves.get_ref().as_ref().clone(),
     );
+    // convert req.letter_bag from string to Vec<char>
+    game_state.letter_bag = req.letter_bag.chars().collect();
 
     // find all plays
     let mut plays = get_all_plays(&mut game_state);
@@ -119,12 +197,57 @@ async fn find_moves(
     // sort by play.
     if req.version == 0 {
         plays.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap());
-    } else {
+    } else if req.version == 1 {
         plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
-    }
-    // return only num_moves best moves
-    if plays.len() > req.num_moves {
-        plays.truncate(req.num_moves);
+    } else {
+        if game_state.letter_bag.is_empty() {
+            println!("Finding Alpha Beta");
+
+            let mut moves = alpha_beta_analysis(&mut game_state);
+            // sort moves by .1
+            moves.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+
+            for mv in moves.iter_mut() {
+                mv.0.value = -1.0; // signaling this is not from Monte Carlo but from Alpha Beta
+                mv.0.monte_carlo_value = mv.1 as f64;
+            }
+
+            // convert moves to ScrabblePlay
+            let moves: Vec<ScrabblePlay> = moves.iter().map(|(play, _)| play.clone()).collect();
+
+            let response = MoveResponse {
+                num_moves: moves.len(),
+                valid_moves: moves,
+                message: "Moves generated successfully.".into(),
+            };
+
+            return HttpResponse::Ok().json(response);
+        } else {
+            println!("Finding Monte Carlo");
+
+            monte_carlo_analysis(&mut game_state, &mut plays);
+            plays.sort_by(|a, b| {
+                if a.monte_carlo_value != 0.0 && b.monte_carlo_value != 0.0 {
+                    // Both have monte_carlo_value: sort by monte_carlo_value (descending)
+                    b.monte_carlo_value
+                        .partial_cmp(&a.monte_carlo_value)
+                        .unwrap()
+                } else if a.monte_carlo_value != 0.0 {
+                    // Only a has monte_carlo_value: a comes first
+                    std::cmp::Ordering::Less
+                } else if b.monte_carlo_value != 0.0 {
+                    // Only b has monte_carlo_value: b comes first
+                    std::cmp::Ordering::Greater
+                } else {
+                    // Neither has monte_carlo_value: sort by value (descending)
+                    b.value.partial_cmp(&a.value).unwrap()
+                }
+            });
+            // return only num_moves best moves
+            if plays.len() > req.num_moves {
+                plays.truncate(req.num_moves);
+            }
+        }
     }
 
     // Create the response
@@ -938,12 +1061,17 @@ async fn main() -> std::io::Result<()> {
     let dictionary = load_dictionary(&config.dict_path);
     let dict_data = Arc::new(dictionary);
 
+    let rack_leave_infos = load_rack_leaves();
+    let rack_leaves = preprocess_rack_leaves(&rack_leave_infos);
+    let rack_leaves = Arc::new(rack_leaves);
+
     println!("Starting server at http://127.0.0.1:8080");
 
     // Start HTTP server
     HttpServer::new(move || {
         App::new()
             .app_data(web::Data::new(dict_data.clone()))
+            .app_data(web::Data::new(rack_leaves.clone()))
             .wrap(Cors::permissive())
             .service(find_moves)
             .service(index)
