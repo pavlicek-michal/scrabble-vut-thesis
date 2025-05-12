@@ -36,6 +36,9 @@
 	<button class="dialog-button dialog-button-harder" onclick={() => handleSelectDifficulty(1)}>
 		Statická evaluace
 	</button>
+	<button class="dialog-button dialog-button-hardest" onclick={() => handleSelectDifficulty(2)}>
+		Monte Carlo + Minimax
+	</button>
 	<button
 		class="dialog-button dialog-button-cancel"
 		onclick={() => {
@@ -47,7 +50,7 @@
 </Dialog>
 
 <style>
-	:global(.dialog-button-harder) {
+	.dialog-button-harder {
 		background-color: #ff1e1e;
 		color: white;
 
@@ -69,10 +72,38 @@
 		font-weight: 500;
 
 		cursor: pointer;
-		margin-bottom: 20px;
 	}
-	:global(.dialog-button-harder:hover) {
+	.dialog-button-harder:hover {
 		background-color: #d31a1a;
 		box-shadow: 0 0 0 1px #d31a1a;
+	}
+	.dialog-button-hardest {
+		background-color: black;
+		color: white;
+
+		font-weight: bold !important;
+
+		transition: background-color 0.2s ease;
+
+		border: 2px solid white;
+		/* box shadow as another border */
+		box-shadow: 0 0 0 1px black;
+
+		padding: 15px;
+		border-radius: var(--border-radius);
+		box-sizing: border-box;
+
+		width: 100%;
+
+		font-size: 1.2rem;
+		font-weight: 500;
+
+		margin-bottom: 20px;
+
+		cursor: pointer;
+	}
+	.dialog-button-hardest:hover {
+		background-color: #333;
+		box-shadow: 0 0 0 1px #333;
 	}
 </style>

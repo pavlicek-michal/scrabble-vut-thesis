@@ -21,7 +21,6 @@ use crate::{
 };
 use rand::seq::SliceRandom;
 use rand::thread_rng;
-use std::collections::HashMap as StdHashMap;
 
 /**
  * Enum representing the type of move in the game.
@@ -71,7 +70,7 @@ pub struct GameState<'a> {
     pub letter_bag: Vec<char>,
     pub game_length: usize,
     pub rack_leaves: Vec<RackLeave>,
-    pub rack_leaves_map: StdHashMap<String, (usize, usize)>,
+    pub rack_leaves_map: HashMap<String, (usize, usize)>,
 }
 
 impl<'a> GameState<'a> {
@@ -81,7 +80,7 @@ impl<'a> GameState<'a> {
         racks: (Rack, Rack),
         scores: (usize, usize),
         turn: usize,
-        rack_leaves_map: StdHashMap<String, (usize, usize)>,
+        rack_leaves_map: HashMap<String, (usize, usize)>,
     ) -> Self {
         // Distribution of letters in the letter bag in Czech Scrabble
         let mut letter_bag = vec![
@@ -115,8 +114,8 @@ impl<'a> GameState<'a> {
  */
 pub fn preprocess_rack_leaves(
     rack_leave_infos: &Vec<RackLeaveInfo>,
-) -> StdHashMap<String, (usize, usize)> {
-    let mut lookup_map = StdHashMap::with_capacity(rack_leave_infos.len());
+) -> HashMap<String, (usize, usize)> {
+    let mut lookup_map = HashMap::with_capacity(rack_leave_infos.len());
 
     for info in rack_leave_infos {
         let key = rack_to_string(&info.leave);
@@ -183,7 +182,7 @@ fn rack_to_char_string(rack: &HashMap<char, usize>) -> String {
 pub fn init_game<'a>(
     dict: &'a Dictionary,
     multiplier_board: &'a MultiplierBoard,
-    rack_leaves_map: &'a StdHashMap<String, (usize, usize)>,
+    rack_leaves_map: &'a HashMap<String, (usize, usize)>,
 ) -> GameState<'a> {
     let board = ScrabbleBoard::new(dict, multiplier_board);
     let rack_1: Rack = HashMap::new();
@@ -416,7 +415,7 @@ pub fn static_analysis(game_info: &mut GameState<'_>, plays: &mut [ScrabblePlay]
  * @param num_simulations The number of simulations to run.
  * @return The best play based on the simulation results.
  */
-fn monte_carlo(
+pub fn monte_carlo(
     game_info: &mut GameState<'_>,
     top_plays: &mut [ScrabblePlay],
     num_simulations: usize,
@@ -430,6 +429,7 @@ fn monte_carlo(
 
     // for each candidate play
     for play in top_plays.iter_mut() {
+        println!("Trying Play X");
         let mut total_score_diff = 0.0;
         let mut simulations_completed = 0;
 
@@ -626,11 +626,6 @@ fn monte_carlo(
             .unwrap()
     });
 
-    /* println!("Top plays after Monte Carlo simulation:");
-    for play in top_plays.iter() {
-        println!("Play: {}, Value: {}", play.word, play.value);
-    } */
-
     if top_plays.len() > 0 {
         return top_plays[0].clone();
     } else {
@@ -659,12 +654,14 @@ fn monte_carlo(
  * @param maximizing_player Whether the current player is maximizing or minimizing.
  * @return The best move and its evaluation score.
  */
-fn minimax<'a, 'b>(
+pub fn minimax<'a, 'b>(
     game_state: &'a mut GameState<'b>,
     depth: usize,
     alpha: isize,
     beta: isize,
     maximizing_player: bool,
+    first_iter: bool,
+    moves_with_evals: &mut Vec<(ScrabblePlay, isize)>,
 ) -> (Option<ScrabblePlay>, isize) {
     // Base case: if we've reached maximum depth or the game is over
     if depth == 0 || game_state.racks.0.is_empty() || game_state.racks.1.is_empty() {
@@ -699,6 +696,8 @@ fn minimax<'a, 'b>(
             alpha,
             beta,
             !maximizing_player,
+            false, // Not first iteration anymore
+            moves_with_evals,
         );
         return (None, eval);
     }
@@ -716,7 +715,20 @@ fn minimax<'a, 'b>(
             next_game_state.turn = 1 - next_game_state.turn;
 
             // Recursively evaluate the resulting position
-            let (_, eval) = minimax(&mut next_game_state, depth - 1, alpha, beta, false);
+            let (_, eval) = minimax(
+                &mut next_game_state,
+                depth - 1,
+                alpha,
+                beta,
+                false,
+                false, // Not first iteration in recursive calls
+                moves_with_evals,
+            );
+
+            // Track move and evaluation in the first iteration
+            if first_iter {
+                moves_with_evals.push((play.clone(), eval));
+            }
 
             // Update best move if needed
             if eval > max_eval {
@@ -745,7 +757,20 @@ fn minimax<'a, 'b>(
             next_game_state.turn = 1 - next_game_state.turn;
 
             // Recursively evaluate the resulting position
-            let (_, eval) = minimax(&mut next_game_state, depth - 1, alpha, beta, true);
+            let (_, eval) = minimax(
+                &mut next_game_state,
+                depth - 1,
+                alpha,
+                beta,
+                true,
+                false, // Not first iteration in recursive calls
+                moves_with_evals,
+            );
+
+            // Track move and evaluation in the first iteration
+            if first_iter {
+                moves_with_evals.push((play.clone(), eval));
+            }
 
             // Update best move if needed
             if eval < min_eval {
@@ -1047,7 +1072,7 @@ pub fn get_all_plays<'a, 'b>(game_info: &'a mut GameState<'b>) -> Vec<ScrabblePl
  * Function to count the total number of tiles in both racks.
  * This function sums the number of tiles in both racks and returns the total count.
  */
-fn count_total_tiles(rack1: &HashMap<char, usize>, rack2: &HashMap<char, usize>) -> usize {
+pub fn count_total_tiles(rack1: &HashMap<char, usize>, rack2: &HashMap<char, usize>) -> usize {
     let mut count = 0;
     for (_, num) in rack1.iter() {
         count += num;
@@ -1089,6 +1114,8 @@ pub fn play_best_play<'a, 'b>(
             isize::MIN,
             isize::MAX,
             game_info.turn == 0,
+            true,
+            &mut Vec::new(),
         );
 
         if let Some(best_play) = best_move_option {

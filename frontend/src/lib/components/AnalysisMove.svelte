@@ -94,7 +94,13 @@
 		{/each}
 	</td>
 	<td class="center-align">{move.score}</td>
-	<td class="center-align">{move.value.toFixed(1)}</td>
+	<td class="center-align"
+		>{move.monte_carlo_value
+			? move.value < 0
+				? move.monte_carlo_value.toFixed(1) + ' AB'
+				: move.monte_carlo_value.toFixed(1) + ' MC'
+			: move.value.toFixed(1)}</td
+	>
 	<td class="center-align"
 		>{Object.entries(move.rack_leave)
 			.map(([letter, count]) => letter.repeat(count))

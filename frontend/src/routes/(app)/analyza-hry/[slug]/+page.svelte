@@ -32,6 +32,7 @@
 	let board = $state(Array.from({ length: 15 }, () => Array(15).fill('.')));
 	let currentRack = $derived(gameMoves ? gameMoves[currentMove]?.current_rack : {});
 	let turn = $state(false);
+	let deepAnalysis = $state(false);
 
 	// sets who had the first turn
 	if (data.moves && data.moves[0]?.player_nickname == userStore.nickname) {
@@ -68,6 +69,32 @@
 			}
 		}
 
+		// count how many tiles on board
+		let letterBag =
+			'AAAAAÁÁBBCCCČDDDĎEEEEEÉÉĚĚFGHHHIIIIÍÍÍJJKKKLLLMMMNNNNNŇOOOOOOÓPPPRRRŘŘSSSSŠŠTTTTŤUUUÚŮVVVVXYYÝÝZZŽ**';
+
+		for (const tile of tiles.filter((tile) => tile.isPlaced())) {
+			if (tile.isJoker || tile.value == 0) {
+				letterBag = letterBag.replace('*', '');
+			} else {
+				letterBag = letterBag.replace(tile.letter.toUpperCase(), '');
+			}
+		}
+
+		if (letterBag.length <= 14) {
+			letterBag = '';
+		} else {
+			// add enemy's tiles to the letter bag
+			for (const letter in rack) {
+				if (letter == '*') {
+					continue;
+				}
+				for (let i = 0; i < rack[letter]; i++) {
+					letterBag = letterBag.replace(letter.toUpperCase(), '');
+				}
+			}
+		}
+
 		const apiServer = import.meta.env.VITE_RUST_SERVER;
 		fetch(apiServer + '/find_moves', {
 			method: 'POST',
@@ -78,7 +105,8 @@
 				board: board,
 				rack: rack,
 				num_moves: 100,
-				version: 1
+				version: deepAnalysis ? 2 : 1,
+				letter_bag: letterBag
 			})
 		})
 			.then((response) => {
@@ -440,6 +468,7 @@
 			{currentMove}
 			{gameMoves}
 			loading={loadingMoves}
+			bind:deepAnalysis
 		/>
 	</div>
 </main>

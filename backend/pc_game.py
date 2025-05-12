@@ -381,9 +381,10 @@ class GameManager:
             "rack": {letter: pc_rack.count(letter) for letter in set(pc_rack)},
             "num_moves": 1,
             "version": int(difficulty),
+            "letter_bag": letter_bag,
         }
 
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=100) as client:
             response = await client.post(
                 "http://localhost:8080/find_moves", json=payload
             )
