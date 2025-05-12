@@ -12,16 +12,12 @@ use std::process;
 use std::sync::Arc;
 
 use actix_cors::Cors;
-use actix_files::NamedFile;
-use actix_web::{get, HttpRequest, Result};
+use actix_web::{get, Result};
 use actix_web::{post, web, App, HttpResponse, HttpServer, Responder};
 use dotenv::dotenv;
 use lazy_static::lazy_static;
-use mentat::gaddag::GADDAGNode;
-use std::path::PathBuf;
 
 use mentat::board::create_multiplier_board;
-use mentat::board::Direction;
 use mentat::board::ScrabbleBoard;
 use mentat::dictionary::Dictionary;
 use mentat::simulation::get_all_plays;
@@ -116,7 +112,6 @@ async fn find_moves(
     let mut plays = get_all_plays(&mut game_state);
 
     if req.version >= 1 {
-        println!("Version 1: Using static analysis to prune the search space.");
         // use static analysis to prune the search space.
         static_analysis(&mut game_state, &mut plays);
     }
@@ -943,7 +938,7 @@ async fn main() -> std::io::Result<()> {
     let dictionary = load_dictionary(&config.dict_path);
     let dict_data = Arc::new(dictionary);
 
-    println!("Starting server at http://127.0.0.1:8080!!!");
+    println!("Starting server at http://127.0.0.1:8080");
 
     // Start HTTP server
     HttpServer::new(move || {

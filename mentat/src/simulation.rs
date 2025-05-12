@@ -1077,14 +1077,7 @@ pub fn play_best_play<'a, 'b>(
             game_info.turn == 0,
         );
 
-        // get all moves here
-        let all_moves = get_all_plays(game_info);
-
         if let Some(best_play) = best_move_option {
-            // check if most scoring move is the same as best play
-            println!("Best move score: {:?}", all_moves[0]);
-            println!("Best play: {:?}", best_play);
-
             play_move(game_info, &best_play, true);
 
             // Check if game is over
@@ -1208,10 +1201,6 @@ pub fn play_best_play<'a, 'b>(
                     .unwrap()
                     .clone();
 
-                if top_play.word != score_play.word {
-                    println!("top_play vs score_play: {:?} vs {:?}", top_play, score_play);
-                }
-
                 top_play */
 
                 plays
@@ -1225,10 +1214,6 @@ pub fn play_best_play<'a, 'b>(
                     .max_by(|a, b| a.score.cmp(&b.score))
                     .unwrap()
                     .clone();
-                /* println!(
-                    "Player 2 played word {} with score: {}, the scores: {:?}",
-                    play.word, play.score, game_info.scores
-                ); */
 
                 play
             };
