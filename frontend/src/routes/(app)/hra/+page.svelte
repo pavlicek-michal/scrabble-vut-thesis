@@ -644,7 +644,6 @@
 			permissionStatus = permission;
 
 			if (permission !== 'granted') {
-				alert('Permission for notifications was denied');
 				return;
 			}
 		}
