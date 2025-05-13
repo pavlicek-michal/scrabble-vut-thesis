@@ -39,6 +39,8 @@ pip install -r requirements.txt
 python main.py
 ```
 
+Note: for local development, change a line in `account_routes.py` from 'domain="skrebl.cz"' to 'domain=None'.
+
 ## API Endpoints
 
 ### Authentication
