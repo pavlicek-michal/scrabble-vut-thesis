@@ -131,6 +131,18 @@ VITE_RUST_SERVER=http://localhost:8080 # https://mentat.skrebl.cz
 npm run dev
 ```
 
+Note: For local development, add this code to /odhlasit/+page.server.js:
+
+```javascript
+cookies.delete('access_token', {
+	path: '/',
+	httpOnly: true,
+	sameSite: 'None',
+	secure: true,
+	domain: 'localhost'
+});
+```
+
 ## Project Information
 
 Created by Michal Pavlíček, 2025, as a part of his bachelor thesis at VUT Brno, Czech Republic.
