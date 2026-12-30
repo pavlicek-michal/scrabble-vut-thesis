@@ -1,8 +1,10 @@
 <script lang="ts">
-	// The score of both players during the game. Works as a map of the game, a click goes to the move.
+	// The score of both players during the game, or their chances to win. Works as a map of the game, a click goes to the move.
 	type Props = {
 		/** [player, opponent] after 0, 1, 2... moves. */
 		scores: [number, number][];
+		/** The same in percent, null until they are known. */
+		chances: [number, number][] | null;
 		/** Who played each move. */
 		mine: boolean[];
 		/** The player's moves worth attention. */
@@ -14,25 +16,30 @@
 		describe: (move: number) => string;
 		onselect: (move: number) => void;
 	};
-	let { scores, mine, mistakes, position, names, describe, onselect }: Props = $props();
+	let { scores, chances, mine, mistakes, position, names, describe, onselect }: Props = $props();
 
 	const HEIGHT = 124;
 	const LEFT = 6;
-	const RIGHT = 46; // room for the final scores
+	const RIGHT = 58; // room for the final values
 	const LABEL = 18;
 
 	let width = $state(340);
 	let hovered: number | null = $state(null);
 
+	let showChances = $state(false);
+	const values = $derived((showChances && chances) || scores);
+	const inPercent = $derived(values === chances);
+	const unit = $derived(inPercent ? '\u00a0%' : '');
+
 	const total = $derived(scores.length - 1);
-	const high = $derived(Math.max(30, ...scores.flat()));
+	const high = $derived(inPercent ? 100 : Math.max(30, ...scores.flat()));
 	const x = (move: number) => LEFT + (move / Math.max(1, total)) * (width - RIGHT - LEFT);
 	const y = (score: number) => HEIGHT - 8 - (Math.max(0, score) / high) * (HEIGHT - 20);
 
 	/** Who the line belongs to: 0 is the player, 1 the opponent. */
 	const line = (who: 0 | 1) =>
-		scores.map((score, i) => `${i ? 'L' : 'M'}${x(i)} ${y(score[who])}`).join('');
-	const final = $derived(scores.at(-1)!);
+		values.map((score, i) => `${i ? 'L' : 'M'}${x(i)} ${y(score[who])}`).join('');
+	const final = $derived(values.at(-1)!);
 	/** Heights of the final scores, kept apart when the game was close. */
 	const labels = $derived.by(() => {
 		const [me, them] = [y(final[0]), y(final[1])];
@@ -55,7 +62,7 @@
 	{const who = $derived(mine[index] ? 0 : 1)}
 	<g class={[kind, who ? 'them' : 'me']}>
 		<line x1={x(index + 1)} x2={x(index + 1)} y1="0" y2={HEIGHT} />
-		<circle cx={x(index + 1)} cy={y(scores[index + 1]![who])} r="6" />
+		<circle cx={x(index + 1)} cy={y(values[index + 1]![who])} r="6" />
 	</g>
 {/snippet}
 
@@ -63,6 +70,14 @@
 	<span class="me"><i></i>{names[0]}</span>
 	<span class="them"><i></i>{names[1]}</span>
 	{#if mistakes.length}<span class="mistake"><i></i>velká ztráta</span>{/if}
+	{#if chances}
+		<div class="switch">
+			<button aria-pressed={!showChances} onclick={() => (showChances = false)}>Body</button>
+			<button aria-pressed={showChances} onclick={() => (showChances = true)}>
+				Šance na výhru
+			</button>
+		</div>
+	{/if}
 </div>
 <div class="chart" bind:clientWidth={width}>
 	<!-- moves are also available in the list and by the arrow keys -->
@@ -71,29 +86,32 @@
 		{width}
 		height={HEIGHT}
 		role="img"
-		aria-label="Body během hry, na konci {names[0]} {final[0]}, {names[1]} {final[1]}"
+		aria-label="{inPercent
+			? 'Šance na výhru'
+			: 'Body'} během hry, na konci {names[0]} {final[0]}{unit}, {names[1]} {final[1]}{unit}"
 		onpointermove={(event) => (hovered = moveAt(event))}
 		onpointerleave={() => (hovered = null)}
 		onclick={(event) => total && onselect(moveAt(event))}
 	>
+		{#if inPercent}<line class="half" x1={LEFT} x2={width - RIGHT} y1={y(50)} y2={y(50)} />{/if}
 		<path class="them" d={line(1)} />
 		<path class="me" d={line(0)} />
 		{#each mistakes as index (index)}
-			<circle class="mistake" cx={x(index + 1)} cy={y(scores[index + 1]![0])} r="4.5" />
+			<circle class="mistake" cx={x(index + 1)} cy={y(values[index + 1]![0])} r="4.5" />
 		{/each}
 		{#if position < total}{@render move(position, 'current')}{/if}
 		{#if hovered !== null && hovered < total && hovered !== position}
 			{@render move(hovered, 'hovered')}
 		{/if}
 		{#each labels as height, who (who)}
-			<text x={width - RIGHT + 8} y={height} dominant-baseline="central">{final[who]}</text>
+			<text x={width - RIGHT + 8} y={height} dominant-baseline="central">{final[who]}{unit}</text>
 		{/each}
 	</svg>
 	{#if hovered !== null && hovered >= 0 && hovered < total}
 		<div class="tip" style:left="{Math.min(Math.max(x(hovered + 1), 100), width - 100)}px">
 			<span class={mine[hovered] ? 'me' : 'them'}><i></i>{names[mine[hovered] ? 0 : 1]}</span>
 			<b>{describe(hovered)}</b>
-			<span>stav {scores[hovered + 1]!.join(' : ')}</span>
+			<span>{inPercent ? 'šance' : 'stav'} {values[hovered + 1]!.join(' : ')}{unit}</span>
 		</div>
 	{/if}
 </div>
@@ -114,6 +132,28 @@
 		gap: 0 1rem;
 		font-size: 0.85rem;
 		font-weight: 600;
+	}
+	.switch {
+		display: flex;
+		margin-left: auto;
+	}
+	.switch button {
+		padding: 0 0.6em;
+		border: 1px solid var(--line);
+		background: none;
+		color: var(--ink-soft);
+		font: inherit;
+	}
+	.switch button:first-child {
+		border-radius: 4px 0 0 4px;
+	}
+	.switch button:last-child {
+		border-left: 0;
+		border-radius: 0 4px 4px 0;
+	}
+	.switch [aria-pressed='true'] {
+		background-color: var(--sunken);
+		color: var(--ink);
 	}
 	i {
 		display: inline-block;
@@ -152,6 +192,9 @@
 	svg line {
 		stroke: var(--ink-soft);
 		stroke-width: 1.5;
+	}
+	svg .half {
+		stroke: var(--line);
 	}
 	.hovered line {
 		stroke-dasharray: 3 3;

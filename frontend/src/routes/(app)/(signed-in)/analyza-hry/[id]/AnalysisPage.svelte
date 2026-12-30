@@ -7,6 +7,7 @@
 	import Stage from '#lib/components/Stage.svelte';
 	import TileWord from '#lib/components/TileWord.svelte';
 	import {
+		chances,
 		explain,
 		grade,
 		percent,
@@ -96,6 +97,15 @@
 	});
 
 	const progress = $derived(scores(game.moves, [game.me.score, game.opponent.score]));
+
+	const progressOfChances = $derived(
+		ready
+			? chances(
+					game,
+					game.moves.map((_, index) => quick.get(index))
+				)
+			: null
+	);
 
 	function number(value: number): string {
 		return value.toLocaleString('cs', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -244,6 +254,7 @@
 		<section class="panel chart">
 			<ScoreChart
 				scores={progress}
+				chances={progressOfChances}
 				mine={game.moves.map((move) => move.mine)}
 				mistakes={moments.map(({ index }) => index)}
 				{position}

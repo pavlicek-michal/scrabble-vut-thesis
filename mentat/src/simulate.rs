@@ -81,14 +81,14 @@ impl Simulation<'_> {
                 break;
             }
         }
-        results
-            .iter()
-            .map(|results| Outcome {
-                points: mean(results.iter().map(|r| r.0)),
-                chance: mean(results.iter().map(|r| r.1)),
-                tries: results.len(),
-            })
-            .collect()
+        let average = |candidate: usize| mean(results[candidate].iter().map(|r| r.0));
+        let best = active
+            .into_iter()
+            .max_by(|&a, &b| average(a).total_cmp(&average(b)));
+        best.map_or(vec![], |best| {
+            let judged = results.iter();
+            judged.map(|own| outcome(own, &results[best])).collect()
+        })
     }
 
     /// Results of the active candidates in each of the tries.
@@ -179,6 +179,19 @@ impl Simulation<'_> {
     }
 }
 
+/// A candidate that was left out early had other luck than the best one in the end. So it is
+/// compared with the best one only in the tries that both had.
+fn outcome(results: &[(f32, f32)], best: &[(f32, f32)]) -> Outcome {
+    let average = |of: &[(f32, f32)]| (mean(of.iter().map(|r| r.0)), mean(of.iter().map(|r| r.1)));
+    let (own, whole) = (average(results), average(best));
+    let shared = average(&best[..results.len().min(best.len())]);
+    Outcome {
+        points: whole.0 - (shared.0 - own.0),
+        chance: (whole.1 - (shared.1 - own.1)).clamp(0.0, 1.0),
+        tries: results.len(),
+    }
+}
+
 fn mean(values: impl ExactSizeIterator<Item = f32>) -> f64 {
     let count = values.len().max(1) as f64;
     values.map(f64::from).sum::<f64>() / count
@@ -191,4 +204,19 @@ fn is_worse(results: &[(f32, f32)], best: &[(f32, f32)]) -> bool {
     let mean = differences().sum::<f64>() / count;
     let variance = differences().map(|d| (d - mean).powi(2)).sum::<f64>() / (count - 1.0).max(1.0);
     mean > CERTAINTY * (variance / count).sqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn luck_of_the_first_tries_does_not_help() {
+        // the best one was also lucky at first
+        let best = [(40.0, 0.8), (40.0, 0.8), (10.0, 0.4), (10.0, 0.4)];
+        let left_out = outcome(&[(30.0, 0.7), (30.0, 0.7)], &best);
+        assert!((left_out.points - 15.0).abs() < 1e-4);
+        assert!((left_out.chance - 0.5).abs() < 1e-4);
+        assert!((outcome(&best, &best).points - 25.0).abs() < 1e-4);
+    }
 }

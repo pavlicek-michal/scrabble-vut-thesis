@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import type { Candidate, Move } from '../types.ts';
-import { explain, grade, review, scores } from './review.ts';
+import type { Candidate, Game, Move } from '../types.ts';
+import { chances, explain, grade, review, scores } from './review.ts';
 
 function candidate(points: number, value: number, more: Partial<Candidate> = {}): Candidate {
 	const place = { word: 'AŽ', row: 7, col: 7, direction: 'horizontal', tiles: [] } as const;
@@ -52,6 +52,21 @@ it('explains the searches', () => {
 		'Šance na výhru by byla 62\u00a0%, takhle je 54\u00a0%.'
 	);
 	expect(text('simulation', [0.62, 0.621])).toBe('Šance na výhru je stejná, 62\u00a0%.');
+});
+
+it('shows the chances of the player', () => {
+	const move = (mine: boolean): Move => ({ type: 'pass', mine, rack: null });
+	const game = {
+		moves: [move(true), move(false), move(true)],
+		result: { outcome: 'won', reason: 'finished' }
+	} as Game;
+	const found = [[candidate(9, 9, { chance: 0.6 })], [candidate(9, 9, { chance: 0.7 })], []];
+	expect(chances(game, found)).toEqual([
+		[60, 40],
+		[30, 70],
+		[30, 70],
+		[100, 0]
+	]);
 });
 
 it('counts the score after every move', () => {

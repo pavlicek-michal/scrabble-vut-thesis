@@ -3,7 +3,8 @@
 //!
 //!     cargo run --release -p mentat --bin duel -- dictionary/combined.dic static greedy 1000
 //!
-//! Strategies: greedy, static, deep, or deep:TRIES. A move takes at most `TIME`.
+//! Strategies: greedy, static, deep and win (deep, but chooses by the chance to win). The last two
+//! can have a number of tries, like deep:200.
 
 use std::path::Path;
 use std::sync::Mutex;
@@ -24,6 +25,7 @@ const TIME: Duration = Duration::from_secs(2);
 struct Player {
     strategy: Strategy,
     tries: usize,
+    by_chance: bool,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -42,11 +44,16 @@ fn parse(text: &str) -> Option<Player> {
     let strategy = match name {
         "greedy" => Strategy::Greedy,
         "static" => Strategy::Static,
-        "deep" => Strategy::Deep,
+        "deep" | "win" => Strategy::Deep,
         _ => return None,
     };
     let tries = tries.parse().ok()?;
-    Some(Player { strategy, tries })
+    let by_chance = name == "win";
+    Some(Player {
+        strategy,
+        tries,
+        by_chance,
+    })
 }
 
 fn position(state: &State) -> Position {
@@ -115,7 +122,12 @@ fn play(engine: &Engine, players: [Player; 2], seed: u64) -> [Record; 2] {
         let start = Instant::now();
         let found = engine.find(&position(&state), player.strategy, effort, None);
         let time = start.elapsed().as_secs_f64();
-        let action = action(engine, &state, &found[0].choice);
+        let best = found
+            .iter()
+            .max_by(|a, b| a.prospect().total_cmp(&b.prospect()))
+            .filter(|_| player.by_chance)
+            .unwrap_or(&found[0]);
+        let action = action(engine, &state, &best.choice);
         let record = &mut records[turn];
         record.moves += 1;
         record.time += time;
@@ -140,7 +152,7 @@ fn main() -> std::io::Result<()> {
     let (Some(first), Some(second), Ok(games)) =
         (parse(first), parse(second), games.parse::<u64>())
     else {
-        eprintln!("strategies: greedy, static, deep, deep:TRIES");
+        eprintln!("strategies: greedy, static, deep, win, deep:TRIES, win:TRIES");
         std::process::exit(2);
     };
     let engine = Engine::load(Path::new(dictionary))?;

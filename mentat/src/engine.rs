@@ -72,6 +72,14 @@ pub enum Choice {
     Pass,
 }
 
+impl Candidate {
+    /// How good it is for winning: a big lead or loss makes a few points unimportant.
+    pub fn prospect(&self) -> f64 {
+        const POINT: f64 = 0.0005;
+        self.chance.unwrap_or_default() + POINT * self.value
+    }
+}
+
 impl Choice {
     /// The order of tiles and letters doesn't matter.
     pub fn is_same(&self, other: &Choice) -> bool {
@@ -210,6 +218,8 @@ impl Engine {
                 .iter()
                 .map(|(action, value)| Candidate {
                     value: f64::from(*value),
+                    chance: (strategy != Strategy::Greedy)
+                        .then(|| self.chance_after(&table, action, position.lead, *value)),
                     ..candidate(&table, action, Method::Static)
                 })
                 .collect();
@@ -299,6 +309,18 @@ impl Engine {
             .collect();
         result.sort_by(|a, b| b.value.total_cmp(&a.value));
         result
+    }
+
+    /// Chance to win estimated from the lead and the value of an action.
+    fn chance_after(&self, table: &Table, action: &Action, lead: i32, value: f32) -> f64 {
+        let placed = match action {
+            Action::Play(play) => usize::from(play.placed),
+            _ => 0,
+        };
+        // what the opponent can't see: the bag and the rack of the player
+        let unseen = table.bag + table.rack.len() - placed;
+        let theirs = self.outlook.chance(-(lead as f32 + value), unseen);
+        f64::from(1.0 - theirs)
     }
 
     fn table(&self, position: &Position) -> Table {

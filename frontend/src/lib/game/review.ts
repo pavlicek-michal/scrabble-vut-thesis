@@ -1,5 +1,5 @@
 import { points } from '../text.ts';
-import type { Candidate, Move } from '../types.ts';
+import type { Candidate, Game, Move } from '../types.ts';
 
 /** How much worse the played move was than the best one. */
 export type Review = {
@@ -53,6 +53,23 @@ export function explain({ best, played, loss }: Review): string {
 	if (letters >= 1) return `${text}${difference > 0 ? ' a' : ', ale'} zůstala by lepší písmena.`;
 	if (letters <= -1) return `${text}, i když by zůstala horší písmena.`;
 	return `${text}.`;
+}
+
+/**
+ * Chances to win in percent, [player, opponent], before every move and at the end. They count with
+ * the best move, so a drop after the player's own move is what the move lost.
+ */
+export function chances(game: Game, analysis: (Candidate[] | undefined)[]): [number, number][] {
+	const result: [number, number][] = [];
+	const add = (mine: number) => result.push([mine, 100 - mine]);
+	game.moves.forEach((move, index) => {
+		const chance = analysis[index]?.[0]?.chance;
+		// nothing to judge: the same as before
+		if (chance === undefined || chance === null) add(result.at(-1)?.[0] ?? 50);
+		else add(Math.round(100 * (move.mine ? chance : 1 - chance)));
+	});
+	add({ won: 100, draw: 50, lost: 0 }[game.result?.outcome ?? 'draw']);
+	return result;
 }
 
 /** [player, opponent] after 0, 1, 2... moves, `final` at the end of the game. */
