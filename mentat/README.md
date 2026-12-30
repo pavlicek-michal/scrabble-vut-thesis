@@ -70,3 +70,18 @@ one from the thesis.
 
 In 60 ends of games where the bag had just run out, the search gained 5.6 points on average against
 playing on with `Static`. In a second it solved 35 of them exactly.
+
+The hard level of the app (`Deep`, up to 5 seconds a move) against `Greedy` won 255 of 300 games
+(85 %), lost 41 and drew 4, with 382 : 310 points on average. This was measured just before the
+comparison of words in `simulate.rs` was made fairer.
+
+### Tried without success
+
+Each change played against the normal `Deep`, both with 100 tries. None of them is in the code.
+
+| Change                                               | Games | Won          |
+| ---------------------------------------------------- | ----- | ------------ |
+| choosing the highest chance to win instead of points | 3,000 | 50.1 % ± 1.8 |
+| guessing the opponent's letters from their last move | 1,000 | 47.0 % ± 3.1 |
+| four turns ahead                                     | 800   | 46.2 % ± 3.5 |
+| playing till the end from 20 unseen letters          | 800   | 47.6 % ± 3.5 |

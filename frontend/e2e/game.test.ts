@@ -169,8 +169,13 @@ test('a game against the computer', async ({ browser }) => {
 	await expect(page.locator('.statistics')).toContainText('0 z');
 	await page.getByRole('button', { name: 'Projít hru od začátku' }).click();
 	await expect(page.locator('#current-move')).toHaveText('Tah 1 z 3');
-	await page.locator('.table tbody tr').nth(1).click();
-	await expect(page.locator('.letter.try').first()).toBeVisible();
+	// some racks have only exchanges to offer, which lay nothing on the board
+	const words = page.locator('.table tbody tr').filter({ hasNotText: 'výměna' });
+	await expect(page.locator('.table tbody tr').first()).toBeVisible();
+	if (await words.count()) {
+		await words.first().click();
+		await expect(page.locator('.letter.try').first()).toBeVisible();
+	}
 	await page.keyboard.press('ArrowRight');
 	await expect(page.locator('#current-move')).toHaveText('Tah 2 z 3');
 	await expect(page.locator('.judgement')).toContainText('nejlepší tah');
