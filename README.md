@@ -71,14 +71,15 @@ cargo build --release
 Everything runs on one address. Put it behind a proxy with HTTPS that sets `X-Forwarded-Proto` and
 forwards WebSockets.
 
-| Variable        | Default                   |                                             |
-| --------------- | ------------------------- | ------------------------------------------- |
-| `ADDRESS`       | `127.0.0.1:8000`          |                                             |
-| `DATABASE`      | `slovosled.db`            | SQLite file, created when missing           |
-| `DICTIONARY`    | `dictionary/combined.dic` | one word per line                           |
-| `CLAIM_SECONDS` | `600`                     | when a game left by the opponent can be won |
-| `FRONTEND`      | `frontend/build`          |                                             |
-| `RUST_LOG`      | `error`                   | `info` logs the start and the address       |
+| Variable        | Default                   |                                                  |
+| --------------- | ------------------------- | ------------------------------------------------ |
+| `ADDRESS`       | `127.0.0.1:8000`          |                                                  |
+| `DATABASE`      | `slovosled.db`            | SQLite file, created when missing                |
+| `DICTIONARY`    | `dictionary/combined.dic` | one word per line                                |
+| `CLAIM_SECONDS` | `600`                     | when a game left by the opponent can be won      |
+| `FRONTEND`      | `frontend/build`          |                                                  |
+| `LIVE_ADDRESS`  | address of the page       | where browsers open WebSockets, e.g. `https://…` |
+| `RUST_LOG`      | `error`                   | `info` logs the start and the address            |
 
 ## Usage
 

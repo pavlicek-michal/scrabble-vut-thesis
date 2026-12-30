@@ -66,6 +66,7 @@ export class GameSession {
 
 	#onmove: (move: Move) => void;
 	#socket: WebSocket | undefined;
+	#watching = false;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#attempts = 0;
 
@@ -135,22 +136,37 @@ export class GameSession {
 
 	/** Listens to changes of the game. Returns a function that stops it. */
 	connect(): () => void {
-		const socket = openSocket(`/games/${this.game.id}/live`);
+		this.#watching = true;
+		void this.#open();
+		return () => this.#disconnect();
+	}
+
+	async #open() {
+		let socket: WebSocket;
+		try {
+			socket = await openSocket(`/games/${this.game.id}/live`);
+		} catch {
+			return this.#reconnect();
+		}
+		if (!this.#watching) return socket.close();
 		this.#socket = socket;
 		socket.onmessage = (event) => {
 			this.connected = true;
 			this.#attempts = 0;
 			this.#receive(JSON.parse(event.data));
 		};
-		socket.onclose = () => {
-			this.connected = false;
-			const delay = Math.min(MAX_RECONNECT_DELAY, 250 * 2 ** this.#attempts++);
-			this.#timer = setTimeout(() => this.connect(), delay);
-		};
-		return () => this.#disconnect();
+		socket.onclose = () => this.#reconnect();
+	}
+
+	#reconnect() {
+		if (!this.#watching) return;
+		this.connected = false;
+		const delay = Math.min(MAX_RECONNECT_DELAY, 250 * 2 ** this.#attempts++);
+		this.#timer = setTimeout(() => void this.#open(), delay);
 	}
 
 	#disconnect() {
+		this.#watching = false;
 		clearTimeout(this.#timer);
 		if (this.#socket) {
 			this.#socket.onclose = null;

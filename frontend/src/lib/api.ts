@@ -124,6 +124,11 @@ export const api = {
 		post<Candidate[]>(`/games/${id}/analysis`, { moves, deep }, signal)
 };
 
-export function openSocket(path: string): WebSocket {
-	return new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api${path}`);
+/** The server may want live connections at another address, where the cookie isn't sent. */
+export async function openSocket(path: string): Promise<WebSocket> {
+	const { ticket, address } = await post<{ ticket: string; address: string | null }>('/ticket', {});
+	const url = new URL(`/api${path}`, address ?? location.origin);
+	url.protocol = url.protocol.replace('http', 'ws');
+	url.searchParams.set('ticket', ticket);
+	return new WebSocket(url);
 }

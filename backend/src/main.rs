@@ -6,6 +6,7 @@ mod error;
 mod game;
 mod games;
 mod limits;
+mod tickets;
 mod view;
 
 use std::env;
@@ -28,6 +29,7 @@ use crate::db::Db;
 use crate::error::ApiError;
 use crate::games::Live;
 use crate::limits::Limits;
+use crate::tickets::Tickets;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -35,6 +37,7 @@ pub struct AppState {
     engine: Arc<Engine>,
     live: Arc<Live>,
     limits: Arc<Limits>,
+    tickets: Arc<Tickets>,
 }
 
 /// Paths are relative to the root of the repository, where the server is started.
@@ -59,6 +62,7 @@ async fn main() -> anyhow::Result<()> {
         engine: Arc::new(engine),
         live: Arc::new(Live::new()),
         limits: Arc::default(),
+        tickets: Arc::default(),
     });
     let address = env::var("ADDRESS").unwrap_or_else(|_| "127.0.0.1:8000".into());
     let listener = tokio::net::TcpListener::bind(&address)
@@ -86,6 +90,7 @@ fn router(state: AppState) -> Router {
         .route("/games/{id}/analysis", post(games::analyse))
         .route("/games/{id}/live", get(games::live))
         .route("/words", post(games::unknown_words))
+        .route("/ticket", post(tickets::issue))
         .route("/matchmaking", get(games::matchmaking))
         .fallback(async || ApiError::NotFound)
         .with_state(state);

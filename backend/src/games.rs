@@ -22,6 +22,7 @@ use crate::game::{
     Action, Board, Game, MoveError, MoveKind, Play, Player, RACK_SIZE, evaluate, placed_tiles,
     sort_letters,
 };
+use crate::tickets::Holder;
 use crate::view::GameView;
 
 const ANALYSIS_MOVES: usize = 100;
@@ -219,7 +220,7 @@ fn view(app: &AppState, user: &User, id: &str) -> Result<GameView, ApiError> {
 /// Sends the state of the game right away and after every change.
 pub async fn live(
     State(app): State<AppState>,
-    user: User,
+    Holder(user): Holder,
     Path(id): Path<String>,
     upgrade: WebSocketUpgrade,
 ) -> Result<Response, ApiError> {
@@ -526,7 +527,7 @@ pub struct Invitation {
 /// Waits for an opponent. Sends the id of the game and closes the connection.
 pub async fn matchmaking(
     State(app): State<AppState>,
-    user: User,
+    Holder(user): Holder,
     Query(Invitation { code }): Query<Invitation>,
     upgrade: WebSocketUpgrade,
 ) -> Result<Response, ApiError> {

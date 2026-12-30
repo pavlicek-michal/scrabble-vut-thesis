@@ -94,10 +94,7 @@ fn sign_in(
     if let Some(old) = session_token(headers) {
         app.db.delete_session(&token_hash(old))?;
     }
-    let token: String = rand::random::<[u8; 32]>()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let token = random_token();
     app.db.create_session(&token_hash(&token), &user.id)?;
     Ok((
         [(SET_COOKIE, cookie(headers, &token, COOKIE_SECONDS))],
@@ -225,6 +222,13 @@ impl FromRequestParts<AppState> for User {
             .session_user(&token_hash(token))?
             .ok_or_else(signed_out)
     }
+}
+
+pub fn random_token() -> String {
+    rand::random::<[u8; 32]>()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 fn token_hash(token: &str) -> Vec<u8> {

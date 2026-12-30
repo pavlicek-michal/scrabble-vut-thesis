@@ -418,12 +418,14 @@ test('a hint lays a word that can be played', async ({ browser }) => {
 });
 
 test('two people play each other', async ({ browser }) => {
-	const [first, second] = [await signUp(browser), await signUp(browser)];
+	let [first, second] = [await signUp(browser), await signUp(browser)];
 	for (const { page } of [first, second]) {
 		await page.getByRole('button', { name: 'Najít soupeře' }).click();
 	}
 	await Promise.all([first, second].map(({ page }) => page.waitForURL('/hra/*')));
 	expect(gameId(first.page)).toBe(gameId(second.page));
+	// whoever got to the server first starts
+	if ((await state(second.page)).yourTurn) [first, second] = [second, first];
 	await expect(second.page.locator('.player').nth(1)).toContainText(first.nickname);
 
 	// the letters of the opponent stay secret

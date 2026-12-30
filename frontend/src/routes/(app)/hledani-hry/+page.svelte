@@ -25,10 +25,13 @@
 		let socket: WebSocket | undefined;
 		let left = false;
 		let matched = false;
-		untrack(ensureUser).then(
-			() => {
-				if (left) return;
-				socket = openSocket(`/matchmaking?code=${encodeURIComponent(code)}`);
+		const path = `/matchmaking?code=${encodeURIComponent(code)}`;
+		const opening = untrack(ensureUser).then(() => (left ? undefined : openSocket(path)));
+		opening.then(
+			(opened) => {
+				if (!opened) return;
+				if (left) return opened.close();
+				socket = opened;
 				socket.onmessage = (event) => {
 					matched = true;
 					playSound('turn');
@@ -38,7 +41,9 @@
 					if (!matched) error = 'Čekání se přerušilo. Možná čekáš i v jiném okně.';
 				};
 			},
-			(cause) => (error = errorText(cause))
+			(cause) => {
+				if (!left) error = errorText(cause);
+			}
 		);
 		return () => {
 			left = true;
