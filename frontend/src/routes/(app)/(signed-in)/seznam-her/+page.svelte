@@ -23,7 +23,7 @@
 	);
 </script>
 
-<svelte:head><title>Moje hry – Skrebl</title></svelte:head>
+<svelte:head><title>Moje hry – Slovosled</title></svelte:head>
 
 {#snippet list(games: typeof data.games)}
 	<ul>

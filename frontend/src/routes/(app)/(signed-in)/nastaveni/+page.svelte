@@ -30,7 +30,7 @@
 	}
 </script>
 
-<svelte:head><title>Nastavení – Skrebl</title></svelte:head>
+<svelte:head><title>Nastavení – Slovosled</title></svelte:head>
 
 <main>
 	<h1>Nastavení</h1>

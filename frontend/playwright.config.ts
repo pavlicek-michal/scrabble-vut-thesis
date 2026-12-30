@@ -17,7 +17,7 @@ export default defineConfig({
 	},
 	webServer: {
 		command:
-			'npm run build && cd .. && cargo build --release && rm -f target/e2e.db* && exec ./target/release/skrebl',
+			'npm run build && cd .. && cargo build --release && rm -f target/e2e.db* && exec ./target/release/slovosled',
 		env: {
 			ADDRESS: `127.0.0.1:${PORT}`,
 			DATABASE: 'target/e2e.db',

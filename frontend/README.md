@@ -1,4 +1,4 @@
-# Skrebl.cz Frontend
+# Slovosled frontend
 
 SvelteKit 3 + Svelte 5 + TypeScript. A single page app (no server-side rendering): `npm run build`
 writes static files to `build/`, which the backend serves together with the API.
@@ -12,6 +12,7 @@ src/
 ├── global.css                 # colours (light and dark), buttons, form fields
 ├── lib/
 │   ├── api.ts                 # requests to the backend and Czech texts of its errors
+│   ├── connection.svelte.ts       # whether the backend can be reached
 │   ├── types.ts               # shapes of the backend's data
 │   ├── account.ts             # guests, who play without registration
 │   ├── settings.svelte.ts     # theme and sounds, kept in the browser

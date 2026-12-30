@@ -4,6 +4,7 @@
 	import { api, errorText } from '#lib/api.ts';
 	import DemoBoard from '#lib/components/DemoBoard.svelte';
 	import MiniBoard from '#lib/components/MiniBoard.svelte';
+	import { server } from '#lib/connection.svelte.ts';
 	import { LEVELS, playerName } from '#lib/text.ts';
 	import { showToast } from '#lib/toasts.svelte.ts';
 	import type { PageProps } from './$types';
@@ -13,6 +14,7 @@
 	/** Running games shown before "show all". */
 	const SHOWN = 3;
 	let starting = $state(false);
+	const disabled = $derived(starting || !server.reachable);
 
 	async function start(open: () => Promise<string>) {
 		starting = true;
@@ -34,7 +36,13 @@
 
 <main>
 	<div class="content">
-		<h1>Scrabble v&nbsp;češtině, se vším všudy i&nbsp;s&nbsp;háčky</h1>
+		<h1>Slovní hra v&nbsp;češtině, se vším všudy i&nbsp;s&nbsp;háčky</h1>
+
+		{#if !server.reachable}
+			<p class="outage">
+				Server teď není dostupný, takže hrát zatím nejde. Až se vrátí, tlačítka se sama zapnou.
+			</p>
+		{/if}
 
 		{#if data.running.length}
 			<section>
@@ -65,7 +73,7 @@
 			<h2>Proti počítači</h2>
 			<div class="levels">
 				{#each LEVELS as level, difficulty (level.name)}
-					<button class="button level" disabled={starting} onclick={() => playComputer(difficulty)}>
+					<button class="button level" {disabled} onclick={() => playComputer(difficulty)}>
 						<b>{level.name}</b>
 						<span>{level.description}</span>
 					</button>
@@ -76,18 +84,14 @@
 		<section>
 			<h2>Proti lidem</h2>
 			<div class="people">
-				<button
-					class="button primary"
-					disabled={starting}
-					onclick={() => start(async () => '/hledani-hry')}
-				>
+				<button class="button primary" {disabled} onclick={() => start(async () => '/hledani-hry')}>
 					Najít soupeře
 				</button>
-				<button class="button" disabled={starting} onclick={invite}>Pozvat kamaráda</button>
+				<button class="button" {disabled} onclick={invite}>Pozvat kamaráda</button>
 			</div>
 		</section>
 
-		{#if !data.user?.email}
+		{#if server.reachable && !data.user?.email}
 			<p class="soft">
 				Hrát můžeš hned, bez registrace. Když si později <a href="/registrace">založíš účet</a>,
 				rozehrané i dohrané hry ti zůstanou.
@@ -122,6 +126,12 @@
 		position: sticky;
 		top: 28px;
 		align-self: start;
+	}
+	.outage {
+		padding: 0.6rem 0.9rem;
+		border-left: 6px solid var(--bad);
+		border-radius: var(--radius);
+		background-color: var(--surface);
 	}
 	.levels {
 		display: grid;

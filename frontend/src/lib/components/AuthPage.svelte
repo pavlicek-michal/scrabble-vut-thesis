@@ -47,7 +47,7 @@
 	}
 </script>
 
-<svelte:head><title>{title} – Skrebl</title></svelte:head>
+<svelte:head><title>{title} – Slovosled</title></svelte:head>
 
 <main>
 	<TileWord {word} size="min(3.4rem, 12vw)" />

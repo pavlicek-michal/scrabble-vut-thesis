@@ -4,4 +4,4 @@ mentat/maly_slovnik.txt
 mentat/rack_leaves_.txt
 rack_evaluation/mentat.code-workspace
 /target
-/skrebl.db*
+/*.db*

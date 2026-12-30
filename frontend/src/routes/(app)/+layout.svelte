@@ -1,18 +1,32 @@
 <script lang="ts">
+	import { refreshAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
-	import logo from '#lib/images/skrebl.png';
+	import { api } from '#lib/api.ts';
+	import logo from '#lib/images/logo.svg';
+	import { server } from '#lib/connection.svelte.ts';
 
 	let { children } = $props();
 
 	const user = $derived(page.data.user);
 	const current = (path: string) => (page.url.pathname === path ? 'page' : undefined);
+
+	const RETRY = 15_000;
+	$effect(() => {
+		if (server.reachable) return;
+		const timer = setInterval(async () => {
+			await api.me(fetch).catch(() => null);
+			// a visitor who came during the outage may be signed in
+			if (server.reachable && !page.data.user) await refreshAll();
+		}, RETRY);
+		return () => clearInterval(timer);
+	});
 </script>
 
 <header>
-	<a class="logo" href="/" aria-label="Skrebl, hlavní stránka"><img src={logo} alt="" /></a>
+	<a class="logo" href="/" aria-label="Slovosled, hlavní stránka"><img src={logo} alt="" /></a>
 	<nav>
-		<a href="/" aria-current={current('/')}>Hrát</a>
+		<a class="play" href="/" aria-current={current('/')}>Hrát</a>
 		{#if user}
 			<a href="/seznam-her" aria-current={current('/seznam-her')}>Moje hry</a>
 		{/if}
@@ -24,10 +38,13 @@
 				<span>{user.nickname}</span>
 			</a>
 		{/if}
-		{#if !user?.email}
+		<span role="status">
+			{#if !server.reachable}<span class="offline">Nepřipojeno k serveru</span>{/if}
+		</span>
+		{#if server.reachable && !user?.email}
 			<a class="join" href="/registrace">Založit účet</a>
 		{/if}
-		{#if !user}
+		{#if server.reachable && !user}
 			<a class="join" href="/prihlaseni">Přihlásit se</a>
 		{/if}
 	</div>
@@ -65,11 +82,11 @@
 		box-shadow: inset 0 -4px 0 var(--board);
 	}
 	.logo {
-		padding: 0;
-		margin-left: -8px;
+		padding: 0 0.6rem;
+		margin-left: -0.6rem;
 	}
 	.logo img {
-		height: 46px;
+		height: 30px;
 	}
 	nav,
 	.account {
@@ -78,6 +95,28 @@
 	.account {
 		margin-left: auto;
 		min-width: 0;
+	}
+	[role='status'] {
+		align-self: center;
+	}
+	.offline {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.15rem 0.7rem;
+		border-radius: var(--radius);
+		background-color: #fff;
+		color: #14291a;
+		font-size: 0.9rem;
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	.offline::before {
+		width: 9px;
+		height: 9px;
+		border-radius: 50%;
+		background-color: #c4262c;
+		content: '';
 	}
 	.nickname {
 		gap: 0.4rem;
@@ -99,13 +138,17 @@
 		.logo {
 			margin-left: 0;
 		}
+		/* the logo leads there too */
+		.play {
+			display: none;
+		}
 		.nickname span {
 			position: absolute;
 			width: 1px;
 			clip-path: inset(50%);
 		}
 		.logo img {
-			height: 34px;
+			height: 20px;
 		}
 	}
 </style>

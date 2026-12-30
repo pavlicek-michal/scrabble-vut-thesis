@@ -1,4 +1,4 @@
-//! Server of Skrebl.cz: accounts, games, the computer opponent and the built frontend.
+//! Server of Slovosled: accounts, games, the computer opponent and the built frontend.
 
 mod auth;
 mod db;
@@ -41,7 +41,7 @@ fn path(variable: &str, default: &str) -> PathBuf {
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt::init();
 
-    let database = path("DATABASE", "skrebl.db");
+    let database = path("DATABASE", "slovosled.db");
     let db = Db::open(&database).with_context(|| format!("opening {}", database.display()))?;
 
     let dictionary = path("DICTIONARY", "dictionary/combined.dic");

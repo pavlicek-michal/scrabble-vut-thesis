@@ -17,7 +17,7 @@ cargo build --release
 trap 'trap - EXIT; kill $(jobs -p) 2>/dev/null; wait' EXIT
 trap 'exit 130' INT TERM
 
-RUST_LOG=${RUST_LOG:-info} ./target/release/skrebl &
+RUST_LOG=${RUST_LOG:-info} ./target/release/slovosled &
 backend=$!
 (cd frontend && exec ./node_modules/.bin/vite dev --port 5173 --strictPort) &
 

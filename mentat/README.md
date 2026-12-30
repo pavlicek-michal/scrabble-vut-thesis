@@ -1,4 +1,4 @@
-# Skrebl.cz mentat AI engine
+# Mentat, the AI engine of Slovosled
 
 A Scrabble AI engine written in Rust, designed as part of a Bachelor's thesis at VUT Brno. It is a library used by the server in `../backend`.
 

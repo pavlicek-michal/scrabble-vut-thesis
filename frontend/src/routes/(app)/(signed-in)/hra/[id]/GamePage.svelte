@@ -165,7 +165,7 @@
 
 <svelte:head>
 	<title>
-		{online && session.game.yourTurn && !session.game.result ? 'Jsi na tahu!' : 'Hra – Skrebl'}
+		{online && session.game.yourTurn && !session.game.result ? 'Jsi na tahu!' : 'Hra – Slovosled'}
 	</title>
 </svelte:head>
 

@@ -1,4 +1,4 @@
-# Skrebl.cz - Czech Scrabble Online Platform
+# Slovosled – Czech word game with analysis
 
 A comprehensive Scrabble game and analysis platform for the Czech language, developed as a bachelor's thesis at VUT Brno by Michal Pavlíček, 2025.
 
@@ -64,7 +64,7 @@ cd frontend && npm run check && npm run lint && npm test && npm run test:e2e
 ```bash
 (cd frontend && npm ci && npm run build)
 cargo build --release
-./target/release/skrebl
+./target/release/slovosled
 ```
 
 Everything runs on one address. Put it behind a proxy with HTTPS that sets `X-Forwarded-Proto` and
@@ -73,7 +73,7 @@ forwards WebSockets.
 | Variable        | Default                   |                                             |
 | --------------- | ------------------------- | ------------------------------------------- |
 | `ADDRESS`       | `127.0.0.1:8000`          |                                             |
-| `DATABASE`      | `skrebl.db`               | SQLite file, created when missing           |
+| `DATABASE`      | `slovosled.db`            | SQLite file, created when missing           |
 | `DICTIONARY`    | `dictionary/combined.dic` | one word per line                           |
 | `RACK_LEAVES`   | `mentat/rack_leaves.txt`  | values of letters kept on the rack          |
 | `CLAIM_SECONDS` | `600`                     | when a game left by the opponent can be won |
@@ -82,7 +82,7 @@ forwards WebSockets.
 
 ## Usage
 
-Visit [skrebl.cz](https://skrebl.cz) to use the deployed application.
+Visit [slovosled.michal-pavlicek.cz](https://slovosled.michal-pavlicek.cz) to use the deployed application.
 
 ## Project Information
 

@@ -1,3 +1,4 @@
+import { server } from './connection.svelte.ts';
 import type { Action, Candidate, Game, User } from './types.ts';
 
 type Fetch = typeof fetch;
@@ -59,14 +60,24 @@ async function request<T>(
 		response = await fetcher(`/api${path}`, init);
 	} catch (error) {
 		if (init.signal?.aborted) throw error;
+		server.reachable = false;
 		throw new ApiError(0, 'offline');
 	}
-	if (!response.ok) {
-		const body = await response.json().catch(() => ({}));
-		throw new ApiError(response.status, body.error ?? 'unknown', body.words);
-	}
 	const text = await response.text();
-	return (text ? JSON.parse(text) : undefined) as T;
+	const body = parse(text);
+	// a proxy or a static hosting answered instead of the backend, which always sends JSON
+	server.reachable = response.ok ? !text || body !== undefined : Boolean(body?.error);
+	if (!server.reachable) throw new ApiError(0, 'offline');
+	if (!response.ok) throw new ApiError(response.status, body.error, body.words);
+	return body as T;
+}
+
+function parse(text: string) {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return undefined;
+	}
 }
 
 function post<T>(path: string, body: unknown, signal?: AbortSignal, method = 'POST'): Promise<T> {

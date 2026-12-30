@@ -168,7 +168,7 @@
 </script>
 
 <svelte:window {onkeydown} />
-<svelte:head><title>Rozbor hry – Skrebl</title></svelte:head>
+<svelte:head><title>Rozbor hry – Slovosled</title></svelte:head>
 
 {#snippet step(to: number, label: string, icon: IconName)}
 	<button

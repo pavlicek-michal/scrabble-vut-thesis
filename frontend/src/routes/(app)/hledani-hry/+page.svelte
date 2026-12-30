@@ -62,7 +62,7 @@
 	const time = $derived(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`);
 </script>
 
-<svelte:head><title>{code ? 'Pozvánka' : 'Hledám soupeře'} – Skrebl</title></svelte:head>
+<svelte:head><title>{code ? 'Pozvánka' : 'Hledám soupeře'} – Slovosled</title></svelte:head>
 
 <main>
 	<div class="tiles"><TileWord word={code ? 'POZVÁNKA' : 'HLEDÁM'} size="min(4.2rem, 11vw)" /></div>
