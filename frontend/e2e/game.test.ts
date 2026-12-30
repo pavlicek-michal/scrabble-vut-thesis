@@ -258,7 +258,7 @@ test('laying a word by dragging tiles', async ({ browser }) => {
 /** ANO is laid across the centre of the board, plays it. */
 async function playAno(page: Page) {
 	await expect(laid(page)).toHaveCount(WORD.length);
-	await expect(page.locator('.badge')).toHaveText('6');
+	await expect(page.locator('.badge.right')).toHaveText('6');
 	await page.getByRole('button', { name: 'Zahrát za 6' }).click();
 	await expect(history(page)).toHaveCount(2);
 	await expect(page.getByTestId('score-me')).toHaveText('6');
@@ -313,8 +313,10 @@ test('an unknown word is refused and the tiles stay', async ({ browser }) => {
 	);
 	const consonants = rackTiles(page).filter({ hasText: /[BCDFGHJKMNPTVXZ]/ });
 	for (let i = 0; i < 4; i++) await drag(page, consonants.first(), square(page, 7, 5 + i));
-	await page.getByRole('button', { name: 'Zahrát' }).click();
+	// it is known without trying to play it
 	await expect(page.getByRole('status').getByText('ve slovníku')).toBeVisible();
+	await expect(page.locator('.square.wrong')).toHaveCount(4);
+	await expect(page.getByRole('button', { name: 'Zahrát' })).toBeDisabled();
 	await expect(laid(page)).toHaveCount(4);
 	await expect(history(page)).toHaveCount(0);
 });

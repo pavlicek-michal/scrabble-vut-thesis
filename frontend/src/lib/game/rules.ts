@@ -52,8 +52,11 @@ export function boardAfter(moves: Move[]): Board {
 	return new Map(tiles.map((tile) => [key(tile.row, tile.col), tile]));
 }
 
-/** Points for the laid tiles, or null if they can't be played like this. */
-export function previewScore(board: Board, tiles: PlacedTile[]): number | null {
+/** What the laid tiles make. */
+export type Attempt = { points: number; words: PlacedTile[][] };
+
+/** Null if the tiles can't be played like this. The words still may not exist. */
+export function tryOut(board: Board, tiles: PlacedTile[]): Attempt | null {
 	const first = tiles[0];
 	if (!first || tiles.some((tile) => board.has(key(tile.row, tile.col)))) return null;
 
@@ -83,8 +86,10 @@ export function previewScore(board: Board, tiles: PlacedTile[]): number | null {
 	// a single tile may make only a word in the other direction
 	const words = [main, ...crosses].filter((word) => word.length > 1);
 	const points = words.reduce((sum, word) => sum + wordScore(board, word), 0);
-	return points + (tiles.length === RACK_SIZE ? BINGO_BONUS : 0);
+	return { points: points + (tiles.length === RACK_SIZE ? BINGO_BONUS : 0), words };
 }
+
+export const wordText = (word: PlacedTile[]) => word.map((tile) => tile.letter).join('');
 
 function wordThrough(board: Board, tile: PlacedTile, direction: Direction): PlacedTile[] {
 	const [down, right] = direction === 'vertical' ? [1, 0] : [0, 1];

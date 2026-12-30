@@ -138,6 +138,25 @@ pub async fn make_move(
     Ok(Json(view))
 }
 
+#[derive(Deserialize)]
+pub struct Words {
+    words: Vec<String>,
+}
+
+/// Which of the words aren't in the dictionary, so that players know before they play them.
+pub async fn unknown_words(
+    State(app): State<AppState>,
+    _: User,
+    Json(Words { mut words }): Json<Words>,
+) -> Result<Json<Vec<String>>, ApiError> {
+    // seven tiles make at most eight words
+    if words.len() > RACK_SIZE + 1 {
+        return Err(ApiError::BadRequest("too_many_words"));
+    }
+    words.retain(|word| !app.engine.contains(word));
+    Ok(Json(words))
+}
+
 /// Wins a game that the opponent left.
 pub async fn claim(
     State(app): State<AppState>,

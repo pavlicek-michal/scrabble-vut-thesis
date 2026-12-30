@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { api, errorText } from '#lib/api.ts';
+	import { api, ApiError, errorText } from '#lib/api.ts';
 	import ConfirmDialog from '#lib/components/dialogs/ConfirmDialog.svelte';
 	import ExchangeDialog from '#lib/components/dialogs/ExchangeDialog.svelte';
 	import GameOverDialog from '#lib/components/dialogs/GameOverDialog.svelte';
@@ -15,7 +15,7 @@
 	import { moveTiles } from '#lib/game/motion.ts';
 	import { notifyTurn } from '#lib/game/notification.ts';
 	import type { RackTile } from '#lib/game/rack.ts';
-	import { key, LETTER_VALUES } from '#lib/game/rules.ts';
+	import { key, LETTER_VALUES, wordText } from '#lib/game/rules.ts';
 	import { GameSession } from '#lib/game/session.svelte.ts';
 	import { playSound } from '#lib/sound.ts';
 	import { describeMove, playerName, points } from '#lib/text.ts';
@@ -38,6 +38,7 @@
 	let marked: number[] = $state.raw([]);
 
 	onMount(() => session.connect());
+	$effect(() => session.checkWords());
 
 	$effect(() => {
 		const outcome = session.game.result?.outcome;
@@ -120,7 +121,7 @@
 			case 'Enter':
 				if (onControl) return; // presses the button
 				if (event.key === ' ') session.turnCursor();
-				else if (session.preview !== null) void play();
+				else if (session.playable) void play();
 				break;
 			default:
 				if (!(letter in LETTER_VALUES) || !session.cursor) return;
@@ -128,6 +129,12 @@
 		}
 		event.preventDefault();
 	}
+
+	const wrongWords = $derived(
+		session.wrongWords.length
+			? new ApiError(422, 'invalid_words', session.wrongWords.map(wordText)).text
+			: null
+	);
 
 	const status = $derived.by(() => {
 		const { opponent, moves, result, yourTurn } = session.game;
@@ -141,11 +148,12 @@
 		if (!yourTurn)
 			return last ? `Tvůj tah: ${describeMove(last)}. Hraje ${name}.` : `Začíná ${name}.`;
 		if (session.laid.length) {
-			return session.preview === null
+			if (wrongWords) return wrongWords;
+			return session.attempt === null
 				? moves.some((move) => move.type === 'play')
 					? 'Písmena musí ležet v jedné řadě a navazovat na desku.'
 					: 'První slovo musí vést přes střed desky.'
-				: `Tohle slovo je za ${points(session.preview)}.`;
+				: `Tohle slovo je za ${points(session.attempt.points)}.`;
 		}
 		if (last && !last.mine) return `${name}: ${describeMove(last)}. Jsi na tahu.`;
 		return 'Začínáš. První slovo musí vést přes střed desky.';
@@ -153,9 +161,9 @@
 
 	const badge = $derived.by(() => {
 		const end = session.laid.toSorted((a, b) => a.row - b.row || a.col - b.col).at(-1);
-		return end && session.preview !== null
-			? { row: end.row, col: end.col, points: session.preview }
-			: null;
+		if (!end || !session.attempt) return null;
+		const state = session.wrongWords.length ? 'wrong' : session.confirmed ? 'right' : undefined;
+		return { row: end.row, col: end.col, points: session.attempt.points, state } as const;
 	});
 
 	const closeDialog = () => (dialog = null);
@@ -204,6 +212,7 @@
 			hovered={session.hoveredSquare}
 			cursor={session.canPlay ? session.cursor : null}
 			{marked}
+			wrong={session.wrongWords.flat().map((tile) => key(tile.row, tile.col))}
 			{badge}
 			{onsquare}
 		>
@@ -218,7 +227,7 @@
 	{/snippet}
 
 	{#snippet controls()}
-		<p class={['status', { error: session.error }]} role="status">{status}</p>
+		<p class={['status', { error: session.error ?? wrongWords }]} role="status">{status}</p>
 		{#if session.game.result}
 			<div class="after">
 				<button class="button primary" onclick={rematch}>

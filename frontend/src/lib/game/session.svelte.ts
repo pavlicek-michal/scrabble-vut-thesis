@@ -1,3 +1,4 @@
+import { SvelteMap } from 'svelte/reactivity';
 import { api, errorText, openSocket } from '../api.ts';
 import { playSound } from '../sound.ts';
 import type { Action, Direction, Game, Move, PlacedTile } from '../types.ts';
@@ -10,7 +11,7 @@ import {
 	updateRack,
 	type RackTile
 } from './rack.ts';
-import { BOARD_SIZE, boardAfter, key, previewScore } from './rules.ts';
+import { BOARD_SIZE, boardAfter, key, tryOut, wordText } from './rules.ts';
 
 const MAX_RECONNECT_DELAY = 10_000;
 
@@ -36,12 +37,23 @@ export class GameSession {
 
 	readonly board = $derived(boardAfter(this.game.moves));
 	readonly laid: PlacedTile[] = $derived(laidTiles(this.tiles));
-	/** Points for the laid tiles, null if they can't be played. */
-	readonly preview = $derived(
+	/** Words that the laid tiles make, null if they can't be laid like this. */
+	readonly attempt = $derived(
 		this.laid.length === this.tiles.filter((tile) => tile.square).length
-			? previewScore(this.board, this.laid)
+			? tryOut(this.board, this.laid)
 			: null
 	);
+	/** Is the word in the dictionary? Only words that were already asked for. */
+	readonly #known = new SvelteMap<string, boolean>();
+	readonly wrongWords = $derived(
+		(this.attempt?.words ?? []).filter((word) => this.#known.get(wordText(word)) === false)
+	);
+	/** All the words exist. */
+	readonly confirmed = $derived(
+		this.attempt?.words.every((word) => this.#known.get(wordText(word))) ?? false
+	);
+	/** Can the laid tiles be played, as far as it is known? */
+	readonly playable = $derived(this.attempt !== null && this.wrongWords.length === 0);
 	readonly canPlay = $derived(this.game.yourTurn && !this.sending);
 	/** Keys of the squares with the opponent's last word. */
 	readonly highlighted: number[] = $derived.by(() => {
@@ -132,6 +144,22 @@ export class GameSession {
 		} finally {
 			this.sending = false;
 		}
+	}
+
+	/** Looks the laid words up in the dictionary, once the player stops for a moment. */
+	checkWords(): (() => void) | undefined {
+		const words = (this.attempt?.words ?? []).map(wordText);
+		const unknown = words.filter((word) => !this.#known.has(word));
+		if (!unknown.length) return;
+		const timer = setTimeout(async () => {
+			try {
+				const wrong = await api.unknownWords(unknown);
+				for (const word of unknown) this.#known.set(word, !wrong.includes(word));
+			} catch {
+				// the server checks the words again when they are played
+			}
+		}, 200);
+		return () => clearTimeout(timer);
 	}
 
 	async play(): Promise<boolean> {

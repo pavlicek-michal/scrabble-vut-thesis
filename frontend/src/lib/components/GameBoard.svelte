@@ -19,8 +19,10 @@
 		cursor?: Cursor | null;
 		/** Keys of squares to point out. */
 		marked?: number[];
-		/** Points shown at one of the squares. */
-		badge?: { row: number; col: number; points: number } | null;
+		/** Keys of squares with words that don't exist. */
+		wrong?: number[];
+		/** Points shown at one of the squares, and whether the words exist, if it is known. */
+		badge?: { row: number; col: number; points: number; state?: 'right' | 'wrong' } | null;
 		/** Content of a square without a tile. */
 		empty?: Snippet<[row: number, col: number]>;
 		/** A square was clicked. */
@@ -31,6 +33,7 @@
 		hovered = null,
 		cursor = null,
 		marked = [],
+		wrong = [],
 		badge = null,
 		empty,
 		onsquare
@@ -72,7 +75,11 @@
 					class={[
 						'square',
 						row === 7 && col === 7 ? 'center' : premium,
-						{ hovered: hovered === square, marked: marked.includes(square) }
+						{
+							hovered: hovered === square,
+							marked: marked.includes(square),
+							wrong: wrong.includes(square)
+						}
 					]}
 					data-square={square}
 				>
@@ -90,7 +97,7 @@
 						{@render empty?.(row, col)}
 					{/if}
 					{#if badge?.row === row && badge.col === col}
-						<span class="badge">{badge.points}</span>
+						<span class={['badge', badge.state]}>{badge.points}</span>
 					{/if}
 				</div>
 			{/each}
@@ -171,6 +178,17 @@
 		z-index: 1;
 	}
 
+	/* above the tile */
+	.wrong::after {
+		content: '';
+		position: absolute;
+		inset: -0.3cqi;
+		z-index: 2;
+		border: 0.6cqi solid var(--error);
+		border-radius: 0.9cqi;
+		pointer-events: none;
+	}
+
 	.cursor {
 		position: absolute;
 		inset: 0;
@@ -194,7 +212,7 @@
 		position: absolute;
 		right: -1.4cqi;
 		bottom: -1.4cqi;
-		z-index: 2;
+		z-index: 3;
 		min-width: 3.6cqi;
 		padding: 0.5cqi 0.8cqi;
 		border-radius: 1.2cqi;
@@ -206,5 +224,14 @@
 		line-height: 1;
 		text-align: center;
 		pointer-events: none;
+	}
+	.badge.right {
+		background-color: #14702a;
+		color: #fff;
+	}
+	.badge.wrong {
+		background-color: #b3141d;
+		color: #fff;
+		text-decoration: line-through;
 	}
 </style>

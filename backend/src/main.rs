@@ -79,6 +79,7 @@ fn router(state: AppState) -> Router {
         .route("/games/{id}/claim", post(games::claim))
         .route("/games/{id}/analysis", post(games::analyse))
         .route("/games/{id}/live", get(games::live))
+        .route("/words", post(games::unknown_words))
         .route("/matchmaking", get(games::matchmaking))
         .fallback(async || ApiError::NotFound)
         .with_state(state);

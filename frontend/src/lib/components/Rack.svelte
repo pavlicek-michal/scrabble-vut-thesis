@@ -66,12 +66,8 @@
 	<button class="button" onclick={() => ondialog('skip')} disabled={!session.canPlay}>
 		<Icon name="skip" /> Vynechat
 	</button>
-	<button
-		class="button play"
-		onclick={onplay}
-		disabled={!session.canPlay || session.preview === null}
-	>
-		Zahrát{session.preview === null ? '' : ` za ${session.preview}`}
+	<button class="button play" onclick={onplay} disabled={!session.canPlay || !session.playable}>
+		Zahrát{session.attempt && session.playable ? ` za ${session.attempt.points}` : ''}
 	</button>
 </div>
 

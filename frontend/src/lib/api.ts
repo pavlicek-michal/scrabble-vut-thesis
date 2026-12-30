@@ -113,6 +113,8 @@ export const api = {
 	game: (id: string, fetcher: Fetch) => request<Game>(`/games/${id}`, {}, fetcher),
 	startComputerGame: (difficulty: 0 | 1 | 2) => post<Game>('/games', { difficulty }),
 	move: (id: string, action: Action) => post<Game>(`/games/${id}/moves`, action),
+	/** Which of the words aren't in the dictionary. */
+	unknownWords: (words: string[]) => post<string[]>('/words', { words }),
 	/** Wins a game that the opponent left. */
 	claim: (id: string) => post<Game>(`/games/${id}/claim`, {}),
 	analyse: (id: string, moves: number, deep: boolean, signal: AbortSignal) =>
