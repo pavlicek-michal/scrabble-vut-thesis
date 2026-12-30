@@ -9,7 +9,8 @@ use core::f64;
 use std::{
     collections::HashMap,
     fs::File,
-    io::{BufRead, BufReader},
+    io::{self, BufRead, BufReader},
+    path::Path,
 };
 
 use crate::{
@@ -121,8 +122,6 @@ pub fn preprocess_rack_leaves(
         let key = rack_to_string(&info.leave);
         lookup_map.insert(key, (info.times_seen, info.total_average_score));
     }
-    println!("Finished preprocessing rack leaves");
-
     lookup_map
 }
 
@@ -429,7 +428,6 @@ pub fn monte_carlo(
 
     // for each candidate play
     for play in top_plays.iter_mut() {
-        println!("Trying Play X");
         let mut total_score_diff = 0.0;
         let mut simulations_completed = 0;
 
@@ -1096,7 +1094,6 @@ pub fn play_best_play<'a, 'b>(
     p1_local_max_move: &mut usize,
 ) -> MoveType {
     if game_info.letter_bag.is_empty() && game_info.turn == 0 {
-        println!("Scores before minimax: {:?}", game_info.scores);
 
         // Set depth based on remaining tiles (deeper search for fewer tiles)
         let total_tiles_remaining = count_total_tiles(&game_info.racks.0, &game_info.racks.1);
@@ -1106,7 +1103,6 @@ pub fn play_best_play<'a, 'b>(
             7 // Default search depth for larger positions
         };
 
-        println!("Calling minimax with depth {}", depth);
         // Use minimax to find best move
         let (best_move_option, _) = minimax(
             game_info,
@@ -1224,7 +1220,6 @@ pub fn play_best_play<'a, 'b>(
 
             play_move(game_info, &best_play, true);
 
-            println!("Scores: {:?}", game_info.scores);
 
             // if player used all letters, game ends and they get all points from opponent's rack
             if game_info.racks.0.len() == 0 || game_info.racks.1.len() == 0 {
@@ -1325,16 +1320,15 @@ pub fn play_best_play<'a, 'b>(
 
 /**
  * Function to load rack leaves from a file.
- * This function reads the file "rack_leaves.txt" and parses the contents into a vector of RackLeaveInfo structs.
+ * This function reads the file (rack_leaves.txt) and parses the contents into a vector of RackLeaveInfo structs.
  */
-pub fn load_rack_leaves() -> Vec<RackLeaveInfo> {
-    // load rack_leaves from file "rack_leaves.txt"
+pub fn load_rack_leaves(path: &Path) -> io::Result<Vec<RackLeaveInfo>> {
     let mut rack_leave_infos: Vec<RackLeaveInfo> = vec![];
-    let file = File::open("rack_leaves.txt").unwrap();
+    let file = File::open(path)?;
     let reader = BufReader::new(file);
 
     for line in reader.lines() {
-        let line = line.unwrap();
+        let line = line?;
         let parts: Vec<&str> = line.split(';').collect();
         if parts.len() != 3 {
             continue;
@@ -1381,5 +1375,5 @@ pub fn load_rack_leaves() -> Vec<RackLeaveInfo> {
         b_score.cmp(&a_score)
     });
 
-    return rack_leave_infos;
+    Ok(rack_leave_infos)
 }

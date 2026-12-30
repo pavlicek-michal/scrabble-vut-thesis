@@ -1,0 +1,20 @@
+[package]
+name = "skrebl"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+argon2 = "0.6.0"
+axum = { version = "0.8.9", features = ["ws"] }
+mentat = { path = "../mentat" }
+rand = "0.10.5"
+rusqlite = { version = "0.44.0", features = ["bundled", "fallible_uint"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "net", "sync", "signal"] }
+tower-http = { version = "0.7.1", features = ["fs"] }
+tracing = "0.1.45"
+tracing-subscriber = "0.3.24"
+uuid = { version = "1.30.0", features = ["v4"] }

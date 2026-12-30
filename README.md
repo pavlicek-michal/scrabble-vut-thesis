@@ -6,54 +6,34 @@ A comprehensive Scrabble game and analysis platform for the Czech language, deve
 
 This project provides a complete Czech Scrabble gaming ecosystem with three main components:
 
--   **Frontend**: Web-based user interface for playing and analyzing Scrabble games
--   **Backend**: Server for game management, user authentication, and matchmaking
--   **Mentat**: AI engine for move generation and game analysis
+- **Frontend**: Web-based user interface for playing and analyzing Scrabble games
+- **Backend**: Server for game management, user authentication, and matchmaking
+- **Mentat**: AI engine for move generation and game analysis
 
 The platform supports multiplayer online play, single-player against AI, and detailed game analysis.
 
 ## Project Structure
 
-### `/frontend` - SvelteKit Web Interface
+### `/frontend` - SvelteKit web interface
 
-The frontend provides a responsive user interface built with SvelteKit and Svelte 5.
+Single page app in SvelteKit and TypeScript. Words are laid by dragging, tapping or typing. Games
+against the computer, anybody online or a friend with a link, also without registration. The
+analysis shows how much each move lost against the best one.
 
-**Features:**
+### `/backend` - Rust server
 
--   User authentication (login/registration)
--   Interactive game board with drag-and-drop tile placement
--   Real-time multiplayer via WebSockets
--   Computer opponent with various difficulty levels
--   Game analysis tools
--   Responsive design for both desktop and mobile
+One program (axum) that serves the API, WebSockets and the built frontend. It checks every move,
+stores accounts and games in SQLite and calls the engine directly.
 
-### `/backend` - FastAPI Server
+### `/mentat` - Rust AI engine
 
-The backend server handles game logic, user management, and real-time communication.
+A library that finds moves for the computer and the analysis:
 
-**Features:**
-
--   RESTful API with FastAPI
--   WebSocket support for real-time gameplay
--   JWT-based authentication
--   Matchmaking system
--   Game state management
--   Database for user accounts and game history
-
-### `/mentat` - Rust AI Engine
-
-The AI engine (named "mentat") powers computer opponents and game analysis.
-
-**Features:**
-
--   Czech Scrabble dictionary support
--   Efficient word generation using GADDAG algorithm
--   Multiple AI strategies:
-    -   Greedy (score-maximizing) algorithm
-    -   Static analysis for rack leave evaluation
-    -   Monte Carlo simulations
-    -   Minimax with alpha-beta pruning for endgames
--   REST API for integration with the main application
+- Word generation using the GADDAG algorithm
+- Greedy (score-maximizing) algorithm
+- Static analysis with rack leave evaluation
+- Monte Carlo simulations
+- Minimax with alpha-beta pruning for endgames
 
 ### `/dictionary` - Python files for creating a temporary unofficial dictionary
 
@@ -63,38 +43,42 @@ This directory contains Python scripts for generating a temporary unofficial dic
 
 This directory contains Python scripts for analyzing the Czech dictionary and generating statistics about rack leaves.
 
-## Technical Implementation
+## Development
 
--   **Frontend**: SvelteKit, CSS with responsive design
--   **Backend**: Python, FastAPI, SQLite with SQLAlchemy
--   **AI Engine**: Rust, Actix web framework
--   **Communication**: WebSockets for real-time gameplay, HTTP for AI analysis
--   **Rack Evaluation**: Python scripts
-
-## Installation & Setup
-
-### Frontend
+Requires [Rust](https://rustup.rs) and [Node.js](https://nodejs.org) 22 or newer.
 
 ```bash
-cd frontend
-npm install
-npm run dev
+./dev.sh                              # http://localhost:5173
+DICTIONARY=path/to/words.txt ./dev.sh # a different dictionary, one word per line
 ```
 
-### Backend
+Tests:
 
 ```bash
-cd backend
-pip install -r requirements.txt
-python main.py
+cargo test
+cd frontend && npm run check && npm run lint && npm test && npm run test:e2e
 ```
 
-### Mentat AI
+## Deployment
 
 ```bash
-cd mentat
-cargo run -- path/to/dictionary.txt
+(cd frontend && npm ci && npm run build)
+cargo build --release
+./target/release/skrebl
 ```
+
+Everything runs on one address. Put it behind a proxy with HTTPS that sets `X-Forwarded-Proto` and
+forwards WebSockets.
+
+| Variable        | Default                   |                                             |
+| --------------- | ------------------------- | ------------------------------------------- |
+| `ADDRESS`       | `127.0.0.1:8000`          |                                             |
+| `DATABASE`      | `skrebl.db`               | SQLite file, created when missing           |
+| `DICTIONARY`    | `dictionary/combined.dic` | one word per line                           |
+| `RACK_LEAVES`   | `mentat/rack_leaves.txt`  | values of letters kept on the rack          |
+| `CLAIM_SECONDS` | `600`                     | when a game left by the opponent can be won |
+| `FRONTEND`      | `frontend/build`          |                                             |
+| `RUST_LOG`      | `error`                   | `info` logs the start and the address       |
 
 ## Usage
 

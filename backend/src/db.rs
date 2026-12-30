@@ -1,0 +1,600 @@
+//! SQLite storage.
+
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use rusqlite::types::Type;
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+use crate::game::{Game, Move};
+
+/// Each entry upgrades the schema by one version. Never edit an entry that was released.
+const MIGRATIONS: &[&str] = &[
+    "
+    CREATE TABLE users (
+        id            TEXT PRIMARY KEY,
+        nickname      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        email         TEXT UNIQUE COLLATE NOCASE, -- NULL for guests, like the password
+        password_hash TEXT,
+        created_at    INTEGER NOT NULL DEFAULT (unixepoch())
+    ) STRICT;
+
+    CREATE TABLE sessions (
+        token_hash BLOB PRIMARY KEY,
+        user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        expires_at INTEGER NOT NULL
+    ) STRICT;
+
+    CREATE TABLE games (
+        id         TEXT PRIMARY KEY,
+        player1_id TEXT NOT NULL REFERENCES users (id),
+        player2_id TEXT REFERENCES users (id), -- NULL is the computer
+        difficulty INTEGER,
+        score1     INTEGER NOT NULL,
+        score2     INTEGER NOT NULL,
+        rack1      TEXT NOT NULL,
+        rack2      TEXT NOT NULL,
+        bag        TEXT NOT NULL,
+        end        TEXT, -- JSON, NULL while the game is running
+        created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    ) STRICT;
+    CREATE INDEX games_player1 ON games (player1_id);
+    CREATE INDEX games_player2 ON games (player2_id);
+
+    CREATE TABLE moves (
+        game_id TEXT NOT NULL REFERENCES games (id) ON DELETE CASCADE,
+        number  INTEGER NOT NULL,
+        player  INTEGER NOT NULL,
+        rack    TEXT NOT NULL,
+        kind    TEXT NOT NULL, -- JSON
+        PRIMARY KEY (game_id, number)
+    ) STRICT, WITHOUT ROWID;
+",
+    "
+    ALTER TABLE games ADD COLUMN moved_at INTEGER NOT NULL DEFAULT 0; -- the last move or the start
+    UPDATE games SET moved_at = created_at;
+",
+];
+
+const DAY: i64 = 60 * 60 * 24;
+const SESSION_SECONDS: i64 = 90 * DAY;
+
+#[derive(Clone, Debug, Serialize)]
+pub struct User {
+    pub id: String,
+    pub nickname: String,
+    /// Guests play without an email and password until they register.
+    pub email: Option<String>,
+}
+
+impl User {
+    pub fn is_guest(&self) -> bool {
+        self.email.is_none()
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum RegisterError {
+    EmailTaken,
+    NicknameTaken,
+}
+
+/// A game with the data around it.
+pub struct GameRecord {
+    pub game: Game,
+    pub nicknames: [Option<String>; 2],
+    pub created_at: i64,
+    /// Seconds since the last move or the start.
+    pub idle: i64,
+}
+
+pub struct Db(Mutex<Connection>);
+
+type Result<T> = rusqlite::Result<T>;
+
+impl Db {
+    pub fn open(path: &Path) -> Result<Self> {
+        Self::prepare(Connection::open(path)?)
+    }
+
+    #[cfg(test)]
+    pub fn in_memory() -> Self {
+        Self::prepare(Connection::open_in_memory().unwrap()).unwrap()
+    }
+
+    fn prepare(mut connection: Connection) -> Result<Self> {
+        connection.pragma_update(None, "journal_mode", "WAL")?;
+        connection.pragma_update(None, "synchronous", "NORMAL")?;
+        connection.pragma_update(None, "foreign_keys", true)?;
+        let version: usize = connection.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        for (index, migration) in MIGRATIONS.iter().enumerate().skip(version) {
+            let tx = connection.transaction()?;
+            tx.execute_batch(migration)?;
+            tx.pragma_update(None, "user_version", index + 1)?;
+            tx.commit()?;
+        }
+        Ok(Db(Mutex::new(connection)))
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Connection> {
+        // an unfinished transaction is rolled back when dropped, so the connection stays usable
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn create_guest(&self) -> Result<User> {
+        let connection = self.lock();
+        loop {
+            let user = User {
+                id: new_id(),
+                nickname: format!("Host {}", rand::random_range(10_000..1_000_000)),
+                email: None,
+            };
+            let inserted = connection.execute(
+                "INSERT INTO users (id, nickname) VALUES (?, ?) ON CONFLICT DO NOTHING",
+                [&user.id, &user.nickname],
+            )?;
+            if inserted == 1 {
+                return Ok(user);
+            }
+        }
+    }
+
+    /// Creates an account. A guest gets it in place of the temporary one and keeps the games.
+    pub fn register(
+        &self,
+        guest: Option<&User>,
+        nickname: &str,
+        email: &str,
+        password_hash: &str,
+    ) -> Result<std::result::Result<User, RegisterError>> {
+        let mut connection = self.lock();
+        let tx = connection.transaction()?;
+        let id = guest.map_or_else(new_id, |guest| guest.id.clone());
+        let exists = |column: &str, value: &str| {
+            tx.prepare(&format!(
+                "SELECT 1 FROM users WHERE {column} = ? AND id <> ?"
+            ))?
+            .exists([value, &id])
+        };
+        if exists("email", email)? {
+            return Ok(Err(RegisterError::EmailTaken));
+        }
+        if exists("nickname", nickname)? {
+            return Ok(Err(RegisterError::NicknameTaken));
+        }
+        tx.execute(
+            "INSERT INTO users (id, nickname, email, password_hash) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (id) DO UPDATE SET nickname = ?2, email = ?3, password_hash = ?4",
+            params![id, nickname, email, password_hash],
+        )?;
+        tx.commit()?;
+        Ok(Ok(User {
+            id,
+            nickname: nickname.into(),
+            email: Some(email.into()),
+        }))
+    }
+
+    /// Gives the games of a guest to the account that they signed in to.
+    pub fn adopt_games(&self, guest_id: &str, user_id: &str) -> Result<()> {
+        let mut connection = self.lock();
+        let tx = connection.transaction()?;
+        // nobody may end up playing against themselves
+        tx.execute(
+            "UPDATE games SET player1_id = ?2
+             WHERE player1_id = ?1 AND player2_id IS NOT ?2",
+            [guest_id, user_id],
+        )?;
+        tx.execute(
+            "UPDATE games SET player2_id = ?2 WHERE player2_id = ?1 AND player1_id <> ?2",
+            [guest_id, user_id],
+        )?;
+        tx.commit()
+    }
+
+    /// Returns false if somebody else has the nickname.
+    pub fn rename(&self, user_id: &str, nickname: &str) -> Result<bool> {
+        let renamed = self.lock().execute(
+            "UPDATE OR IGNORE users SET nickname = ? WHERE id = ?",
+            [nickname, user_id],
+        )?;
+        Ok(renamed == 1)
+    }
+
+    /// Changes the password and signs the user out everywhere else.
+    pub fn change_password(&self, user_id: &str, hash: &str, session: &[u8]) -> Result<()> {
+        let mut connection = self.lock();
+        let tx = connection.transaction()?;
+        tx.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            [hash, user_id],
+        )?;
+        tx.execute(
+            "DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?",
+            params![user_id, session],
+        )?;
+        tx.commit()
+    }
+
+    /// The user and their password hash.
+    pub fn user_by_email(&self, email: &str) -> Result<Option<(User, String)>> {
+        self.lock()
+            .query_row(
+                "SELECT id, nickname, email, password_hash FROM users WHERE email = ?",
+                [email],
+                |row| Ok((user(row)?, row.get(3)?)),
+            )
+            .optional()
+    }
+
+    pub fn create_session(&self, token_hash: &[u8], user_id: &str) -> Result<()> {
+        let mut connection = self.lock();
+        let tx = connection.transaction()?;
+        if tx.execute("DELETE FROM sessions WHERE expires_at < unixepoch()", [])? > 0 {
+            delete_lost_guests(&tx)?;
+        }
+        tx.execute(
+            "INSERT INTO sessions (token_hash, user_id, expires_at)
+             VALUES (?, ?, unixepoch() + ?)",
+            params![token_hash, user_id, SESSION_SECONDS],
+        )?;
+        tx.commit()
+    }
+
+    /// Prolongs the session if a good part of it has passed. Returns whether it did.
+    pub fn renew_session(&self, token_hash: &[u8]) -> Result<bool> {
+        let renewed = self.lock().execute(
+            "UPDATE sessions SET expires_at = unixepoch() + ?2
+             WHERE token_hash = ?1 AND expires_at < unixepoch() + ?2 - ?3",
+            params![token_hash, SESSION_SECONDS, 7 * DAY],
+        )?;
+        Ok(renewed == 1)
+    }
+
+    pub fn session_user(&self, token_hash: &[u8]) -> Result<Option<User>> {
+        self.lock()
+            .query_row(
+                "SELECT u.id, u.nickname, u.email FROM sessions s JOIN users u ON u.id = s.user_id
+                 WHERE s.token_hash = ? AND s.expires_at >= unixepoch()",
+                [token_hash],
+                user,
+            )
+            .optional()
+    }
+
+    pub fn delete_session(&self, token_hash: &[u8]) -> Result<()> {
+        self.lock()
+            .execute("DELETE FROM sessions WHERE token_hash = ?", [token_hash])?;
+        Ok(())
+    }
+
+    pub fn insert_game(&self, game: &Game) -> Result<()> {
+        self.lock().execute(
+            "INSERT INTO games
+                (id, player1_id, player2_id, difficulty, score1, score2, rack1, rack2, bag,
+                 moved_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, unixepoch())",
+            params![
+                game.id,
+                game.players[0],
+                game.players[1],
+                game.difficulty,
+                game.scores[0],
+                game.scores[1],
+                game.racks[0],
+                game.racks[1],
+                game.bag,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn game(&self, id: &str) -> Result<Option<GameRecord>> {
+        let mut connection = self.lock();
+        load_game(&connection.transaction()?, id)
+    }
+
+    /// Loads the game, lets `change` modify it and saves the result, all as one step. Nothing is
+    /// saved when `change` fails. `None` means that the game doesn't exist.
+    pub fn update_game<T, E>(
+        &self,
+        id: &str,
+        change: impl FnOnce(&mut Game) -> std::result::Result<T, E>,
+    ) -> Result<Option<std::result::Result<T, E>>> {
+        let mut connection = self.lock();
+        let tx = connection.transaction()?;
+        let Some(GameRecord { mut game, .. }) = load_game(&tx, id)? else {
+            return Ok(None);
+        };
+        let saved_moves = game.moves.len();
+        let output = match change(&mut game) {
+            Ok(output) => output,
+            Err(error) => return Ok(Some(Err(error))),
+        };
+        tx.execute(
+            "UPDATE games SET score1 = ?, score2 = ?, rack1 = ?, rack2 = ?, bag = ?, end = ?,
+                    moved_at = unixepoch()
+             WHERE id = ?",
+            params![
+                game.scores[0],
+                game.scores[1],
+                game.racks[0],
+                game.racks[1],
+                game.bag,
+                game.end.map(|end| to_json(&end)).transpose()?,
+                id,
+            ],
+        )?;
+        for (number, mv) in game.moves.iter().enumerate().skip(saved_moves) {
+            tx.execute(
+                "INSERT INTO moves (game_id, number, player, rack, kind) VALUES (?, ?, ?, ?, ?)",
+                params![id, number, mv.player, mv.rack, to_json(&mv.kind)?],
+            )?;
+        }
+        tx.commit()?;
+        Ok(Some(Ok(output)))
+    }
+
+    /// All games of the user, the newest first.
+    pub fn games_of(&self, user_id: &str) -> Result<Vec<GameRecord>> {
+        let mut connection = self.lock();
+        let tx = connection.transaction()?;
+        let ids: Vec<String> = tx
+            .prepare(
+                "SELECT id FROM games WHERE player1_id = ?1 OR player2_id = ?1
+                 ORDER BY created_at DESC, rowid DESC",
+            )?
+            .query_map([user_id], |row| row.get(0))?
+            .collect::<Result<_>>()?;
+        ids.iter()
+            .filter_map(|id| load_game(&tx, id).transpose())
+            .collect()
+    }
+
+    /// The game against another person that the user hasn't finished yet.
+    pub fn running_online_game(&self, user_id: &str) -> Result<Option<String>> {
+        self.lock()
+            .query_row(
+                "SELECT id FROM games
+                 WHERE (player1_id = ?1 OR player2_id = ?1) AND player2_id IS NOT NULL
+                   AND end IS NULL
+                 ORDER BY created_at DESC LIMIT 1",
+                [user_id],
+                |row| row.get(0),
+            )
+            .optional()
+    }
+}
+
+/// Nobody can get back to a guest account without a session. Games with other people stay, they
+/// belong to the other player too.
+fn delete_lost_guests(tx: &Transaction) -> Result<()> {
+    let lost = "SELECT id FROM users u WHERE email IS NULL AND created_at < unixepoch() - 86400
+                AND NOT EXISTS (SELECT 1 FROM sessions WHERE user_id = u.id)";
+    tx.execute(
+        &format!("DELETE FROM games WHERE player2_id IS NULL AND player1_id IN ({lost})"),
+        [],
+    )?;
+    tx.execute(
+        &format!(
+            "DELETE FROM users WHERE id IN ({lost})
+             AND NOT EXISTS (SELECT 1 FROM games WHERE users.id IN (player1_id, player2_id))"
+        ),
+        [],
+    )?;
+    Ok(())
+}
+
+pub fn new_id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+fn user(row: &Row) -> Result<User> {
+    Ok(User {
+        id: row.get(0)?,
+        nickname: row.get(1)?,
+        email: row.get(2)?,
+    })
+}
+
+fn load_game(tx: &Transaction, id: &str) -> Result<Option<GameRecord>> {
+    let record = tx
+        .query_row(
+            "SELECT g.player1_id, g.player2_id, g.difficulty, g.score1, g.score2, g.rack1, g.rack2,
+                    g.bag, g.end, g.created_at, u1.nickname, u2.nickname,
+                    unixepoch() - g.moved_at
+             FROM games g
+             JOIN users u1 ON u1.id = g.player1_id
+             LEFT JOIN users u2 ON u2.id = g.player2_id
+             WHERE g.id = ?",
+            [id],
+            |row| {
+                let end: Option<String> = row.get(8)?;
+                Ok(GameRecord {
+                    game: Game {
+                        id: id.into(),
+                        players: [row.get(0)?, row.get(1)?],
+                        difficulty: row.get(2)?,
+                        scores: [row.get(3)?, row.get(4)?],
+                        racks: [row.get(5)?, row.get(6)?],
+                        bag: row.get(7)?,
+                        moves: vec![],
+                        end: end.map(|json| from_json(8, &json)).transpose()?,
+                    },
+                    created_at: row.get(9)?,
+                    nicknames: [row.get(10)?, row.get(11)?],
+                    idle: row.get(12)?,
+                })
+            },
+        )
+        .optional()?;
+    let Some(mut record) = record else {
+        return Ok(None);
+    };
+    record.game.moves = tx
+        .prepare_cached("SELECT player, rack, kind FROM moves WHERE game_id = ? ORDER BY number")?
+        .query_map([id], |row| {
+            let kind: String = row.get(2)?;
+            Ok(Move {
+                player: row.get(0)?,
+                rack: row.get(1)?,
+                kind: from_json(2, &kind)?,
+            })
+        })?
+        .collect::<Result<_>>()?;
+    Ok(Some(record))
+}
+
+fn to_json(value: &impl Serialize) -> Result<String> {
+    serde_json::to_string(value).map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))
+}
+
+fn from_json<T: DeserializeOwned>(column: usize, json: &str) -> Result<T> {
+    serde_json::from_str(json)
+        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(column, Type::Text, e.into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::{Action, MoveError};
+
+    fn db_with_user() -> (Db, User) {
+        let db = Db::in_memory();
+        db.register(None, "Jan", "jan@novak.cz", "hash")
+            .unwrap()
+            .unwrap();
+        let (user, _) = db.user_by_email("jan@novak.cz").unwrap().unwrap();
+        (db, user)
+    }
+
+    #[test]
+    fn guests_keep_their_games() {
+        let db = Db::in_memory();
+        let start = |user: &User| {
+            let game = Game::new(new_id(), [Some(user.id.clone()), None], Some(0));
+            db.insert_game(&game).unwrap();
+        };
+        let guest = db.create_guest().unwrap();
+        start(&guest);
+        let user = db.register(Some(&guest), "Jan", "jan@novak.cz", "hash");
+        let user = user.unwrap().unwrap();
+        assert_eq!(user.id, guest.id);
+        assert_eq!(db.games_of(&user.id).unwrap().len(), 1);
+
+        // signing in to an existing account
+        let other = db.create_guest().unwrap();
+        start(&other);
+        db.adopt_games(&other.id, &user.id).unwrap();
+        assert_eq!(db.games_of(&user.id).unwrap().len(), 2);
+
+        assert!(!db.rename(&other.id, "JAN").unwrap());
+        assert!(db.rename(&user.id, "jan").unwrap());
+    }
+
+    #[test]
+    fn nickname_and_email_are_unique_regardless_of_case() {
+        let (db, _) = db_with_user();
+        let register = |nick, email| db.register(None, nick, email, "x").unwrap().map(|_| ());
+        assert_eq!(
+            register("Petr", "JAN@novak.cz"),
+            Err(RegisterError::EmailTaken)
+        );
+        assert_eq!(
+            register("jan", "petr@novak.cz"),
+            Err(RegisterError::NicknameTaken)
+        );
+        assert_eq!(register("Petr", "petr@novak.cz"), Ok(()));
+    }
+
+    #[test]
+    fn sessions_can_be_ended() {
+        let (db, user) = db_with_user();
+        db.create_session(b"token", &user.id).unwrap();
+        assert_eq!(db.session_user(b"token").unwrap().unwrap().id, user.id);
+        assert!(db.session_user(b"other").unwrap().is_none());
+        db.delete_session(b"token").unwrap();
+        assert!(db.session_user(b"token").unwrap().is_none());
+    }
+
+    #[test]
+    fn sessions_are_renewed_after_a_week() {
+        let (db, user) = db_with_user();
+        db.create_session(b"token", &user.id).unwrap();
+        assert!(!db.renew_session(b"token").unwrap());
+        let age = "UPDATE sessions SET expires_at = expires_at - 86400 * 8";
+        db.lock().execute(age, []).unwrap();
+        assert!(db.renew_session(b"token").unwrap());
+        assert!(!db.renew_session(b"token").unwrap());
+        assert!(!db.renew_session(b"other").unwrap());
+    }
+
+    #[test]
+    fn lost_guests_are_deleted() {
+        let (db, user) = db_with_user();
+        let guests: Vec<User> = (0..4).map(|_| db.create_guest().unwrap()).collect();
+        let start = |players: [Option<&User>; 2]| {
+            let players = players.map(|user| user.map(|user| user.id.clone()));
+            db.insert_game(&Game::new(new_id(), players, None)).unwrap();
+        };
+        start([Some(&guests[0]), None]);
+        start([Some(&guests[1]), None]);
+        start([Some(&user), Some(&guests[1])]);
+        start([Some(&guests[2]), None]);
+        let age = "UPDATE users SET created_at = created_at - 86400 * 100 WHERE id <> ?";
+        db.lock().execute(age, [&guests[3].id]).unwrap();
+        for (guest, expires) in [(&guests[0], 0), (&guests[1], 0), (&guests[2], i64::MAX)] {
+            let add = "INSERT INTO sessions VALUES (?, ?, ?)";
+            let session = params![guest.id.as_bytes(), guest.id, expires];
+            db.lock().execute(add, session).unwrap();
+        }
+        db.create_session(b"token", &user.id).unwrap();
+
+        // the first is gone, the second only lost the game against the computer, the third still
+        // has a session and the last one has just come
+        let exists = |guest: &User| {
+            let find = "SELECT 1 FROM users WHERE id = ?";
+            db.lock().prepare(find).unwrap().exists([&guest.id])
+        };
+        let exist: Vec<bool> = guests.iter().map(|guest| exists(guest).unwrap()).collect();
+        assert_eq!(exist, [false, true, true, true]);
+        let games = |user: &User| db.games_of(&user.id).unwrap().len();
+        assert_eq!(guests.iter().map(games).collect::<Vec<_>>(), [0, 1, 1, 0]);
+        assert_eq!(games(&user), 1);
+    }
+
+    #[test]
+    fn games_survive_saving() {
+        let (db, user) = db_with_user();
+        let game = Game::new(new_id(), [Some(user.id.clone()), None], Some(1));
+        db.insert_game(&game).unwrap();
+
+        let letters: String = game.racks[0].chars().take(2).collect();
+        for (player, action) in [(0, Action::Exchange { letters }), (1, Action::Pass)] {
+            let saved = db.update_game(&game.id, |g| {
+                g.apply(player, action, |_| true).map(|()| format!("{g:?}"))
+            });
+            let loaded = db.game(&game.id).unwrap().unwrap().game;
+            assert_eq!(saved.unwrap().unwrap().unwrap(), format!("{loaded:?}"));
+        }
+        // a refused move isn't saved
+        let refused = db.update_game(&game.id, |g| g.apply(1, Action::Pass, |_| true));
+        assert_eq!(refused.unwrap(), Some(Err(MoveError::NotYourTurn)));
+        assert_eq!(db.game(&game.id).unwrap().unwrap().game.moves.len(), 2);
+
+        let end = db.update_game(&game.id, |g| {
+            g.apply(0, Action::Resign, |_| true).map(|()| g.end)
+        });
+        assert_eq!(
+            end.unwrap().unwrap().unwrap(),
+            db.games_of(&user.id).unwrap()[0].game.end
+        );
+        assert!(
+            db.update_game("missing", |_| Ok::<_, ()>(()))
+                .unwrap()
+                .is_none()
+        );
+    }
+}

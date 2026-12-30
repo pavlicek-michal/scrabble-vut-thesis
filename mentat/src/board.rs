@@ -17,7 +17,7 @@ type Board = [[Tile; GRID_SIZE]; GRID_SIZE];
 // multiplier board struct: 2D array of multiplier tiles
 #[derive(Clone, Debug)]
 pub struct MultiplierBoard {
-    grid: [[MultiplierTile; GRID_SIZE]; GRID_SIZE],
+    pub grid: [[MultiplierTile; GRID_SIZE]; GRID_SIZE],
 }
 
 // multiplier tile enum

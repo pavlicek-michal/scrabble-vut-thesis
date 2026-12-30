@@ -10,13 +10,16 @@ pub mod board;
 pub mod char_utils;
 pub mod dawg;
 pub mod dictionary;
+pub mod engine;
 pub mod gaddag;
 pub mod notation;
 pub mod simulation;
 pub mod trie;
 
 use std::collections::HashMap;
-use std::fs::{self};
+use std::fs;
+use std::io;
+use std::path::Path;
 
 use serde::Serialize;
 
@@ -53,38 +56,14 @@ type Rack = HashMap<char, usize>;
  * The function reads the file, creates a GADDAG data structure, and inserts each word into it.
  * Returns the populated Dictionary.
  */
-pub fn load_dictionary(path: &str) -> Dictionary {
-    println!("Path to dictionary: {}", path);
-    let dict_file = fs::read_to_string(path).unwrap();
+pub fn load_dictionary(path: &Path) -> io::Result<Dictionary> {
+    let dict_file = fs::read_to_string(path)?;
     let mut dict = Dictionary::gaddag();
 
-    let mut i = 0;
     for word in dict_file.lines() {
-        if i % 10000 == 0 {
-            println!("Loaded {} words", i);
-        }
-        i += 1;
         let word = word.to_uppercase();
         dict.insert(word.as_str());
     }
 
-    dict
-}
-
-#[derive(Debug)]
-pub struct Config {
-    pub dict_path: String,
-}
-
-impl Config {
-    pub fn build(mut args: impl Iterator<Item = String>) -> Result<Config, &'static str> {
-        args.next();
-
-        let dict_path = match args.next() {
-            Some(arg) => arg,
-            None => return Err("Didn't get a dict file path"),
-        };
-
-        Ok(Config { dict_path })
-    }
+    Ok(dict)
 }

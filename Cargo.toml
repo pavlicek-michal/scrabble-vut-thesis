@@ -1,0 +1,8 @@
+[workspace]
+resolver = "3"
+members = ["backend", "mentat"]
+default-members = ["backend"]
+
+# The move generator is far too slow without optimisations, even for development.
+[profile.dev.package.mentat]
+opt-level = 3

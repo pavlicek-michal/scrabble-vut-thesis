@@ -1,0 +1,98 @@
+//! Server of Skrebl.cz: accounts, games, the computer opponent and the built frontend.
+
+mod auth;
+mod db;
+mod error;
+mod game;
+mod games;
+mod limits;
+mod view;
+
+use std::env;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use anyhow::Context;
+use axum::Router;
+use axum::routing::{get, post};
+use mentat::engine::Engine;
+use tower_http::services::{ServeDir, ServeFile};
+
+use crate::db::Db;
+use crate::error::ApiError;
+use crate::games::Live;
+use crate::limits::Limits;
+
+#[derive(Clone)]
+pub struct AppState {
+    db: Arc<Db>,
+    engine: Arc<Engine>,
+    live: Arc<Live>,
+    limits: Arc<Limits>,
+}
+
+/// Paths are relative to the root of the repository, where the server is started.
+fn path(variable: &str, default: &str) -> PathBuf {
+    env::var_os(variable).map_or_else(|| default.into(), PathBuf::from)
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt::init();
+
+    let database = path("DATABASE", "skrebl.db");
+    let db = Db::open(&database).with_context(|| format!("opening {}", database.display()))?;
+
+    let dictionary = path("DICTIONARY", "dictionary/combined.dic");
+    let rack_leaves = path("RACK_LEAVES", "mentat/rack_leaves.txt");
+    tracing::info!("loading {}", dictionary.display());
+    let engine = Engine::load(&dictionary, &rack_leaves).with_context(|| {
+        format!(
+            "loading {} and {}",
+            dictionary.display(),
+            rack_leaves.display()
+        )
+    })?;
+
+    let app = router(AppState {
+        db: Arc::new(db),
+        engine: Arc::new(engine),
+        live: Arc::new(Live::new()),
+        limits: Arc::default(),
+    });
+    let address = env::var("ADDRESS").unwrap_or_else(|_| "127.0.0.1:8000".into());
+    let listener = tokio::net::TcpListener::bind(&address)
+        .await
+        .with_context(|| format!("listening on {address}"))?;
+    tracing::info!("listening on http://{address}");
+    let app = app.into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, app).await?;
+    Ok(())
+}
+
+fn router(state: AppState) -> Router {
+    let api = Router::new()
+        .route("/register", post(auth::register))
+        .route("/login", post(auth::login))
+        .route("/logout", post(auth::logout))
+        .route("/guest", post(auth::guest))
+        .route("/me", get(auth::me).patch(auth::rename))
+        .route("/me/password", post(auth::change_password))
+        .route("/games", get(games::list).post(games::create))
+        .route("/games/{id}", get(games::get))
+        .route("/games/{id}/moves", post(games::make_move))
+        .route("/games/{id}/claim", post(games::claim))
+        .route("/games/{id}/analysis", post(games::analyse))
+        .route("/games/{id}/live", get(games::live))
+        .route("/matchmaking", get(games::matchmaking))
+        .fallback(async || ApiError::NotFound)
+        .with_state(state);
+
+    // the frontend decides what to show for paths that aren't files
+    let frontend = path("FRONTEND", "frontend/build");
+    let index = ServeFile::new(frontend.join("index.html"));
+    Router::new()
+        .nest("/api", api)
+        .fallback_service(ServeDir::new(frontend).fallback(index))
+}

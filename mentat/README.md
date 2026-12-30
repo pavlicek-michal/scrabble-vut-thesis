@@ -1,8 +1,6 @@
 # Skrebl.cz mentat AI engine
 
-A Scrabble AI engine written in Rust, designed as part of a Bachelor's thesis at VUT Brno. It provides an intelligent game-playing engine for Czech Scrabble with HTTP API support.
-
-Upon running the server, there is a documentation available at `http://localhost:8080/` that provides detailed information about the API endpoints and their usage.
+A Scrabble AI engine written in Rust, designed as part of a Bachelor's thesis at VUT Brno. It is a library used by the server in `../backend`.
 
 ## Features
 
@@ -13,12 +11,12 @@ Upon running the server, there is a documentation available at `http://localhost
     -   Static analysis for rack leave evaluation
     -   Monte Carlo simulations
     -   Minimax with alpha-beta pruning (experimental)
--   **REST API**: Actix web service for move generation and dictionary validation
 
 ## Architecture
 
 The project consists of several key modules:
 
+-   **engine.rs**: Entry point: the `Engine` with a dictionary, a `Position` and a `Strategy`
 -   **board.rs**: Game board implementation with multiplier tiles
 -   **dictionary.rs**: Word dictionary with GADDAG support
 -   **gaddag.rs**: Generative Acyclic Word Graph data structure for word generation
@@ -26,79 +24,14 @@ The project consists of several key modules:
 -   **notation.rs**: Game notation parsing
 -   **char_utils.rs**: Character utilities
 
-## API Endpoints
+## Usage
 
-### POST /find_moves
-
-Generates valid Scrabble moves for a given board state.
-
-**Request:**
-
-```json
-{
-    "board": [[".", ".", "P", "L", "A", "Y", ".", "..."]],
-    "rack": { "A": 2, "C": 1, "E": 1, "S": 1, "T": 1, "R": 1 },
-    "num_moves": 5,
-    "version": 1 // 0 for greedy, 1 for static analysis
-}
+```rust
+let engine = Engine::load(Path::new("dictionary.txt"), Path::new("rack_leaves.txt"))?;
+let plays = engine.find_moves(&position, Strategy::Static, 20); // best first
 ```
 
-**Response:**
-
-```json
-{
-    "valid_moves": [
-        {
-            "word": "MASTERS",
-            "position": [7, 8],
-            "score": 18,
-            "value": 20.5,
-            "direction": "Horizontal",
-            "joker_positions": [],
-            "rack_leave": { "E": 1 },
-            "bingo": false,
-            "player": 0
-        }
-    ],
-    "num_moves": 5,
-    "message": "Moves generated successfully."
-}
-```
-
-### POST /dictionary
-
-Validates words against the dictionary.
-
-**Request:**
-
-```json
-{
-    "words": ["VALID", "INVALID"]
-}
-```
-
-**Response:**
-
-```json
-{
-    "invalid_words": ["INVALID"],
-    "message": "Found 1 invalid words."
-}
-```
-
-## Installation & Setup
-
-1. **Install Rust**: Make sure you have Rust installed on your system.
-
-2. **Create Dictionary File**: Place your Czech dictionary file at the specified path.
-
-3. **Run the server**:
-
-```bash
-cargo run -- path/to/dictionary.txt
-```
-
-The server will start on `localhost:8080` by default.
+`Strategy` is `Greedy`, `Static` or `Deep` (Monte Carlo, minimax once the bag is empty).
 
 ## Game Strategy
 
@@ -115,12 +48,6 @@ The AI employs multiple strategies:
 3. **Monte Carlo Simulation**: Simulates multiple game scenarios 2-ply ahead to evaluate potential moves.
 
 4. **Minimax**: Recursive game tree search for endgame situations with Alpha-Beta pruning.
-
-## Build
-
-```bash
-cargo build --release
-```
 
 ## Project Information
 
