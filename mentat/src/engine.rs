@@ -1,218 +1,443 @@
-/*
- * Mentat - A Scrabble AI
- * Created as a part of Bachelor's thesis at VUT Brno
- * Author: Michal Pavlíček xpavlim00
- * Description: Entry point of the engine. Loads the data and picks the strategy for a position.
- */
+//! Entry point of the engine: loads the dictionary and finds the best moves in a position.
 
-use std::collections::HashMap;
 use std::io;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
-use crate::board::{create_multiplier_board, MultiplierBoard, ScrabbleBoard, GRID_SIZE};
-use crate::dictionary::Dictionary;
-use crate::simulation::{
-    count_total_tiles, get_all_plays, load_rack_leaves, minimax, monte_carlo,
-    preprocess_rack_leaves, static_analysis, GameState,
-};
-use crate::{load_dictionary, ScrabblePlay};
+use crate::board::{Board, EMPTY, SIZE};
+use crate::endgame::Endgame;
+use crate::leaves::LeaveModel;
+use crate::letters::{JOKER_FLAG, LETTERS, index_of};
+use crate::lexicon::Lexicon;
+use crate::moves::{self, Move};
+use crate::outlook::Outlook;
+use crate::rack::{RACK_SIZE, Rack};
+use crate::simulate::Simulation;
+use crate::state::{self, Action};
+
+/// Words and exchanges that are simulated.
+const SIMULATED_WORDS: usize = 24;
+const SIMULATED_EXCHANGES: usize = 4;
+/// In the endgame values of moves worse than this are only estimated.
+const ENDGAME_MARGIN: i32 = 12;
 
 /// How much effort the engine puts into choosing a move.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Strategy {
     /// The highest scoring move.
     Greedy,
-    /// Score adjusted by the value of the letters left on the rack.
+    /// Points and the value of the letters left on the rack.
     Static,
-    /// Monte Carlo simulations, alpha-beta once the bag is empty.
+    /// Simulations, and an exact search once the bag is empty.
     Deep,
 }
 
-/// A position to analyse, seen by the player on turn.
+/// What the player on turn sees.
+#[derive(Clone, Debug)]
 pub struct Position {
     /// Letters on the board: '.' is an empty square, a lowercase letter is a joker.
-    pub board: [[char; GRID_SIZE]; GRID_SIZE],
-    /// Letters on the rack, '*' is a joker.
+    pub board: [[char; SIZE]; SIZE],
+    /// '*' is a joker.
     pub rack: String,
-    /// Letters in the bag.
-    pub letter_bag: String,
+    /// Letters in the bag and on the opponent's rack.
+    pub unseen: String,
+    /// Points of the player on turn minus the opponent's.
+    pub lead: i32,
+    /// Turns in a row without a word before this one.
+    pub scoreless: u8,
 }
 
-/// The loaded dictionary and rack statistics. Loading is slow and memory hungry, so share one.
+/// Limits of a deep search.
+#[derive(Clone, Copy, Debug)]
+pub struct Effort {
+    pub time: Duration,
+    pub threads: usize,
+    /// Tries of each candidate in a simulation.
+    pub tries: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tile {
+    pub row: usize,
+    pub col: usize,
+    /// Uppercase; for a joker the letter it stands for.
+    pub letter: char,
+    pub joker: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Choice {
+    Play(Vec<Tile>),
+    Exchange(String),
+    Pass,
+}
+
+impl Choice {
+    /// The order of tiles and letters doesn't matter.
+    pub fn is_same(&self, other: &Choice) -> bool {
+        match (self, other) {
+            (Choice::Play(a), Choice::Play(b)) => {
+                a.len() == b.len() && a.iter().all(|tile| b.contains(tile))
+            }
+            (Choice::Exchange(a), Choice::Exchange(b)) => Rack::parse(a) == Rack::parse(b),
+            (Choice::Pass, Choice::Pass) => true,
+            _ => false,
+        }
+    }
+}
+
+/// How was the value found?
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Method {
+    /// Points and the value of the letters that stay.
+    Static,
+    /// Average of random continuations.
+    Simulation,
+    /// The best play of both players was computed till the end of the game.
+    Exact,
+    /// The end of the game, but there wasn't time to search everything.
+    Search,
+}
+
+#[derive(Clone, Debug)]
+pub struct Candidate {
+    pub choice: Choice,
+    pub score: i32,
+    /// In points. Only values found by the same method can be compared.
+    pub value: f64,
+    /// Chance to win from 0 to 1.
+    pub chance: Option<f64>,
+    pub method: Method,
+    /// Letters that stay on the rack.
+    pub leave: String,
+}
+
+/// The loaded dictionary and what the engine learnt. Share one.
 pub struct Engine {
-    dictionary: Dictionary,
-    multipliers: MultiplierBoard,
-    rack_leaves: HashMap<String, (usize, usize)>,
+    lexicon: Lexicon,
+    model: LeaveModel,
+    outlook: Outlook,
+}
+
+/// A position in the form that searches use.
+struct Table {
+    board: Board,
+    rack: Rack,
+    unseen: Vec<u8>,
+    /// Letters in the bag.
+    bag: usize,
 }
 
 impl Engine {
-    pub fn load(dictionary: &Path, rack_leaves: &Path) -> io::Result<Self> {
-        Ok(Engine {
-            dictionary: load_dictionary(dictionary)?,
-            multipliers: create_multiplier_board(),
-            rack_leaves: preprocess_rack_leaves(&load_rack_leaves(rack_leaves)?),
-        })
+    pub fn load(dictionary: &Path) -> io::Result<Self> {
+        Ok(Self::from_words(
+            std::fs::read_to_string(dictionary)?.lines(),
+        ))
     }
 
-    /// Creates an engine from a word list, without rack statistics.
     pub fn from_words<'a>(words: impl IntoIterator<Item = &'a str>) -> Self {
-        let mut dictionary = Dictionary::gaddag();
-        for word in words {
-            dictionary.insert(&word.to_uppercase());
-        }
+        let model = LeaveModel::from_bytes(include_bytes!("../data/leaves.bin"));
+        let outlook = Outlook::from_bytes(include_bytes!("../data/outlook.bin"));
         Engine {
-            dictionary,
-            multipliers: create_multiplier_board(),
-            rack_leaves: HashMap::new(),
+            lexicon: Lexicon::new(words),
+            model: model.expect("data/leaves.bin is made by the train program"),
+            outlook: outlook.expect("data/outlook.bin is made by the train program"),
         }
+    }
+
+    pub fn lexicon(&self) -> &Lexicon {
+        &self.lexicon
     }
 
     pub fn contains(&self, word: &str) -> bool {
-        self.dictionary.contains(&word.to_uppercase())
+        self.lexicon.contains(word)
     }
 
-    /// Returns at most `limit` moves, the best one first.
-    pub fn find_moves(
+    /// Everything that is worth considering, the best first. `played` is always included in a
+    /// deep search, so that it can be compared with the best one.
+    pub fn find(
         &self,
         position: &Position,
         strategy: Strategy,
-        limit: usize,
-    ) -> Vec<ScrabblePlay> {
-        let mut board = ScrabbleBoard::new(&self.dictionary, &self.multipliers);
-        for (row, line) in position.board.iter().enumerate() {
-            for (col, &letter) in line.iter().enumerate() {
-                if letter != '.' {
-                    board.place_tile((row, col), letter).unwrap();
-                }
-            }
-        }
+        effort: Effort,
+        played: Option<&Choice>,
+    ) -> Vec<Candidate> {
+        let deadline = Instant::now() + effort.time;
+        let table = self.table(position);
+        let opponent = if table.bag == 0 {
+            table.unseen.iter().copied().collect::<Rack>()
+        } else {
+            Rack::default()
+        };
+        let leaves = state::leaves(&self.model, &table.rack, table.bag, opponent.points());
 
-        let mut rack: HashMap<char, usize> = HashMap::new();
-        for letter in position.rack.chars() {
-            *rack.entry(letter).or_insert(0) += 1;
-        }
-
-        let mut game = GameState::new(
-            &self.dictionary,
-            board,
-            (rack.clone(), rack),
-            (0, 0),
-            0,
-            self.rack_leaves.clone(),
+        let mut plays: Vec<Move> = vec![];
+        moves::find(
+            &self.lexicon,
+            &table.board,
+            &table.rack,
+            &leaves,
+            &mut plays,
         );
-        game.letter_bag = position.letter_bag.chars().collect();
+        if strategy == Strategy::Greedy {
+            plays
+                .iter_mut()
+                .for_each(|play| play.equity = f32::from(play.score));
+        }
+        let mut found: Vec<(Action, f32)> = plays
+            .into_iter()
+            .map(|play| (Action::Play(play), play.equity))
+            .collect();
+        if strategy != Strategy::Greedy {
+            found.extend(
+                state::exchanges(&table.rack, &leaves, table.bag)
+                    .map(|(letters, value)| (Action::Exchange(letters), value)),
+            );
+        }
+        if table.bag == 0 && strategy != Strategy::Greedy {
+            found.push((Action::Pass, -8.0 - 2.0 * table.rack.points() as f32));
+        } else if found.is_empty() || matches!(played, Some(Choice::Pass)) {
+            // giving up a turn can't be better than getting new letters
+            let exchange = state::best_exchange(&table.rack, &leaves, table.bag);
+            let value = exchange.map_or(0.0, |(_, value)| value.min(0.0));
+            found.push((Action::Pass, value));
+        }
+        found.sort_by(|a, b| b.1.total_cmp(&a.1));
 
-        let mut plays = get_all_plays(&mut game);
+        let is_played = |action: &Action| played.is_some_and(|p| p.is_same(&choice(action)));
+        if strategy != Strategy::Deep || table.bag > 0 && found.len() == 1 {
+            return found
+                .iter()
+                .map(|(action, value)| Candidate {
+                    value: f64::from(*value),
+                    ..candidate(&table, action, Method::Static)
+                })
+                .collect();
+        }
 
-        match strategy {
-            Strategy::Greedy => plays.sort_by(|a, b| b.score.cmp(&a.score)),
-            Strategy::Static => {
-                static_analysis(&mut game, &mut plays);
-                plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
+        let mut words = 0;
+        let mut exchanges = 0;
+        let mut actions: Vec<Action> = found.into_iter().map(|(action, _)| action).collect();
+        // the played one goes first, there it always gets a precise value
+        let first = actions.iter().position(is_played);
+        if let Some(first) = first {
+            actions[..=first].rotate_right(1);
+        }
+        let keep = usize::from(first.is_some());
+
+        if table.bag == 0 {
+            let endgame = Endgame {
+                lexicon: &self.lexicon,
+                board: &table.board,
+                racks: [table.rack, opponent],
+                // the next pass ends the game
+                passed: position.scoreless >= 3,
+                deadline,
+                threads: effort.threads,
+            };
+            // a limit isn't a value to show, so less interesting moves are left out
+            let margin = if played.is_some() { ENDGAME_MARGIN } else { 0 };
+            let (solved, complete) = endgame.solve(&actions, keep, margin);
+            let mut result: Vec<Candidate> = actions
+                .iter()
+                .zip(solved)
+                .filter(|(_, solved)| !solved.is_limit)
+                .map(|(action, solved)| Candidate {
+                    value: f64::from(solved.value),
+                    chance: Some(match (position.lead + solved.value).signum() {
+                        1 => 1.0,
+                        0 => 0.5,
+                        _ => 0.0,
+                    }),
+                    ..candidate(
+                        &table,
+                        action,
+                        if complete {
+                            Method::Exact
+                        } else {
+                            Method::Search
+                        },
+                    )
+                })
+                .collect();
+            result.sort_by(|a, b| b.value.total_cmp(&a.value));
+            return result;
+        }
+
+        let mut index = 0;
+        actions.retain(|action| {
+            index += 1;
+            let (count, limit) = match action {
+                Action::Play(_) => (&mut words, SIMULATED_WORDS),
+                _ => (&mut exchanges, SIMULATED_EXCHANGES),
+            };
+            *count += 1;
+            index <= keep || *count <= limit
+        });
+        let simulation = Simulation {
+            lexicon: &self.lexicon,
+            model: &self.model,
+            outlook: &self.outlook,
+            board: &table.board,
+            rack: table.rack,
+            unseen: &table.unseen,
+            lead: position.lead,
+            scoreless: position.scoreless,
+            deadline,
+            threads: effort.threads,
+            tries: effort.tries,
+        };
+        let outcomes = simulation.run(&actions, keep);
+        let mut result: Vec<Candidate> = actions
+            .iter()
+            .zip(outcomes)
+            .map(|(action, outcome)| Candidate {
+                value: outcome.points,
+                chance: Some(outcome.chance),
+                ..candidate(&table, action, Method::Simulation)
+            })
+            .collect();
+        result.sort_by(|a, b| b.value.total_cmp(&a.value));
+        result
+    }
+
+    fn table(&self, position: &Position) -> Table {
+        let mut tiles = [EMPTY; SIZE * SIZE];
+        for (square, &letter) in position.board.iter().flatten().enumerate() {
+            let upper = letter.to_uppercase().next().unwrap_or(letter);
+            if let Some(index) = index_of(upper) {
+                tiles[square] = index | if letter.is_lowercase() { JOKER_FLAG } else { 0 };
             }
-            Strategy::Deep if game.letter_bag.is_empty() => {
-                let mut moves = alpha_beta_analysis(&mut game);
-                moves.sort_by(|a, b| b.1.cmp(&a.1));
-                plays = moves
-                    .into_iter()
-                    .map(|(mut play, value)| {
-                        play.value = -1.0; // signals alpha-beta instead of Monte Carlo
-                        play.monte_carlo_value = value as f64;
-                        play
-                    })
-                    .collect();
-            }
-            Strategy::Deep => {
-                static_analysis(&mut game, &mut plays);
-                monte_carlo_analysis(&mut game, &mut plays);
-                // simulated moves first, the rest by their static value
-                plays.sort_by(|a, b| {
-                    match (a.monte_carlo_value != 0.0, b.monte_carlo_value != 0.0) {
-                        (true, true) => b
-                            .monte_carlo_value
-                            .partial_cmp(&a.monte_carlo_value)
-                            .unwrap(),
-                        (true, false) => std::cmp::Ordering::Less,
-                        (false, true) => std::cmp::Ordering::Greater,
-                        (false, false) => b.value.partial_cmp(&a.value).unwrap(),
+        }
+        let unseen: Vec<u8> = position.unseen.chars().filter_map(index_of).collect();
+        Table {
+            board: Board::new(&self.lexicon, &tiles),
+            rack: Rack::parse(&position.rack),
+            bag: unseen.len().saturating_sub(RACK_SIZE),
+            unseen,
+        }
+    }
+}
+
+fn candidate(table: &Table, action: &Action, method: Method) -> Candidate {
+    let mut leave = table.rack;
+    let mut score = 0;
+    match action {
+        Action::Play(play) => {
+            state::take(&mut leave, play);
+            score = i32::from(play.score);
+        }
+        Action::Exchange(letters) => letters.tiles().for_each(|tile| leave.remove(tile)),
+        Action::Pass => {}
+    }
+    Candidate {
+        choice: choice(action),
+        score,
+        value: 0.0,
+        chance: None,
+        method,
+        leave: leave.to_string(),
+    }
+}
+
+fn choice(action: &Action) -> Choice {
+    match action {
+        Action::Play(play) => Choice::Play(
+            play.placed()
+                .map(|(position, tile)| {
+                    let line = play.line as usize;
+                    let (row, col) = if play.vertical {
+                        (position, line)
+                    } else {
+                        (line, position)
+                    };
+                    Tile {
+                        row,
+                        col,
+                        letter: LETTERS[(tile & !JOKER_FLAG) as usize],
+                        joker: tile & JOKER_FLAG != 0,
                     }
-                });
-            }
-        }
-
-        plays.truncate(limit);
-        plays
+                })
+                .collect(),
+        ),
+        Action::Exchange(letters) => Choice::Exchange(letters.to_string()),
+        Action::Pass => Choice::Pass,
     }
 }
 
-/**
- * Function to analyze the game state and find the best moves.
- * @param game_info: The current game state.
- * @param plays: The list of all possible plays.
- *
- * For simplicity and time matters only takes into consideration 3 moves and does 250 simulations per move
- */
-fn monte_carlo_analysis(game_info: &mut GameState, plays: &mut Vec<ScrabblePlay>) {
-    let mut top_plays = Vec::new();
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    plays.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap());
-    // plays.sort_by(|a, b| b.score.cmp(&a.score));
-
-    // clone best play
-    if plays.len() > 0 {
-        if plays[0].score == 0 {
-            return;
-        }
-        top_plays.push(plays[0].clone());
-        if plays.len() > 1 {
-            top_plays.push(plays[1].clone());
-        }
-        if plays.len() > 2 {
-            top_plays.push(plays[2].clone());
-        }
-        if plays.len() > 3 {
-            top_plays.push(plays[3].clone());
-        }
-        if plays.len() > 4 {
-            top_plays.push(plays[4].clone());
-        }
-        // remove those plays from plays
-        for i in 0..5 {
-            if plays.len() > i {
-                plays.remove(0);
-            }
-        }
-
-        let _top_play = monte_carlo(game_info, &mut top_plays, 250);
-
-        // add each top_play to the beginning of plays
-        for play in &top_plays {
-            // check if play is already in plays
-            plays.insert(0, play.clone());
-        }
-    }
-}
-
-fn alpha_beta_analysis(game_info: &mut GameState) -> Vec<(ScrabblePlay, isize)> {
-    // Set depth based on remaining tiles (deeper search for fewer tiles)
-    let total_tiles_remaining = count_total_tiles(&game_info.racks.0, &game_info.racks.1);
-    let depth = if total_tiles_remaining <= 7 {
-        total_tiles_remaining + 1 // Search to end of game
-    } else {
-        7 // Default search depth for larger positions
+    const EFFORT: Effort = Effort {
+        time: Duration::from_secs(20),
+        threads: 2,
+        tries: 120,
     };
 
-    // Use minimax to find best move
-    let mut minimax_moves = vec![];
-    minimax(
-        game_info,
-        depth,
-        isize::MIN,
-        isize::MAX,
-        game_info.turn == 0,
-        true,
-        &mut minimax_moves,
-    );
+    fn engine() -> Engine {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../dictionary/combined.dic");
+        let words = std::fs::read_to_string(path).expect("the dictionary is in the repository");
+        Engine::from_words(words.lines().filter(|word| word.chars().count() <= 8))
+    }
 
-    minimax_moves
+    fn position(rack: &str, unseen: &str, words: &[(usize, usize, &str)]) -> Position {
+        let mut board = [['.'; SIZE]; SIZE];
+        for &(row, col, word) in words {
+            for (i, letter) in word.chars().enumerate() {
+                board[row][col + i] = letter;
+            }
+        }
+        Position {
+            board,
+            rack: rack.into(),
+            unseen: unseen.into(),
+            lead: 0,
+            scoreless: 0,
+        }
+    }
+
+    const REST: &str = "AAAEEEIIOOUKLMNPRSTVDZČŘŽJBCHÍÁÉ";
+
+    #[test]
+    fn exchanges_hopeless_letters() {
+        let position = position("ŤŤĎĎŇŇF", REST, &[]);
+        let found = engine().find(&position, Strategy::Static, EFFORT, None);
+        assert!(
+            matches!(found[0].choice, Choice::Exchange(_)),
+            "{:?}",
+            found[0]
+        );
+    }
+
+    #[test]
+    fn simulates_with_equal_luck_and_judges_the_played_move() {
+        let engine = engine();
+        let position = position("PROSTÁK", REST, &[(7, 5, "KOLO")]);
+        let quick = engine.find(&position, Strategy::Static, EFFORT, None);
+        let worst = &quick.last().expect("there are words").choice;
+        let deep = || engine.find(&position, Strategy::Deep, EFFORT, Some(worst));
+        let found = deep();
+        assert!(
+            found
+                .iter()
+                .any(|candidate| candidate.choice.is_same(worst))
+        );
+        assert!(!found[0].choice.is_same(worst));
+        assert!(found[0].chance > found.last().and_then(|last| last.chance));
+        let values = |found: &[Candidate]| found.iter().map(|c| c.value).collect::<Vec<_>>();
+        assert_eq!(values(&found), values(&deep()));
+    }
+
+    #[test]
+    fn passing_can_be_judged() {
+        for unseen in [REST, "AEKL"] {
+            let position = position("PROSTÁK", unseen, &[(7, 5, "KOLO")]);
+            for strategy in [Strategy::Static, Strategy::Deep] {
+                let found = engine().find(&position, strategy, EFFORT, Some(&Choice::Pass));
+                let pass = found.iter().find(|c| c.choice == Choice::Pass);
+                assert!(pass.is_some_and(|pass| pass.value < found[0].value));
+            }
+        }
+    }
 }

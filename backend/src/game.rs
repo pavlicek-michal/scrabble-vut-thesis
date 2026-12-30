@@ -2,12 +2,9 @@
 
 use std::sync::LazyLock;
 
-use mentat::ScrabblePlay;
-use mentat::board::{
-    Direction as EngineDirection, GRID_SIZE, MultiplierTile, create_multiplier_board,
-};
-use mentat::char_utils::{LETTER_COUNTS, LETTER_VALUES};
-use mentat::engine::Position;
+use mentat::board::{LETTER_MULTIPLIER, SIZE as GRID_SIZE, WORD_MULTIPLIER};
+use mentat::engine::{Position, Tile};
+use mentat::letters::{COUNTS, LETTERS, VALUES, index_of};
 use rand::seq::SliceRandom;
 use serde::{Deserialize, Serialize};
 
@@ -69,7 +66,12 @@ static CLAIM_SECONDS: LazyLock<i64> = LazyLock::new(|| {
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum MoveKind {
     Play(Play),
-    Exchange { count: usize },
+    Exchange {
+        count: usize,
+        /// Empty in games from the time when they weren't stored.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        letters: String,
+    },
     Pass,
     Resign,
 }
@@ -232,7 +234,7 @@ impl Game {
                 let mut bag: Vec<char> = self.bag.chars().chain(letters.chars()).collect();
                 bag.shuffle(&mut rand::rng());
                 self.bag = bag.into_iter().collect();
-                MoveKind::Exchange { count }
+                MoveKind::Exchange { count, letters }
             }
             Action::Pass => MoveKind::Pass,
             Action::Resign => MoveKind::Resign,
@@ -287,12 +289,7 @@ impl Game {
         }
 
         let went_out = self.racks[player].is_empty();
-        let scoreless = self
-            .moves
-            .iter()
-            .rev()
-            .take_while(|m| matches!(m.kind, MoveKind::Pass | MoveKind::Exchange { .. }))
-            .count();
+        let scoreless = scoreless_turns(&self.moves);
         if !went_out && scoreless < MAX_SCORELESS_TURNS {
             return;
         }
@@ -318,22 +315,15 @@ impl Game {
         });
     }
 
-    /// The position of the player on turn, for the engine.
-    pub fn position(&self) -> Position {
-        Position {
-            board: engine_board(&self.board()),
-            rack: self.racks[self.turn()].clone(),
-            letter_bag: self.bag.clone(),
-        }
-    }
-
-    /// The position after `moves` moves as the player on turn saw it: the bag also contains the
-    /// opponent's letters. Empty bag means that only the opponent's rack is left.
-    pub fn past_position(&self, moves: usize) -> Position {
+    /// The position after `moves` moves, for the engine. It holds only what the player on turn
+    /// can know: letters of the opponent are mixed with those in the bag.
+    pub fn position_after(&self, moves: usize) -> Position {
+        let before = &self.moves[..moves];
+        let player = moves % 2;
         let board = self.board_after(moves);
         let rack = match self.moves.get(moves) {
             Some(mv) => mv.rack.clone(),
-            None => self.racks[moves % 2].clone(),
+            None => self.racks[player].clone(),
         };
         let on_board = board
             .iter()
@@ -341,18 +331,35 @@ impl Game {
             .flatten()
             .map(|l| if l.joker { JOKER } else { l.letter });
         let all: String = full_bag().into_iter().collect();
-        let unplayed = remove_letters(&all, on_board).unwrap_or_default();
-        let letter_bag = if unplayed.chars().count() <= 2 * RACK_SIZE {
-            String::new()
-        } else {
-            remove_letters(&unplayed, rack.chars()).unwrap_or_default()
-        };
+        let unseen = remove_letters(&all, on_board.chain(rack.chars())).unwrap_or_default();
+        let lead = before
+            .iter()
+            .map(|mv| match &mv.kind {
+                MoveKind::Play(play) if mv.player == player => play.points,
+                MoveKind::Play(play) => -play.points,
+                _ => 0,
+            })
+            .sum();
         Position {
             board: engine_board(&board),
             rack,
-            letter_bag,
+            unseen,
+            lead,
+            scoreless: scoreless_turns(before) as u8,
         }
     }
+
+    pub fn position(&self) -> Position {
+        self.position_after(self.moves.len())
+    }
+}
+
+/// Turns without a word at the end of the given moves.
+fn scoreless_turns(moves: &[Move]) -> usize {
+    let turns = moves.iter().rev();
+    turns
+        .take_while(|m| matches!(m.kind, MoveKind::Pass | MoveKind::Exchange { .. }))
+        .count()
 }
 
 /// Checks the tiles against the rules and counts the points.
@@ -509,7 +516,6 @@ fn line(board: &Board, row: usize, col: usize, direction: Direction) -> Vec<(usi
 }
 
 fn word_score(before: &Board, after: &Board, squares: &[(usize, usize)]) -> i32 {
-    let premiums = create_multiplier_board();
     let mut score = 0;
     let mut multiplier = 1;
     for &(row, col) in squares {
@@ -522,60 +528,26 @@ fn word_score(before: &Board, after: &Board, squares: &[(usize, usize)]) -> i32 
             letter_value(tile.letter)
         };
         // bonus squares count only for the newly placed letters
-        let letter_multiplier = if before[row][col].is_some() {
-            1
-        } else {
-            match premiums.grid[row][col] {
-                MultiplierTile::DoubleLetter => 2,
-                MultiplierTile::TripleLetter => 3,
-                MultiplierTile::DoubleWord => {
-                    multiplier *= 2;
-                    1
-                }
-                MultiplierTile::TripleWord => {
-                    multiplier *= 3;
-                    1
-                }
-                MultiplierTile::EmptySquare => 1,
-            }
-        };
+        let square = row * GRID_SIZE + col;
+        let mut letter_multiplier = 1;
+        if before[row][col].is_none() {
+            letter_multiplier = i32::from(LETTER_MULTIPLIER[square]);
+            multiplier *= i32::from(WORD_MULTIPLIER[square]);
+        }
         score += value * letter_multiplier;
     }
     score * multiplier
 }
 
-/// Converts a move found by the engine to the tiles it lays on the board.
-pub fn tiles_of(play: &ScrabblePlay) -> Vec<PlacedTile> {
-    let horizontal = play.direction == EngineDirection::Horizontal;
-    let mut tiles = vec![];
-    let mut offset = 0;
-    let mut on_board = false;
-    for letter in play.word.chars() {
-        match letter {
-            '(' => on_board = true,
-            ')' => on_board = false,
-            _ => {
-                // the engine works with a transposed board for vertical moves
-                let (line, along) = (play.position.0, play.position.1 + offset);
-                offset += 1;
-                if on_board {
-                    continue;
-                }
-                let (row, col) = if horizontal {
-                    (line, along)
-                } else {
-                    (along, line)
-                };
-                tiles.push(PlacedTile {
-                    row,
-                    col,
-                    letter: upper(letter),
-                    joker: letter.is_lowercase(),
-                });
-            }
-        }
-    }
-    tiles
+/// Converts a move found by the engine.
+pub fn placed_tiles(tiles: &[Tile]) -> Vec<PlacedTile> {
+    let convert = |tile: &Tile| PlacedTile {
+        row: tile.row,
+        col: tile.col,
+        letter: tile.letter,
+        joker: tile.joker,
+    };
+    tiles.iter().map(convert).collect()
 }
 
 /// Sorts letters by the Czech alphabet, jokers last.
@@ -597,29 +569,23 @@ fn engine_board(board: &Board) -> [[char; GRID_SIZE]; GRID_SIZE] {
 }
 
 fn full_bag() -> Vec<char> {
-    LETTER_COUNTS
+    LETTERS
         .iter()
-        .flat_map(|&(letter, count)| std::iter::repeat_n(letter, count.into()))
+        .zip(COUNTS)
+        .flat_map(|(&letter, count)| std::iter::repeat_n(letter, count.into()))
         .collect()
 }
 
 fn is_letter(letter: char) -> bool {
-    letter != JOKER && LETTER_VALUES.iter().any(|&(l, _)| l == letter)
+    letter != JOKER && index_of(letter).is_some()
 }
 
 fn letter_value(letter: char) -> i32 {
-    LETTER_VALUES
-        .iter()
-        .find(|&&(l, _)| l == letter)
-        .map_or(0, |&(_, value)| value.into())
+    index_of(letter).map_or(0, |index| VALUES[index as usize].into())
 }
 
 fn rack_value(rack: &str) -> i32 {
     rack.chars().map(letter_value).sum()
-}
-
-fn upper(letter: char) -> char {
-    letter.to_uppercase().next().unwrap_or(letter)
 }
 
 /// `None` if some of the letters are missing.
@@ -635,7 +601,8 @@ fn remove_letters(from: &str, letters: impl Iterator<Item = char>) -> Option<Str
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mentat::engine::{Engine, Strategy};
+    use mentat::engine::{Choice, Effort, Engine, Strategy};
+    use std::time::Duration;
 
     fn tiles(word: &str, row: usize, col: usize, direction: Direction) -> Vec<PlacedTile> {
         word.chars()
@@ -656,6 +623,10 @@ mod tests {
                 joker: letter.is_lowercase(),
             })
             .collect()
+    }
+
+    fn upper(letter: char) -> char {
+        letter.to_uppercase().next().unwrap_or(letter)
     }
 
     fn play(tiles: Vec<PlacedTile>) -> Action {
@@ -828,6 +799,29 @@ mod tests {
     }
 
     #[test]
+    fn the_engine_sees_only_what_the_player_can_know() {
+        let mut game = game(["PITÉAAA", "SAAAAAA"], "BCDEFGHI");
+        game.apply(0, play(tiles("PITÉ", 7, 6, Horizontal)), any_word)
+            .unwrap();
+        let exchange = Action::Exchange {
+            letters: "S".into(),
+        };
+        game.apply(1, exchange, any_word).unwrap();
+
+        let second = game.position_after(1);
+        assert_eq!(second.rack, "SAAAAAA");
+        assert_eq!((second.lead, second.scoreless), (-12, 0));
+        assert!(second.board[7][6] == 'P' && second.board[7][9] == 'É');
+        let third = game.position();
+        assert_eq!((third.lead, third.scoreless), (12, 1));
+        // 100 without the board and the rack, always in the same order
+        assert_eq!(game.position_after(0).unseen.chars().count(), 93);
+        let mut other = game.clone();
+        other.racks[1] = other.racks[1].chars().rev().collect();
+        assert_eq!(other.position().unseen, third.unseen);
+    }
+
+    #[test]
     fn going_out_takes_the_opponents_letters() {
         let mut game = game(["AA", "XB"], "");
         game.apply(0, play(tiles("AA", 7, 7, Horizontal)), any_word)
@@ -876,32 +870,42 @@ mod tests {
         let words = std::fs::read_to_string(path).unwrap();
         let engine = Engine::from_words(words.lines().step_by(12));
 
+        let effort = Effort {
+            time: Duration::ZERO,
+            threads: 1,
+            tries: 1,
+        };
         let mut compared = 0;
         // racks without any word can end a game early
-        for strategy in [Strategy::Greedy, Strategy::Static].iter().cycle() {
+        for strategy in [Strategy::Greedy, Strategy::Static, Strategy::Deep]
+            .iter()
+            .cycle()
+        {
             let mut game = Game::new("g".into(), [None, None], Some(0));
             while game.end.is_none() {
-                let found = engine.find_moves(&game.position(), *strategy, 200);
-                compared += found.len();
+                let found = engine.find(&game.position(), *strategy, effort, None);
                 for candidate in &found {
+                    let Choice::Play(tiles) = &candidate.choice else {
+                        continue;
+                    };
+                    compared += 1;
                     let result =
-                        evaluate(&game.board(), &tiles_of(candidate), |w| engine.contains(w));
+                        evaluate(&game.board(), &placed_tiles(tiles), |w| engine.contains(w));
                     let score = result.as_ref().map(|p| p.points);
-                    assert_eq!(
-                        score,
-                        Ok(candidate.score as i32),
-                        "{candidate:?} {result:?}"
-                    );
+                    assert_eq!(score, Ok(candidate.score), "{candidate:?} {result:?}");
                 }
-                let action = match found.first() {
-                    Some(best) => play(tiles_of(best)),
-                    None => Action::Pass,
+                let action = match &found[0].choice {
+                    Choice::Play(tiles) => play(placed_tiles(tiles)),
+                    Choice::Exchange(letters) => Action::Exchange {
+                        letters: letters.clone(),
+                    },
+                    Choice::Pass => Action::Pass,
                 };
                 game.apply(game.turn(), action, |w| engine.contains(w))
                     .unwrap();
                 assert_eq!(letter_count(&game), 100);
             }
-            if compared > 5000 {
+            if compared > 20_000 {
                 break;
             }
         }

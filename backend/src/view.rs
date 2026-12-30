@@ -75,7 +75,14 @@ impl GameView {
         let move_view = |mv: Move| MoveView {
             mine: mv.player == me,
             rack: (over || mv.player == me).then_some(mv.rack),
-            kind: mv.kind,
+            kind: match mv.kind {
+                // what the opponent threw away stays a secret
+                MoveKind::Exchange { count, .. } if !over && mv.player != me => {
+                    let letters = String::new();
+                    MoveKind::Exchange { count, letters }
+                }
+                kind => kind,
+            },
         };
         GameView {
             id: game.id,

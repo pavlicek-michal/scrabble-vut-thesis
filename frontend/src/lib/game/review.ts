@@ -4,28 +4,16 @@ import type { Candidate, Move } from '../types.ts';
 /** How much worse the played move was than the best one. */
 export type Review = {
 	best: Candidate;
-	/** The played move among the candidates, if it was found there. */
-	played: Candidate | undefined;
-	/** In the points of the evaluation; a lower bound when `played` is missing. */
+	played: Candidate;
+	/** In the points of the evaluation. */
 	loss: number;
 };
 
-const squares = (tiles: Candidate['tiles']) =>
-	tiles
-		.map((tile) => `${tile.row},${tile.col},${tile.letter},${tile.joker}`)
-		.toSorted()
-		.join(' ');
-
-/** Null for moves that can't be compared (exchanges, resignation, no word possible). */
-export function review(move: Move, candidates: Candidate[]): Review | null {
+/** Null for moves that can't be compared: giving up, or an exchange of unknown letters. */
+export function review(candidates: Candidate[]): Review | null {
 	const best = candidates[0];
-	if (!best) return null;
-	if (move.type === 'pass') return { best, played: undefined, loss: Math.max(0, best.value) };
-	if (move.type !== 'play') return null;
-	const mine = squares(move.tiles);
-	const played = candidates.find((candidate) => squares(candidate.tiles) === mine);
-	const value = (played ?? candidates.at(-1)!).value;
-	return { best, played, loss: Math.max(0, best.value - value) };
+	const played = candidates.find((candidate) => candidate.played);
+	return best && played ? { best, played, loss: Math.max(0, best.value - played.value) } : null;
 }
 
 export type Grade = 'best' | 'good' | 'weak' | 'bad';
@@ -36,19 +24,35 @@ export function grade(loss: number): Grade {
 	return loss < 15 ? 'weak' : 'bad';
 }
 
+export const pointsOf = (candidate: Candidate) =>
+	candidate.type === 'play' ? candidate.points : 0;
+
+export const percent = (chance: number) => `${Math.round(100 * chance)}\u00a0%`;
+
 /** What the best move would have brought instead of the played one. */
-export function explain({ best, played }: Review): string {
-	// only these values are the points plus the price of the letters that stay
-	if (!played || best.method !== 'static' || played.method !== 'static') return '';
-	const score = best.score - played.score;
-	const letters = best.value - best.score - (played.value - played.score);
-	const difference =
-		score === 0 ? 'Stejně bodů' : `O ${points(Math.abs(score))} ${score > 0 ? 'víc' : 'míň'}`;
-	if (letters >= 1) {
-		return `${difference}${score > 0 ? ' a' : ', ale'} zůstala by lepší písmena.`;
+export function explain({ best, played, loss }: Review): string {
+	if (best.method === 'exact' || best.method === 'search') {
+		const wins = (best.chance ?? 0) > (played.chance ?? 0);
+		const end = wins && best.chance === 1 ? ' a stačilo by to k výhře' : '';
+		const about = best.method === 'exact' ? '' : 'asi ';
+		return `Do konce hry by to vyneslo ${about}o ${points(loss)} víc${end}.`;
 	}
-	if (letters <= -1) return `${difference}, i když by zůstala horší písmena.`;
-	return `${difference}.`;
+	if (best.method === 'simulation') {
+		const chances = [best, played].map((candidate) => percent(candidate.chance ?? 0));
+		return chances[0] === chances[1]
+			? `Šance na výhru je stejná, ${chances[0]}.`
+			: `Šance na výhru by byla ${chances[0]}, takhle je ${chances[1]}.`;
+	}
+
+	const difference = pointsOf(best) - pointsOf(played);
+	const letters = best.value - pointsOf(best) - (played.value - pointsOf(played));
+	const text =
+		difference === 0
+			? 'Stejně bodů'
+			: `O ${points(Math.abs(difference))} ${difference > 0 ? 'víc' : 'míň'}`;
+	if (letters >= 1) return `${text}${difference > 0 ? ' a' : ', ale'} zůstala by lepší písmena.`;
+	if (letters <= -1) return `${text}, i když by zůstala horší písmena.`;
+	return `${text}.`;
 }
 
 /** [player, opponent] after 0, 1, 2... moves, `final` at the end of the game. */

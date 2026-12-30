@@ -29,11 +29,12 @@ stores accounts and games in SQLite and calls the engine directly.
 
 A library that finds moves for the computer and the analysis:
 
-- Word generation using the GADDAG algorithm
-- Greedy (score-maximizing) algorithm
-- Static analysis with rack leave evaluation
-- Monte Carlo simulations
-- Minimax with alpha-beta pruning for endgames
+- Word generation using a minimal GADDAG
+- Values of the letters that stay on the rack, learnt from games of the engine against itself
+- Monte Carlo simulations with the chance to win
+- Exact search of the end of the game
+
+See [its README](mentat/README.md) for details and measurements.
 
 ### `/dictionary` - Python files for creating a temporary unofficial dictionary
 
@@ -55,7 +56,7 @@ DICTIONARY=path/to/words.txt ./dev.sh # a different dictionary, one word per lin
 Tests:
 
 ```bash
-cargo test
+cargo test --workspace
 cd frontend && npm run check && npm run lint && npm test && npm run test:e2e
 ```
 
@@ -75,7 +76,6 @@ forwards WebSockets.
 | `ADDRESS`       | `127.0.0.1:8000`          |                                             |
 | `DATABASE`      | `slovosled.db`            | SQLite file, created when missing           |
 | `DICTIONARY`    | `dictionary/combined.dic` | one word per line                           |
-| `RACK_LEAVES`   | `mentat/rack_leaves.txt`  | values of letters kept on the rack          |
 | `CLAIM_SECONDS` | `600`                     | when a game left by the opponent can be won |
 | `FRONTEND`      | `frontend/build`          |                                             |
 | `RUST_LOG`      | `error`                   | `info` logs the start and the address       |

@@ -27,7 +27,11 @@ export type Move = {
 	mine: boolean;
 	/** The rack before the move. Hidden for the opponent's moves until the game ends. */
 	rack: string | null;
-} & (({ type: 'play' } & Play) | { type: 'exchange'; count: number } | { type: 'pass' | 'resign' });
+} & (
+	| ({ type: 'play' } & Play)
+	| { type: 'exchange'; count: number; letters?: string }
+	| { type: 'pass' | 'resign' }
+);
 
 /** `nickname` is null for the computer. */
 export type Side = { nickname: string | null; score: number };
@@ -64,9 +68,22 @@ export type Action =
 	| { type: 'resign' };
 
 /** A move suggested by the analysis. */
-export type Candidate = Omit<Play, 'points'> & {
-	score: number;
+export type Candidate = (
+	| ({ type: 'play' } & Play)
+	| { type: 'exchange'; count: number; letters: string }
+	| { type: 'pass' }
+) & {
+	/** In points. */
 	value: number;
-	method: 'static' | 'monteCarlo' | 'alphaBeta';
+	/** Chance to win from 0 to 1. */
+	chance: number | null;
+	/**
+	 * How the value was found: points and the price of the letters that stay, random continuations,
+	 * the best play till the end of the game, or the same without enough time to finish.
+	 */
+	method: 'static' | 'simulation' | 'exact' | 'search';
+	/** Letters that stay on the rack. */
 	leave: string;
+	/** The move that was really played. */
+	played: boolean;
 };

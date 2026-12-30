@@ -1,0 +1,194 @@
+//! Monte Carlo: tries each candidate with many random racks of the opponent and orders of the
+//! bag, lets both players answer and compares what happened. All candidates get the same luck,
+//! and those that are clearly worse are soon left out.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
+
+use crate::board::Board;
+use crate::leaves::LeaveModel;
+use crate::lexicon::Lexicon;
+use crate::outlook::Outlook;
+use crate::rack::{RACK_SIZE, Rack};
+use crate::rng::Rng;
+use crate::state::{Action, State};
+
+/// Turns played after the candidate: an answer and the next own move.
+const TURNS: usize = 2;
+/// With fewer letters in the bag games are played to the end.
+const PLAY_OUT: usize = 7;
+/// Tries of every candidate between two comparisons.
+const ROUND: usize = 60;
+/// Tries that are finished even when there is no time left.
+const MIN_TRIES: usize = 10;
+/// A candidate is left out when it is worse than the best one by this many standard errors.
+const CERTAINTY: f64 = 3.0;
+
+pub struct Simulation<'a> {
+    pub lexicon: &'a Lexicon,
+    pub model: &'a LeaveModel,
+    pub outlook: &'a Outlook,
+    pub board: &'a Board,
+    pub rack: Rack,
+    /// Letters in the bag and on the opponent's rack.
+    pub unseen: &'a [u8],
+    /// Points of the player on turn minus the opponent's.
+    pub lead: i32,
+    pub scoreless: u8,
+    pub deadline: Instant,
+    pub threads: usize,
+    pub tries: usize,
+}
+
+/// Average results of a candidate.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Outcome {
+    /// Gained points minus the opponent's, with the values of letters that stay.
+    pub points: f64,
+    /// Chance to win from 0 to 1.
+    pub chance: f64,
+    pub tries: usize,
+}
+
+impl Simulation<'_> {
+    /// The first `keep` candidates are never left out.
+    pub fn run(&self, candidates: &[Action], keep: usize) -> Vec<Outcome> {
+        let mut results: Vec<Vec<(f32, f32)>> = vec![vec![]; candidates.len()];
+        let mut active: Vec<usize> = (0..candidates.len()).collect();
+        let mut done = 0;
+        while done < self.tries && (done == 0 || Instant::now() < self.deadline) {
+            let round = ROUND.min(self.tries - done);
+            for tried in self.round(candidates, &active, done, round) {
+                for (&candidate, result) in active.iter().zip(tried) {
+                    results[candidate].push(result);
+                }
+            }
+            done += round;
+
+            let average = |candidate: usize| mean(results[candidate].iter().map(|r| r.0));
+            let Some(&best) = active
+                .iter()
+                .max_by(|&&a, &&b| average(a).total_cmp(&average(b)))
+            else {
+                break;
+            };
+            active.retain(|&candidate| {
+                candidate < keep
+                    || candidate == best
+                    || !is_worse(&results[candidate], &results[best])
+            });
+            if active.iter().all(|&candidate| candidate == best) {
+                break;
+            }
+        }
+        results
+            .iter()
+            .map(|results| Outcome {
+                points: mean(results.iter().map(|r| r.0)),
+                chance: mean(results.iter().map(|r| r.1)),
+                tries: results.len(),
+            })
+            .collect()
+    }
+
+    /// Results of the active candidates in each of the tries.
+    fn round(
+        &self,
+        candidates: &[Action],
+        active: &[usize],
+        first: usize,
+        count: usize,
+    ) -> Vec<Vec<(f32, f32)>> {
+        let next = AtomicUsize::new(first);
+        let work = || {
+            let mut found = vec![];
+            loop {
+                let number = next.fetch_add(1, Ordering::Relaxed);
+                let late = number >= first + MIN_TRIES && Instant::now() >= self.deadline;
+                if number >= first + count || late {
+                    return found;
+                }
+                let start = self.deal(number);
+                let results = active
+                    .iter()
+                    .map(|&candidate| self.play(&start, &candidates[candidate], number))
+                    .collect::<Vec<_>>();
+                found.push((number, results));
+            }
+        };
+        let mut found: Vec<_> = std::thread::scope(|scope| {
+            let threads: Vec<_> = (0..self.threads).map(|_| scope.spawn(work)).collect();
+            threads
+                .into_iter()
+                .filter_map(|thread| thread.join().ok())
+                .flatten()
+                .collect()
+        });
+        found.sort_by_key(|(number, _)| *number);
+        found.into_iter().map(|(_, results)| results).collect()
+    }
+
+    /// Deals the unseen letters at random.
+    fn deal(&self, number: usize) -> State {
+        let mut bag = self.unseen.to_vec();
+        Rng::new(number as u64).shuffle(&mut bag);
+        let opponent = bag.split_off(bag.len() - bag.len().min(RACK_SIZE));
+        State {
+            board: self.board.clone(),
+            racks: [self.rack, opponent.into_iter().collect()],
+            scores: [0; 2],
+            turn: 0,
+            bag,
+            scoreless: self.scoreless,
+            ended: false,
+        }
+    }
+
+    fn play(&self, start: &State, action: &Action, number: usize) -> (f32, f32) {
+        let mut rng = Rng::new(!number as u64);
+        let mut state = start.clone();
+        let mut kept = [0.0; 2];
+        state.apply(self.lexicon, action, &mut rng);
+        let mut turns = 0;
+        while !state.ended && (turns < TURNS || state.bag.len() < PLAY_OUT) {
+            let player = state.turn;
+            let (action, value) = state.best(self.lexicon, self.model);
+            kept[player] = value;
+            state.apply(self.lexicon, &action, &mut rng);
+            turns += 1;
+        }
+
+        let gained = state.lead(0) as f32;
+        if state.ended {
+            let chance = match (self.lead + state.lead(0)).signum() {
+                1 => 1.0,
+                0 => 0.5,
+                _ => 0.0,
+            };
+            return (gained, chance);
+        }
+        let points = gained + kept[0] - kept[1];
+        let lead = points + self.lead as f32;
+        let unseen = |player: usize| state.bag.len() + state.racks[1 - player].len();
+        let chance = if state.turn == 0 {
+            self.outlook.chance(lead, unseen(0))
+        } else {
+            1.0 - self.outlook.chance(-lead, unseen(1))
+        };
+        (points, chance)
+    }
+}
+
+fn mean(values: impl ExactSizeIterator<Item = f32>) -> f64 {
+    let count = values.len().max(1) as f64;
+    values.map(f64::from).sum::<f64>() / count
+}
+
+/// Compares results of the same tries.
+fn is_worse(results: &[(f32, f32)], best: &[(f32, f32)]) -> bool {
+    let count = results.len() as f64;
+    let differences = || best.iter().zip(results).map(|(a, b)| f64::from(a.0 - b.0));
+    let mean = differences().sum::<f64>() / count;
+    let variance = differences().map(|d| (d - mean).powi(2)).sum::<f64>() / (count - 1.0).max(1.0);
+    mean > CERTAINTY * (variance / count).sqrt()
+}

@@ -6,9 +6,17 @@
 	import Scoreboard from '#lib/components/Scoreboard.svelte';
 	import Stage from '#lib/components/Stage.svelte';
 	import TileWord from '#lib/components/TileWord.svelte';
-	import { explain, grade, review, scores, type Review } from '#lib/game/review.ts';
+	import {
+		explain,
+		grade,
+		percent,
+		pointsOf,
+		review,
+		scores,
+		type Review
+	} from '#lib/game/review.ts';
 	import { boardAfter, coordinates } from '#lib/game/rules.ts';
-	import { count, describeMove, plainWord, playerName, points } from '#lib/text.ts';
+	import { count, describeMove, moveName, playerName, points } from '#lib/text.ts';
 	import { showToast } from '#lib/toasts.svelte.ts';
 	import type { Candidate, Game } from '#lib/types.ts';
 	import { onMount, untrack } from 'svelte';
@@ -27,7 +35,7 @@
 	let chosen = $state.raw<Candidate | null>(null);
 
 	const played = $derived(game.moves.slice(0, position));
-	/** With an empty bag the thorough search isn't any better. */
+	/** With an empty bag even the quick search computes everything till the end. */
 	const endgame = $derived(100 - boardAfter(played).size <= 14);
 
 	const candidates = $derived((deep && !endgame ? thorough : quick).get(position));
@@ -35,19 +43,19 @@
 	const shown = $derived(chosen ?? (next?.type === 'play' ? next : null));
 	const tiles: BoardTile[] = $derived([
 		...boardAfter(played).values(),
-		...(shown?.tiles ?? []).map((tile) => ({ ...tile, kind: chosen ? 'try' : 'new' }) as BoardTile)
+		...(shown?.type === 'play' ? shown.tiles : []).map(
+			(tile) => ({ ...tile, kind: chosen ? 'try' : 'new' }) as BoardTile
+		)
 	]);
 	const startedByMe = $derived(game.moves[0]?.mine ?? true);
 	const myTurn = $derived((position % 2 === 0) === startedByMe);
 
 	const reviews: (Review | null)[] = $derived(
-		game.moves.map((move, index) => {
-			const found = quick.get(index);
-			return found ? review(move, found) : null;
-		})
+		game.moves.map((_, index) => review(quick.get(index) ?? []))
 	);
-	const current = $derived(next && candidates ? review(next, candidates) : null);
-	const ready = $derived(quick.size > total);
+	const simulated = $derived(candidates?.[0]?.method === 'simulation');
+	const current = $derived(next && candidates ? review(candidates) : null);
+	const ready = $derived(quick.size >= total);
 
 	/** The biggest losses of the player. */
 	const moments = $derived(
@@ -115,7 +123,7 @@
 					: turn
 						? 'na tahu'
 						: '',
-			gain: turn && shown ? ('score' in shown ? shown.score : shown.points) : null,
+			gain: turn && shown?.type === 'play' ? shown.points : null,
 			rack: upcoming?.rack ?? (mine ? game.rack : (game.opponentRack ?? ''))
 		};
 	}
@@ -131,7 +139,7 @@
 	onMount(() => {
 		const controller = new AbortController();
 		(async () => {
-			for (let i = 0; i <= total; i++) {
+			for (let i = 0; i < total; i++) {
 				if (!quick.has(i)) quick.set(i, await api.analyse(game.id, i, false, controller.signal));
 			}
 		})().catch((error) => {
@@ -164,7 +172,12 @@
 	}
 
 	const GRADES = { best: 'nejlepší tah', good: 'dobrý tah', weak: 'slabší tah', bad: 'chyba' };
-	const METHODS = { static: '', monteCarlo: 'simulace', alphaBeta: 'propočet' };
+	const METHODS = {
+		static: 'Body a cena písmen, která zůstanou',
+		simulation: 'Průměr mnoha náhodných pokračování',
+		exact: 'O kolik bodů víc než soupeř získá do konce hry, když oba zahrají nejlépe',
+		search: 'O kolik bodů víc než soupeř asi získá do konce hry'
+	};
 </script>
 
 <svelte:window {onkeydown} />
@@ -250,19 +263,19 @@
 				</div>
 				{@render option(
 					'zahráno',
-					next.type === 'play' ? plainWord(next.word) : describeMove(next),
+					moveName(next),
 					next.type === 'play' ? next.points : null,
 					chosen === null,
 					() => (chosen = null)
 				)}
 				{#if current && grade(current.loss) !== 'best'}
 					{const { best } = $derived(current)}
-					{@render option('nejlepší', plainWord(best.word), best.score, chosen === best, () => {
+					{@render option('nejlepší', moveName(best), pointsOf(best), chosen === best, () => {
 						chosen = best;
 					})}
 					<p>{explain(current)}</p>
-				{:else if next.type === 'exchange'}
-					<p>Výměnu písmen zatím posoudit neumím.</p>
+				{:else if candidates && !current && next.type === 'exchange'}
+					<p>Nevím, která písmena šla pryč, takže výměnu neposoudím.</p>
 				{/if}
 			</section>
 
@@ -287,22 +300,32 @@
 									<th>Slovo</th>
 									<th class="number">Body</th>
 									<th>Zůstane</th>
-									<th class="number" title="Body a cena písmen, která zůstanou">Celkem</th>
+									{#if simulated}<th class="number">Výhra</th>{/if}
+									<th class="number" title={METHODS[candidates[0]!.method]}>
+										{endgame ? 'Do konce' : 'Celkem'}
+									</th>
 								</tr>
 							</thead>
 							<tbody>
 								{#each candidates as move, index (index)}
 									<tr
-										class={{ chosen: chosen === move, played: current?.played === move }}
+										class={{ chosen: chosen === move, played: move.played }}
 										onclick={() => (chosen = chosen === move ? null : move)}
 									>
 										<td>
-											<button class="table-word">{plainWord(move.word)}</button>
-											<small>{current?.played === move ? 'zahráno' : coordinates(move)}</small>
+											<button class="table-word">{moveName(move)}</button>
+											<small>
+												{#if move.played}
+													zahráno
+												{:else if move.type === 'play'}
+													{coordinates(move)}
+												{/if}
+											</small>
 										</td>
-										<td class="number">{move.score}</td>
+										<td class="number">{pointsOf(move)}</td>
 										<td class="leave">{move.leave.replaceAll('*', '★')}</td>
-										<td class="number" title={METHODS[move.method]}>{number(move.value)}</td>
+										{#if simulated}<td class="number">{percent(move.chance ?? 0)}</td>{/if}
+										<td class="number">{endgame ? move.value : number(move.value)}</td>
 									</tr>
 								{/each}
 							</tbody>
@@ -336,9 +359,9 @@
 							<button class="moment" onclick={() => go(index)}>
 								<span class="order">{index + 1}.</span>
 								<span class="change">
-									{move.type === 'play' ? plainWord(move.word) : describeMove(move)}
+									{moveName(move)}
 									<small>místo</small>
-									{plainWord(review.best.word)}
+									{moveName(review.best)}
 								</span>
 								<span class={['loss', grade(review.loss)]}>
 									<small>ztráta</small>
@@ -359,7 +382,7 @@
 					<button class={['move', { mine: move.mine }]} onclick={() => go(index)}>
 						<span class="order">{index + 1}.</span>
 						<span class="what">
-							{move.type === 'play' ? plainWord(move.word) : describeMove(move)}
+							{moveName(move)}
 						</span>
 						<span class="number">{move.type === 'play' ? move.points : ''}</span>
 						<span class={['loss', reviewed && grade(reviewed.loss)]}>

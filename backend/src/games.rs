@@ -2,12 +2,13 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use axum::Json;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Query, State};
 use axum::response::Response;
-use mentat::engine::{Engine, Strategy};
+use mentat::engine::{self, Choice, Effort, Engine, Strategy};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Semaphore, broadcast, oneshot};
 use tokio::task::spawn_blocking;
@@ -15,14 +16,20 @@ use tokio::task::spawn_blocking;
 use crate::AppState;
 use crate::db::{GameRecord, User, new_id};
 use crate::error::ApiError;
-use crate::game::{Action, Game, PlacedTile, Player, evaluate, tiles_of};
+use crate::game::{
+    Action, Board, Game, MoveKind, Play, Player, RACK_SIZE, evaluate, placed_tiles, sort_letters,
+};
 use crate::view::GameView;
 
-/// The computer checks its moves in order until one is legal.
-const COMPUTER_CANDIDATES: usize = 20;
 const ANALYSIS_MOVES: usize = 100;
-/// Positions computed at the same time; each one keeps a CPU core busy.
+/// Positions computed at the same time. They share the processor.
 const MAX_SEARCHES: usize = 2;
+/// The hard opponent and the thorough analysis answer in this time.
+const SEARCH_TIME: Duration = Duration::from_secs(5);
+/// The quick analysis goes through whole games. It only has to search when the bag is empty.
+const QUICK_TIME: Duration = Duration::from_secs(2);
+/// Tries of each move in a simulation, if there is enough time.
+const TRIES: usize = 600;
 
 /// State that doesn't need to survive a restart.
 pub struct Live {
@@ -267,13 +274,14 @@ async fn computer_action(
     strategy: Strategy,
 ) -> Result<Action, ApiError> {
     search(app, move |engine| {
-        let board = game.board();
-        engine
-            .find_moves(&game.position(), strategy, COMPUTER_CANDIDATES)
-            .iter()
-            .map(tiles_of)
-            .find(|tiles| evaluate(&board, tiles, |word| engine.contains(word)).is_ok())
-            .map_or_else(|| without_word(&game), |tiles| Action::Play { tiles })
+        let found = engine.find(&game.position(), strategy, effort(SEARCH_TIME), None);
+        match found.into_iter().next().map(|best| best.choice) {
+            Some(Choice::Play(tiles)) => Action::Play {
+                tiles: placed_tiles(&tiles),
+            },
+            Some(Choice::Exchange(letters)) => Action::Exchange { letters },
+            Some(Choice::Pass) | None => without_word(&game),
+        }
     })
     .await
 }
@@ -285,6 +293,15 @@ fn without_word(game: &Game) -> Action {
         return Action::Pass;
     }
     Action::Exchange { letters }
+}
+
+fn effort(time: Duration) -> Effort {
+    let processors = std::thread::available_parallelism().map_or(1, |count| count.get());
+    Effort {
+        time,
+        threads: (processors / MAX_SEARCHES).max(1),
+        tries: TRIES,
+    }
 }
 
 /// Runs the engine outside of the async threads. The permit is held until the computation ends,
@@ -313,24 +330,26 @@ pub struct AnalysisRequest {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Candidate {
-    word: String,
-    row: usize,
-    col: usize,
-    direction: crate::game::Direction,
-    score: usize,
+    #[serde(flatten)]
+    choice: MoveKind,
     value: f64,
+    /// Chance to win from 0 to 1, `None` when it wasn't computed.
+    chance: Option<f64>,
     /// Which search produced `value`.
     method: Method,
+    /// Letters that stay on the rack.
     leave: String,
-    tiles: Vec<PlacedTile>,
+    /// The move that was really played.
+    played: bool,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 enum Method {
     Static,
-    MonteCarlo,
-    AlphaBeta,
+    Simulation,
+    Exact,
+    Search,
 }
 
 /// The best moves in a position of a finished game.
@@ -347,58 +366,88 @@ pub async fn analyse(
     if request.moves > game.moves.len() {
         return Err(ApiError::BadRequest("no_such_move"));
     }
-    let position = game.past_position(request.moves);
+    let position = game.position_after(request.moves);
     if position.rack.is_empty() {
         return Ok(Json(vec![]));
     }
-    let strategy = if request.deep {
+    // with an empty bag the exact result is known right away
+    let strategy = if request.deep || position.unseen.chars().count() <= RACK_SIZE {
         Strategy::Deep
     } else {
         Strategy::Static
     };
-    let plays = search(&app, move |engine| {
-        engine.find_moves(&position, strategy, ANALYSIS_MOVES)
+    let effort = effort(if request.deep {
+        SEARCH_TIME
+    } else {
+        QUICK_TIME
+    });
+    let played = played_choice(&game, request.moves);
+    let board = game.board_after(request.moves);
+    let found = search(&app, move |engine| {
+        let found = engine.find(&position, strategy, effort, played.as_ref());
+        let candidates = found.into_iter().enumerate().filter_map(|(index, found)| {
+            let played = played.as_ref().is_some_and(|p| p.is_same(&found.choice));
+            (index < ANALYSIS_MOVES || played)
+                .then(|| candidate(engine, &board, found, played))
+                .flatten()
+        });
+        candidates.collect()
     })
     .await?;
-    Ok(Json(plays.iter().map(candidate).collect()))
+    Ok(Json(found))
 }
 
-fn candidate(play: &mentat::ScrabblePlay) -> Candidate {
-    use crate::game::Direction;
-    let horizontal = play.direction == mentat::board::Direction::Horizontal;
-    let (line, along) = play.position;
-    let (row, col) = if horizontal {
-        (line, along)
-    } else {
-        (along, line)
-    };
-    let (value, method) = if play.monte_carlo_value == 0.0 {
-        (play.value, Method::Static)
-    } else if play.value < 0.0 {
-        (play.monte_carlo_value, Method::AlphaBeta)
-    } else {
-        (play.monte_carlo_value, Method::MonteCarlo)
-    };
-    let leave: String = play
-        .rack_leave
-        .iter()
-        .flat_map(|(&letter, &count)| std::iter::repeat_n(letter, count))
-        .collect();
-    Candidate {
-        word: play.word.clone(),
-        row,
-        col,
-        direction: if horizontal {
-            Direction::Horizontal
-        } else {
-            Direction::Vertical
-        },
-        score: play.score,
-        value,
-        method,
-        leave: crate::game::sort_letters(&leave),
-        tiles: tiles_of(play),
+/// `None` for resigning and for exchanges where nobody knows the letters.
+fn played_choice(game: &Game, index: usize) -> Option<Choice> {
+    match &game.moves.get(index)?.kind {
+        MoveKind::Play(play) => {
+            let tiles = play.tiles.iter().map(|tile| engine::Tile {
+                row: tile.row,
+                col: tile.col,
+                letter: tile.letter,
+                joker: tile.joker,
+            });
+            Some(Choice::Play(tiles.collect()))
+        }
+        MoveKind::Exchange { letters, .. } => {
+            (!letters.is_empty()).then(|| Choice::Exchange(letters.clone()))
+        }
+        MoveKind::Pass => Some(Choice::Pass),
+        MoveKind::Resign => None,
     }
+}
+
+fn candidate(
+    engine: &Engine,
+    board: &Board,
+    found: engine::Candidate,
+    played: bool,
+) -> Option<Candidate> {
+    let choice = match found.choice {
+        Choice::Play(tiles) => {
+            let is_word = |word: &str| engine.contains(word);
+            let play: Play = evaluate(board, &placed_tiles(&tiles), is_word).ok()?;
+            MoveKind::Play(play)
+        }
+        Choice::Exchange(letters) => MoveKind::Exchange {
+            count: letters.chars().count(),
+            letters: sort_letters(&letters),
+        },
+        Choice::Pass => MoveKind::Pass,
+    };
+    Some(Candidate {
+        choice,
+        value: found.value,
+        chance: found.chance,
+        method: match found.method {
+            engine::Method::Static => Method::Static,
+            engine::Method::Simulation => Method::Simulation,
+            engine::Method::Exact => Method::Exact,
+            engine::Method::Search => Method::Search,
+        },
+        leave: sort_letters(&found.leave),
+        played,
+    })
 }
 
 #[derive(Serialize)]

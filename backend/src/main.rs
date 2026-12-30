@@ -45,15 +45,9 @@ async fn main() -> anyhow::Result<()> {
     let db = Db::open(&database).with_context(|| format!("opening {}", database.display()))?;
 
     let dictionary = path("DICTIONARY", "dictionary/combined.dic");
-    let rack_leaves = path("RACK_LEAVES", "mentat/rack_leaves.txt");
     tracing::info!("loading {}", dictionary.display());
-    let engine = Engine::load(&dictionary, &rack_leaves).with_context(|| {
-        format!(
-            "loading {} and {}",
-            dictionary.display(),
-            rack_leaves.display()
-        )
-    })?;
+    let engine =
+        Engine::load(&dictionary).with_context(|| format!("loading {}", dictionary.display()))?;
 
     let app = router(AppState {
         db: Arc::new(db),

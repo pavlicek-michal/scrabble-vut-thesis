@@ -1,58 +1,72 @@
-# Mentat, the AI engine of Slovosled
+# Mentat, the engine of Slovosled
 
-A Scrabble AI engine written in Rust, designed as part of a Bachelor's thesis at VUT Brno. It is a library used by the server in `../backend`.
-
-## Features
-
--   **Czech Scrabble Support**: Fully implements Czech alphabet with proper tile values and distributions
--   **GADDAG Algorithm**: Efficient word generation using Generative Acyclic Word Graph
--   **Multiple Search Strategies**:
-    -   Greedy (score-maximizing) moves
-    -   Static analysis for rack leave evaluation
-    -   Monte Carlo simulations
-    -   Minimax with alpha-beta pruning (experimental)
-
-## Architecture
-
-The project consists of several key modules:
-
--   **engine.rs**: Entry point: the `Engine` with a dictionary, a `Position` and a `Strategy`
--   **board.rs**: Game board implementation with multiplier tiles
--   **dictionary.rs**: Word dictionary with GADDAG support
--   **gaddag.rs**: Generative Acyclic Word Graph data structure for word generation
--   **simulation.rs**: Game simulation and strategy implementations
--   **notation.rs**: Game notation parsing
--   **char_utils.rs**: Character utilities
-
-## Usage
+Finds and judges moves in Czech Scrabble. A library without dependencies, used by the server in
+`../backend`. Created as a part of the bachelor's thesis of Michal Pavlíček at VUT Brno, 2025, and
+rewritten afterwards.
 
 ```rust
-let engine = Engine::load(Path::new("dictionary.txt"), Path::new("rack_leaves.txt"))?;
-let plays = engine.find_moves(&position, Strategy::Static, 20); // best first
+let engine = Engine::load(Path::new("dictionary.txt"))?;
+let found = engine.find(&position, Strategy::Deep, effort, None); // the best first
 ```
 
-`Strategy` is `Greedy`, `Static` or `Deep` (Monte Carlo, minimax once the bag is empty).
+## How it chooses a move
 
-## Game Strategy
+| `Strategy` | Used by          | Value of a move                                                  |
+| ---------- | ---------------- | ---------------------------------------------------------------- |
+| `Greedy`   | easy opponent    | points                                                           |
+| `Static`   | medium, analysis | points and what the letters that stay on the rack are worth      |
+| `Deep`     | hard, "důkladně" | simulations; with an empty bag a search till the end of the game |
 
-The AI employs multiple strategies:
+- **Exchanges** are compared with words in all strategies but the greedy one.
+- **Letters that stay** (`leaves.rs`): every letter and every pair has a weight, separately for one
+  to six letters. The `train` program learns them by least squares from games of the engine against
+  itself: how much more than usual the next move brings with these letters.
+- **Simulations** (`simulate.rs`): the best 24 words and 4 exchanges are tried with random racks of
+  the opponent and orders of the bag. The opponent answers, the player moves again, and what stays on
+  both racks is counted. All candidates get the same luck and those that are clearly worse are left
+  out early. With at most a few letters in the bag the games are played to the end.
+- **The chance to win** (`outlook.rs`) comes from the lead and the number of unseen letters, learnt
+  from the same games.
+- **The end of the game** (`endgame.rs`): the opponent's letters are known. Alpha-beta search with
+  iterative deepening and a table of positions shared by all threads. Lists of words are reused, only
+  lines that changed are generated again. When the time runs out (full racks with a joker), the
+  result is marked as `Search` instead of `Exact`.
 
-1. **Greedy Play**: Selects moves that maximize immediate score.
+## Other files
 
-2. **Static Analysis**: Evaluates rack leave quality based on:
+- `lexicon.rs`: the dictionary as a minimal GADDAG in one array of numbers
+- `moves.rs`: generates all moves without copying anything, points are counted on the way
+- `board.rs`, `rack.rs`, `letters.rs`: letters are numbers, sets of letters are bits
+- `state.rs`: a game with all letters known, for simulations
+- `engine.rs`: the interface for the server
+- `data/`: what `train` learnt
+- `rack_leaves.txt`, `recorded_games/`: data of the original engine, used only in the thesis
 
-    - Vowel/consonant ratio (ideal: 40/60)
-    - Historical rack leave performance
-    - Joker value consideration
+## Programs
 
-3. **Monte Carlo Simulation**: Simulates multiple game scenarios 2-ply ahead to evaluate potential moves.
+```bash
+# learns the data again, after a change of the dictionary (about 6 minutes)
+cargo run --release -p mentat --bin train -- dictionary/combined.dic mentat/data
+# a match of two strategies; every deal is played twice with swapped sides
+cargo run --release -p mentat --bin duel -- dictionary/combined.dic static greedy 1000
+```
 
-4. **Minimax**: Recursive game tree search for endgame situations with Alpha-Beta pruning.
+## Measurements
 
-## Project Information
+On an Apple laptop with 10 cores, the dictionary has 930 thousand words. The original engine is the
+one from the thesis.
 
-Created by Michal Pavlíček, 2025, as a part of his bachelor thesis at VUT Brno, Czech Republic.
+|                         | original | now     |
+| ----------------------- | -------- | ------- |
+| memory of the server    | 7,631 MB | 75 MB   |
+| a `Static` move         | 14 ms    | 0.35 ms |
+| the longest `Deep` move | minutes  | 5 s     |
 
-## Disclaimer
+| Match                                  | Games  | Won          | Average points |
+| -------------------------------------- | ------ | ------------ | -------------- |
+| `Static` against `Greedy`              | 20,000 | 66.1 % ± 0.7 | 354 : 326      |
+| `Static` against the original `Static` | 1,000  | 64.0 % ± 3.0 | 359 : 331      |
+| `Deep` (200 tries) against `Static`    | 160    | 63.1 % ± 7.5 | 370 : 344      |
 
-This README was generated with the help of [Claude](https://claude.ai) by Anthropic.
+In 60 ends of games where the bag had just run out, the search gained 5.6 points on average against
+playing on with `Static`. In a second it solved 35 of them exactly.
