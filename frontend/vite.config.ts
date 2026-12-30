@@ -6,7 +6,7 @@ export default defineConfig({
 	plugins: [
 		sveltekit({
 			// a single page app, served by the backend
-			adapter: adapter({ fallback: 'index.html' })
+			adapter: adapter({ fallback: 'index.html', precompress: true })
 		})
 	],
 	server: {

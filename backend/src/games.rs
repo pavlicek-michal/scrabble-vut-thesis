@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use axum::Json;
+use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Query, State};
 use axum::response::Response;
@@ -12,12 +13,14 @@ use mentat::engine::{self, Choice, Effort, Engine, Strategy};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Semaphore, broadcast, oneshot};
 use tokio::task::spawn_blocking;
+use tokio::time::{Instant, Interval, interval_at};
 
 use crate::AppState;
 use crate::db::{GameRecord, User, new_id};
 use crate::error::ApiError;
 use crate::game::{
-    Action, Board, Game, MoveKind, Play, Player, RACK_SIZE, evaluate, placed_tiles, sort_letters,
+    Action, Board, Game, MoveError, MoveKind, Play, Player, RACK_SIZE, evaluate, placed_tiles,
+    sort_letters,
 };
 use crate::view::GameView;
 
@@ -30,6 +33,8 @@ const SEARCH_TIME: Duration = Duration::from_secs(5);
 const QUICK_TIME: Duration = Duration::from_secs(2);
 /// Tries of each move in a simulation, if there is enough time.
 const TRIES: usize = 600;
+/// Proxies close connections that are silent for too long.
+const HEARTBEAT: Duration = Duration::from_secs(25);
 
 /// State that doesn't need to survive a restart.
 pub struct Live {
@@ -157,6 +162,30 @@ pub async fn unknown_words(
     Ok(Json(words))
 }
 
+/// A good move for the player. Only against the computer, where it isn't unfair to anybody.
+pub async fn hint(
+    State(app): State<AppState>,
+    user: User,
+    Path(id): Path<String>,
+) -> Result<Json<Candidate>, ApiError> {
+    let (GameRecord { game, .. }, player) = find(&app, &user, &id)?;
+    if game.difficulty.is_none() {
+        return Err(ApiError::Conflict("no_hints"));
+    }
+    if game.end.is_some() {
+        return Err(MoveError::GameOver.into());
+    }
+    if game.turn() != player {
+        return Err(MoveError::NotYourTurn.into());
+    }
+    let best = search(&app, move |engine| {
+        let found = engine.find(&game.position(), Strategy::Static, effort(QUICK_TIME), None);
+        let best = found.into_iter().next()?;
+        candidate(engine, &game.board(), best, false)
+    });
+    Ok(Json(best.await?.ok_or(ApiError::NotFound)?))
+}
+
 /// Wins a game that the opponent left.
 pub async fn claim(
     State(app): State<AppState>,
@@ -202,6 +231,7 @@ pub async fn live(
 
 async fn watch(app: AppState, user: User, id: String, mut socket: WebSocket) {
     let mut changes = app.live.watch(&id);
+    let mut heartbeat = heartbeat();
     loop {
         let state = match view(&app, &user, &id) {
             Ok(state) => state,
@@ -220,9 +250,20 @@ async fn watch(app: AppState, user: User, id: String, mut socket: WebSocket) {
                 message = socket.recv() => if !matches!(message, Some(Ok(_))) {
                     return;
                 },
+                _ = heartbeat.tick() => if ping(&mut socket).await.is_err() {
+                    return;
+                },
             }
         }
     }
+}
+
+fn heartbeat() -> Interval {
+    interval_at(Instant::now() + HEARTBEAT, HEARTBEAT)
+}
+
+async fn ping(socket: &mut WebSocket) -> Result<(), axum::Error> {
+    socket.send(Message::Ping(Bytes::new())).await
 }
 
 async fn send_json(socket: &mut WebSocket, value: &impl Serialize) -> Result<(), axum::Error> {
@@ -497,6 +538,7 @@ pub async fn matchmaking(
             Ok(matched) => matched,
             Err(error) => return tracing::error!("matchmaking: {error:?}"),
         };
+        let mut heartbeat = heartbeat();
         let game_id = loop {
             tokio::select! {
                 result = &mut matched => match result {
@@ -505,6 +547,9 @@ pub async fn matchmaking(
                 },
                 // dropping the receiver takes the player out of the queue
                 message = socket.recv() => if !matches!(message, Some(Ok(_))) {
+                    return;
+                },
+                _ = heartbeat.tick() => if ping(&mut socket).await.is_err() {
                     return;
                 },
             }

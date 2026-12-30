@@ -1,7 +1,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { api, errorText, openSocket } from '../api.ts';
 import { playSound } from '../sound.ts';
-import type { Action, Direction, Game, Move, PlacedTile } from '../types.ts';
+import type { Action, Candidate, Direction, Game, Move, PlacedTile } from '../types.ts';
 import {
 	createTile,
 	findTile,
@@ -55,6 +55,8 @@ export class GameSession {
 	/** Can the laid tiles be played, as far as it is known? */
 	readonly playable = $derived(this.attempt !== null && this.wrongWords.length === 0);
 	readonly canPlay = $derived(this.game.yourTurn && !this.sending);
+	/** Words can be tried out also while the opponent is on turn. */
+	readonly canLay = $derived(!this.game.result && !this.sending);
 	/** Keys of the squares with the opponent's last word. */
 	readonly highlighted: number[] = $derived.by(() => {
 		const last = this.game.moves.at(-1);
@@ -70,8 +72,65 @@ export class GameSession {
 	/** `onmove` is called for every new move of the opponent. */
 	constructor(game: Game, onmove: (move: Move) => void) {
 		this.game = game;
-		this.tiles = [...game.rack].map(createTile);
+		this.tiles = this.#restore() ?? [...game.rack].map(createTile);
 		this.#onmove = onmove;
+	}
+
+	get #storageKey() {
+		return `tiles-${this.game.id}`;
+	}
+
+	/** Remembers the order of the letters and what is laid, for when the page is reloaded. */
+	save() {
+		try {
+			if (this.game.result) return sessionStorage.removeItem(this.#storageKey);
+			const tiles = this.tiles.map(({ letter, chosen, square }) => ({ letter, chosen, square }));
+			sessionStorage.setItem(this.#storageKey, JSON.stringify(tiles));
+		} catch {
+			// the storage can be turned off or full, nothing important is there
+		}
+	}
+
+	/** Null if nothing was saved or the rack is different now. */
+	#restore(): RackTile[] | null {
+		try {
+			const saved: Omit<RackTile, 'id'>[] = JSON.parse(
+				sessionStorage.getItem(this.#storageKey) ?? '[]'
+			);
+			const letters = (text: Iterable<string>) => [...text].toSorted().join('');
+			if (letters(saved.map((tile) => tile.letter)) !== letters(this.game.rack)) return null;
+			return saved.map(({ letter, chosen, square }) => {
+				const fits =
+					square &&
+					!this.game.result &&
+					!this.board.has(key(square.row, square.col)) &&
+					(letter !== '*' || chosen);
+				return { ...createTile(letter), ...(fits && { chosen, square }) };
+			});
+		} catch {
+			return null;
+		}
+	}
+
+	/** Lays a good word on the board. Returns the move, null if there was an error. */
+	async hint(): Promise<Candidate | null> {
+		this.error = null;
+		const moves = this.game.moves.length;
+		try {
+			const move = await api.hint(this.game.id);
+			if (this.game.moves.length !== moves || !this.canPlay) return null;
+			this.takeBackAll();
+			this.cursor = this.selected = null;
+			for (const { letter, joker, row, col } of move.type === 'play' ? move.tiles : []) {
+				const wanted = joker ? '*' : letter;
+				const tile = this.tiles.find((tile) => tile.letter === wanted && !tile.square);
+				if (tile) this.lay(tile.id, row, col, joker ? letter : null);
+			}
+			return move;
+		} catch (error) {
+			this.error = errorText(error);
+			return null;
+		}
 	}
 
 	/** Listens to changes of the game. Returns a function that stops it. */
@@ -205,7 +264,7 @@ export class GameSession {
 
 	/** A free square was chosen: a selected tile goes there, otherwise typing starts there. */
 	chooseSquare(row: number, col: number): number | null {
-		if (!this.canPlay || !this.isFree(row, col)) return null;
+		if (!this.canLay || !this.isFree(row, col)) return null;
 		const { selected, cursor } = this;
 		if (selected !== null) {
 			this.lay(selected, row, col);
@@ -224,7 +283,7 @@ export class GameSession {
 
 	/** Moves the cursor to the nearest free square; starts in the centre of the board. */
 	moveCursor(direction: Direction, step: 1 | -1) {
-		if (!this.canPlay) return;
+		if (!this.canLay) return;
 		if (this.cursor) {
 			const previous = this.cursor;
 			this.cursor = { ...previous, direction };
@@ -237,7 +296,7 @@ export class GameSession {
 
 	/** Lays a tile with the letter at the cursor. `joker` forces the use of a joker. */
 	type(letter: string, joker: boolean): boolean {
-		if (!this.canPlay || !this.cursor) return false;
+		if (!this.canLay || !this.cursor) return false;
 		const tile = findTile(this.tiles, letter, joker);
 		if (!tile) return false;
 		this.lay(tile.id, this.cursor.row, this.cursor.col, tile.letter === '*' ? letter : null);

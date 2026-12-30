@@ -128,4 +128,20 @@
 			font-size: 1.8rem;
 		}
 	}
+	/* one line, so that the board and the letters fit under it */
+	@media (max-width: 899px) and (max-height: 740px) {
+		.player {
+			grid-template: 'name score' auto / 1fr auto;
+			padding-block: calc(0.1rem + 5px) 0;
+		}
+		.active {
+			padding-top: 0.1rem;
+		}
+		.score {
+			font-size: 1.5rem;
+		}
+		.note {
+			display: none;
+		}
+	}
 </style>

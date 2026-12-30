@@ -354,7 +354,8 @@ test('tiles can be moved by touch on a phone', async ({ browser }) => {
 	const to = (await square(page, 7, 7).boundingBox())!;
 	const at = (x: number, y: number) => ({ touchPoints: [{ x, y }] });
 	const [x, y] = [from.x + from.width / 2, from.y + from.height / 2];
-	const [toX, toY] = [to.x + to.width / 2, to.y + to.height / 2];
+	// the tile is held above the finger
+	const [toX, toY] = [to.x + to.width / 2, to.y + to.height / 2 + 46];
 	await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', ...at(x, y) });
 	for (const part of [0.2, 0.5, 0.8, 1]) {
 		await touch.send('Input.dispatchTouchEvent', {
@@ -367,6 +368,48 @@ test('tiles can be moved by touch on a phone', async ({ browser }) => {
 	await expect(rackTiles(page)).toHaveCount(6);
 	// the page isn't wider than the screen
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+for (const [name, viewport] of Object.entries({
+	small: { width: 360, height: 640 },
+	common: { width: 390, height: 664 },
+	turned: { width: 740, height: 360 }
+})) {
+	test(`the whole game fits a ${name} phone`, async ({ browser }) => {
+		const { page } = await signUp(browser, { viewport, hasTouch: true, isMobile: true });
+		await startComputerGame(page, 'Lehký');
+		for (const part of [square(page, 0, 0), square(page, 14, 14), rackTiles(page).last()]) {
+			await expect(part).toBeInViewport({ ratio: 1 });
+		}
+		await expect(page.getByRole('button', { name: 'Zahrát' })).toBeInViewport({ ratio: 1 });
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+			viewport.width
+		);
+	});
+}
+
+test('laid letters survive a reload', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await dealUntil(page, hasWord);
+	await square(page, 7, 6).click();
+	await page.keyboard.type('ano');
+	await expect(laid(page)).toHaveCount(3);
+	await page.reload();
+	await expect(rackTiles(page)).toHaveCount(4);
+	await playAno(page);
+	// the played ones are gone
+	await page.reload();
+	await expect(rackTiles(page)).toHaveCount(7);
+	await expect(laid(page)).toHaveCount(0);
+});
+
+test('a hint lays a word that can be played', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await dealUntil(page, hasWord);
+	await page.getByRole('button', { name: 'Poradit slovo' }).click();
+	await expect(page.locator('.badge.right')).toBeVisible();
+	await page.getByRole('button', { name: /Zahrát za/ }).click();
+	await expect(history(page)).toHaveCount(2);
 });
 
 test('two people play each other', async ({ browser }) => {
@@ -389,6 +432,18 @@ test('two people play each other', async ({ browser }) => {
 		data: { type: 'pass' }
 	});
 	expect(await early.json()).toEqual({ error: 'not_your_turn' });
+
+	// a hint would be cheating
+	const hint = await first.page.request.get(`/api/games/${gameId(first.page)}/hint`);
+	expect(await hint.json()).toEqual({ error: 'no_hints' });
+	await expect(first.page.getByRole('button', { name: 'Poradit slovo' })).toHaveCount(0);
+
+	// a word can be prepared before the turn, but not played
+	await square(second.page, 7, 7).click();
+	await rackTiles(second.page).filter({ hasNotText: '*' }).first().click();
+	await expect(laid(second.page)).toHaveCount(1);
+	await expect(second.page.getByRole('button', { name: 'Zahrát' })).toBeDisabled();
+	await second.page.keyboard.press('Escape');
 
 	// a stranger can't see the game at all
 	const stranger = await signUp(browser);

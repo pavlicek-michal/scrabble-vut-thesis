@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { plainWord, points } from '#lib/text.ts';
 	import type { Game, GameResult } from '#lib/types.ts';
 	import Scoreboard from '../Scoreboard.svelte';
 	import Dialog from './Dialog.svelte';
@@ -20,6 +21,12 @@
 		}
 		return 'Písmena došla, zbylá se odečetla.';
 	});
+	/** The player's word with the most points. */
+	const best = $derived(
+		game.moves
+			.flatMap((move) => (move.type === 'play' && move.mine ? [move] : []))
+			.toSorted((a, b) => b.points - a.points)[0]
+	);
 </script>
 
 <Dialog title={TITLES[result.outcome]} {onclose}>
@@ -28,6 +35,9 @@
 		me={{ ...game.me, active: result.outcome === 'won' }}
 		opponent={{ ...game.opponent, active: result.outcome === 'lost' }}
 	/>
+	{#if best}
+		<p>Tvoje nejlepší slovo: <b>{plainWord(best.word)}</b> za {points(best.points)}.</p>
+	{/if}
 	<div class="buttons">
 		<button class="button primary" onclick={onrematch}>
 			{game.difficulty === null ? 'Najít dalšího soupeře' : 'Hrát znovu'}

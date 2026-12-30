@@ -59,7 +59,8 @@
 		overflow-y: auto;
 		scrollbar-width: thin;
 	}
-	@media (min-width: 900px) and (max-height: 800px) {
+	/* low windows, also phones turned to the side */
+	@media (min-width: 640px) and (max-height: 800px) and (min-aspect-ratio: 5/4) {
 		main {
 			grid-template:
 				'board score' auto
@@ -71,14 +72,24 @@
 			height: auto;
 		}
 	}
-	@media (max-width: 899px) {
+	@media (max-height: 480px) {
 		main {
+			min-height: 0;
+			padding-block: 8px;
+			--free: calc(100dvh - var(--topbar) - 16px);
+		}
+	}
+	@media (max-width: 899px) and (max-aspect-ratio: 5/4), (max-width: 639px) {
+		main {
+			min-height: 0;
 			display: flex;
 			flex-direction: column;
 			align-items: stretch;
 			gap: 10px;
 			height: auto;
-			max-width: 620px;
+			/* the letters and buttons have to fit below the board */
+			max-width: clamp(300px, 100dvh - 280px, 620px);
+			width: 100%;
 			margin-inline: auto;
 			padding: 8px 6px 32px;
 		}

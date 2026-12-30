@@ -15,6 +15,11 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use axum::Router;
+use axum::extract::Request;
+use axum::http::HeaderValue;
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use axum::middleware::{self, Next};
+use axum::response::Response;
 use axum::routing::{get, post};
 use mentat::engine::Engine;
 use tower_http::services::{ServeDir, ServeFile};
@@ -76,6 +81,7 @@ fn router(state: AppState) -> Router {
         .route("/games", get(games::list).post(games::create))
         .route("/games/{id}", get(games::get))
         .route("/games/{id}/moves", post(games::make_move))
+        .route("/games/{id}/hint", get(games::hint))
         .route("/games/{id}/claim", post(games::claim))
         .route("/games/{id}/analysis", post(games::analyse))
         .route("/games/{id}/live", get(games::live))
@@ -89,5 +95,36 @@ fn router(state: AppState) -> Router {
     let index = ServeFile::new(frontend.join("index.html"));
     Router::new()
         .nest("/api", api)
-        .fallback_service(ServeDir::new(frontend).fallback(index))
+        .fallback_service(
+            ServeDir::new(frontend)
+                .precompressed_br()
+                .precompressed_gzip()
+                .fallback(index.precompressed_br().precompressed_gzip()),
+        )
+        .layer(middleware::from_fn(cache))
+}
+
+/// Built files have a hash in the name, so browsers can keep them forever. They ask about the rest.
+async fn cache(request: Request, next: Next) -> Response {
+    let path = request.uri().path();
+    let (built, api) = (
+        path.starts_with("/_app/immutable/"),
+        path.starts_with("/api/"),
+    );
+    let mut response = next.run(request).await;
+    let value = if api {
+        "no-store"
+    } else if built
+        && response
+            .headers()
+            .get(CONTENT_TYPE)
+            .is_some_and(|kind| kind != "text/html")
+    {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
+    let value = HeaderValue::from_static(value);
+    response.headers_mut().insert(CACHE_CONTROL, value);
+    response
 }

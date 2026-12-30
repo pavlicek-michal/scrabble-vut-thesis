@@ -225,6 +225,12 @@
 		text-align: center;
 		pointer-events: none;
 	}
+	/* small tiles: next to the letter, not over it */
+	@container (max-width: 480px) {
+		.badge {
+			translate: 30% 60%;
+		}
+	}
 	.badge.right {
 		background-color: #14702a;
 		color: #fff;

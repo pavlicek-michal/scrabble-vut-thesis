@@ -39,6 +39,7 @@
 
 	onMount(() => session.connect());
 	$effect(() => session.checkWords());
+	$effect(() => session.save());
 
 	$effect(() => {
 		const outcome = session.game.result?.outcome;
@@ -80,6 +81,27 @@
 		}
 	}
 
+	let hinting = $state(false);
+	/** What to do when no word is good, and the number of moves when it was said. */
+	let advice: { text: string; moves: number } | null = $state.raw(null);
+
+	async function hint() {
+		hinting = true;
+		const move = await session.hint();
+		hinting = false;
+		// on a phone the button is below the board
+		scrollTo({ top: 0, behavior: 'smooth' });
+		const moves = session.game.moves.length;
+		if (move?.type === 'exchange') {
+			const letters = [...(move.letters ?? '')].map((letter) =>
+				letter === '*' ? 'žolík' : letter
+			);
+			advice = { text: `Rada: vyměň ${letters.join(', ')}.`, moves };
+		} else if (move?.type === 'pass') {
+			advice = { text: 'Rada: vynech tah, žádné slovo složit nejde.', moves };
+		}
+	}
+
 	/** Without a letter the joker goes back to the rack. */
 	function closeJoker(letter: string | null) {
 		if (joker === null) return;
@@ -97,7 +119,7 @@
 	}
 
 	function onkeydown(event: KeyboardEvent) {
-		if (event.ctrlKey || event.metaKey || event.altKey || !session.canPlay) return;
+		if (event.ctrlKey || event.metaKey || event.altKey || !session.canLay) return;
 		if (document.querySelector('dialog[open]')) return;
 		const onControl = (event.target as Element).closest('a, button, input');
 		const letter = event.key.toUpperCase();
@@ -121,7 +143,7 @@
 			case 'Enter':
 				if (onControl) return; // presses the button
 				if (event.key === ' ') session.turnCursor();
-				else if (session.playable) void play();
+				else if (session.canPlay && session.playable) void play();
 				break;
 			default:
 				if (!(letter in LETTER_VALUES) || !session.cursor) return;
@@ -145,6 +167,9 @@
 		}
 		if (!session.connected) return 'Spojení se přerušilo, obnovuji ho…';
 		if (session.sending) return 'Ověřuji slovo…';
+		if (!yourTurn && session.laid.length && (wrongWords || session.attempt)) {
+			return wrongWords ?? `Připraveno za ${points(session.attempt!.points)}. Teď hraje ${name}.`;
+		}
 		if (!yourTurn)
 			return last ? `Tvůj tah: ${describeMove(last)}. Hraje ${name}.` : `Začíná ${name}.`;
 		if (session.laid.length) {
@@ -155,6 +180,7 @@
 					: 'První slovo musí vést přes střed desky.'
 				: `Tohle slovo je za ${points(session.attempt.points)}.`;
 		}
+		if (advice?.moves === moves.length) return advice.text;
 		if (last && !last.mine) return `${name}: ${describeMove(last)}. Jsi na tahu.`;
 		return 'Začínáš. První slovo musí vést přes střed desky.';
 	});
@@ -210,7 +236,7 @@
 				kind: session.highlighted.includes(square) ? 'new' : 'placed'
 			}))}
 			hovered={session.hoveredSquare}
-			cursor={session.canPlay ? session.cursor : null}
+			cursor={session.canLay ? session.cursor : null}
 			{marked}
 			wrong={session.wrongWords.flat().map((tile) => key(tile.row, tile.col))}
 			{badge}
@@ -250,7 +276,14 @@
 		<MoveHistory game={session.game} onmark={(squares) => (marked = squares)} />
 		<LetterBag game={session.game} />
 		{#if !session.game.result}
-			<button class="resign" onclick={() => (dialog = 'resign')}>Vzdát hru</button>
+			<div class="links">
+				{#if !online}
+					<button class="link" onclick={hint} disabled={!session.canPlay || hinting}>
+						Poradit slovo
+					</button>
+				{/if}
+				<button class="link resign" onclick={() => (dialog = 'resign')}>Vzdát hru</button>
+			</div>
 		{/if}
 	{/snippet}
 </Stage>
@@ -318,17 +351,27 @@
 		border-radius: var(--radius);
 		background-color: var(--surface);
 	}
-	.resign {
-		align-self: end;
+	.links {
+		display: flex;
+		justify-content: space-between;
 		margin-top: auto;
-		padding: 0;
+	}
+	.link {
+		padding: 0.3rem 0;
 		border: 0;
 		background: none;
-		color: var(--error);
+		color: var(--link);
 		font-size: 0.9rem;
 		font-weight: 600;
 	}
-	.resign:hover {
+	.link:disabled {
+		color: var(--ink-soft);
+	}
+	.resign {
+		margin-left: auto;
+		color: var(--error);
+	}
+	.link:hover:not(:disabled) {
 		text-decoration: underline;
 	}
 </style>

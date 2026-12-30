@@ -18,14 +18,20 @@
 
 	/** A shorter move is a tap. */
 	const MIN_DRAG = 6;
+	/** A finger would cover the square, so the tile is held above it. */
+	const LIFT = 46;
 
 	let start: { x: number; y: number } | null = $state.raw(null);
 	let offset = $state.raw({ x: 0, y: 0 });
 	let dragged = $state(false);
+	let touch = $state(false);
+	const lift = $derived(touch ? LIFT : 0);
 
-	/** The square under the pointer. The dragged tile itself is transparent for it. */
+	/** The square under the tile. The dragged tile itself is transparent for it. */
 	function squareAt(event: PointerEvent): number | null {
-		const element = document.elementFromPoint(event.clientX, event.clientY);
+		const rack = document.querySelector('[data-slot]')?.getBoundingClientRect();
+		if (rack && event.clientY >= rack.top && event.clientY <= rack.bottom) return null;
+		const element = document.elementFromPoint(event.clientX, event.clientY - lift);
 		const square = element?.closest<HTMLElement>('[data-square]')?.dataset.square;
 		return square === undefined ? null : Number(square);
 	}
@@ -48,6 +54,7 @@
 		if (event.button !== 0) return;
 		event.currentTarget.setPointerCapture(event.pointerId);
 		start = { x: event.clientX, y: event.clientY };
+		touch = event.pointerType === 'touch';
 	}
 
 	function pointermove(event: PointerEvent) {
@@ -76,7 +83,7 @@
 	}
 
 	function tap() {
-		if (!session.canPlay) return;
+		if (!session.canLay) return;
 		if (tile.square) session.takeBack(tile.id);
 		else if (session.cursor) layAt(session.cursor.row, session.cursor.col);
 		else session.selected = session.selected === tile.id ? null : tile.id;
@@ -93,7 +100,7 @@
 		const wasDragged = dragged;
 		stop();
 		if (!wasDragged) return tap();
-		if (square !== null && session.canPlay) {
+		if (square !== null && session.canLay) {
 			const row = Math.floor(square / BOARD_SIZE);
 			const col = square % BOARD_SIZE;
 			if (tile.square?.row === row && tile.square.col === col) return;
@@ -106,7 +113,9 @@
 
 <div
 	class={['draggable', { dragged, selected: session.selected === tile.id }]}
-	style:transform={dragged ? `translate(${offset.x}px, ${offset.y}px)` : undefined}
+	style:transform={dragged
+		? `translate(${offset.x}px, ${offset.y - lift}px) scale(${touch && tile.square ? 1.6 : 1})`
+		: undefined}
 	data-tile={tile.id}
 	data-rack-tile={tile.square ? undefined : tile.id}
 	role="button"

@@ -41,6 +41,7 @@ const MESSAGES: Record<string, string> = {
 	not_on_rack: 'Tato písmena nemáš na zásobníku.',
 	bad_placement: 'Písmena musí ležet v jedné řadě bez mezer.',
 	not_connected: 'Slovo musí navazovat na ostatní (první jde přes střed desky).',
+	no_hints: 'Nápověda je jen ve hře proti počítači.',
 	too_early: 'Soupeř má ještě čas na tah.',
 	too_many_requests: 'Příliš mnoho pokusů. Zkus to znovu za chvíli.',
 	not_enough_in_bag: 'Ve vaku už není dost písmen na výměnu.'
@@ -115,6 +116,8 @@ export const api = {
 	move: (id: string, action: Action) => post<Game>(`/games/${id}/moves`, action),
 	/** Which of the words aren't in the dictionary. */
 	unknownWords: (words: string[]) => post<string[]>('/words', { words }),
+	/** A good move for the player, only against the computer. */
+	hint: (id: string) => request<Candidate>(`/games/${id}/hint`),
 	/** Wins a game that the opponent left. */
 	claim: (id: string) => post<Game>(`/games/${id}/claim`, {}),
 	analyse: (id: string, moves: number, deep: boolean, signal: AbortSignal) =>
