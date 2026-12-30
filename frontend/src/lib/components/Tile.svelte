@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	/**
-	 * rack: owned by the player and movable, placed: played, new: the opponent's last word,
+	 * rack: owned by the player and movable, placed: played, new: the last word,
 	 * try: a move being looked at in the analysis
 	 */
 	export type TileKind = 'rack' | 'placed' | 'new' | 'try';

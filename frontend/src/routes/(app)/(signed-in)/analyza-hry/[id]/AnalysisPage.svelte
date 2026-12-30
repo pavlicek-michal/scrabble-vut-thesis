@@ -2,12 +2,13 @@
 	import { api, errorText } from '#lib/api.ts';
 	import GameBoard, { type BoardTile } from '#lib/components/GameBoard.svelte';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
+	import ScoreChart from '#lib/components/ScoreChart.svelte';
 	import Scoreboard from '#lib/components/Scoreboard.svelte';
 	import Stage from '#lib/components/Stage.svelte';
 	import TileWord from '#lib/components/TileWord.svelte';
-	import { grade, review, type Review } from '#lib/game/review.ts';
+	import { explain, grade, review, scores, type Review } from '#lib/game/review.ts';
 	import { boardAfter, coordinates } from '#lib/game/rules.ts';
-	import { count, describeMove, plainWord, playerName } from '#lib/text.ts';
+	import { count, describeMove, plainWord, playerName, points } from '#lib/text.ts';
 	import { showToast } from '#lib/toasts.svelte.ts';
 	import type { Candidate, Game } from '#lib/types.ts';
 	import { onMount, untrack } from 'svelte';
@@ -16,8 +17,8 @@
 	let { game }: { game: Game } = $props();
 
 	const total = $derived(game.moves.length);
-	/** How many moves are on the board. The next one is being judged. */
-	let position = $state(0);
+	/** How many moves are on the board. The next one is being judged. The end is the overview. */
+	let position = $state(untrack(() => game.moves.length));
 	let deep = $state(false);
 	/** Best moves by the position. */
 	const quick = new SvelteMap<number, Candidate[]>();
@@ -25,8 +26,11 @@
 	/** A move chosen in the table; otherwise the played one is shown. */
 	let chosen = $state.raw<Candidate | null>(null);
 
-	const candidates = $derived((deep ? thorough : quick).get(position));
 	const played = $derived(game.moves.slice(0, position));
+	/** With an empty bag the thorough search isn't any better. */
+	const endgame = $derived(100 - boardAfter(played).size <= 14);
+
+	const candidates = $derived((deep && !endgame ? thorough : quick).get(position));
 	const next = $derived(game.moves[position]);
 	const shown = $derived(chosen ?? (next?.type === 'play' ? next : null));
 	const tiles: BoardTile[] = $derived([
@@ -43,20 +47,53 @@
 		})
 	);
 	const current = $derived(next && candidates ? review(next, candidates) : null);
-	const summary = $derived.by(() => {
-		const mine = reviews.filter((review, i) => review && game.moves[i]?.mine) as Review[];
-		const loss = mine.reduce((sum, { loss }) => sum + loss, 0) / mine.length;
+	const ready = $derived(quick.size > total);
+
+	/** The biggest losses of the player. */
+	const moments = $derived(
+		reviews
+			.flatMap((review, index) =>
+				review && game.moves[index]!.mine && review.loss >= 6 ? [{ index, review }] : []
+			)
+			.toSorted((a, b) => b.review.loss - a.review.loss)
+			.slice(0, 4)
+	);
+
+	function statistics(mine: boolean) {
+		const judged = reviews.filter(
+			(review, i) => review && game.moves[i]!.mine === mine
+		) as Review[];
+		const plays = game.moves.flatMap((move) =>
+			move.type === 'play' && move.mine === mine ? [move.points] : []
+		);
+		const average = (values: number[]) =>
+			values.length ? number(values.reduce((a, b) => a + b, 0) / values.length) : '–';
 		return {
-			moves: mine.length,
-			best: mine.filter(({ loss }) => grade(loss) === 'best').length,
-			loss: number(loss)
+			best: `${judged.filter(({ loss }) => grade(loss) === 'best').length} z ${judged.length}`,
+			loss: average(judged.map(({ loss }) => loss)),
+			points: average(plays),
+			top: plays.length ? String(Math.max(...plays)) : '–'
 		};
+	}
+	const statisticRows = $derived.by(() => {
+		const [mine, theirs] = [statistics(true), statistics(false)];
+		return (
+			[
+				['best', 'nejlepších tahů'],
+				['loss', 'ztráta na tah'],
+				['points', 'bodů za slovo'],
+				['top', 'nejvíc za slovo']
+			] as const
+		).map(([key, name]) => ({ name, mine: mine[key], theirs: theirs[key] }));
 	});
+
+	const progress = $derived(scores(game.moves, [game.me.score, game.opponent.score]));
 
 	function number(value: number): string {
 		return value.toLocaleString('cs', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 	}
 
+	const WON = { won: true, lost: false, draw: null };
 	function side(mine: boolean) {
 		const turn = myTurn === mine && position < total;
 		const upcoming = game.moves.slice(position).find((move) => move.mine === mine);
@@ -69,7 +106,15 @@
 			...player,
 			// the last position includes the points for the letters left on the racks
 			score: position === total ? player.score : score,
-			active: turn,
+			active: position === total ? game.result?.outcome === (mine ? 'won' : 'lost') : turn,
+			tag:
+				position === total
+					? WON[game.result?.outcome ?? 'draw'] === mine
+						? 'výhra'
+						: ''
+					: turn
+						? 'na tahu'
+						: '',
 			gain: turn && shown ? ('score' in shown ? shown.score : shown.points) : null,
 			rack: upcoming?.rack ?? (mine ? game.rack : (game.opponentRack ?? ''))
 		};
@@ -98,7 +143,7 @@
 	// the deep one is slow, so only the position on the board
 	$effect(() => {
 		const at = position;
-		if (!deep || untrack(() => thorough.has(at))) return;
+		if (!deep || endgame || untrack(() => thorough.has(at))) return;
 		const controller = new AbortController();
 		api.analyse(game.id, at, true, controller.signal).then(
 			(found) => thorough.set(at, found),
@@ -116,18 +161,6 @@
 		else if (event.key === 'ArrowRight') go(position + 1);
 		else return;
 		event.preventDefault();
-	}
-
-	/** Keeps the current move visible in the list. */
-	function follow(active: boolean) {
-		return (row: HTMLElement) => {
-			const list = row.parentElement!;
-			if (!active) return;
-			const top = row.offsetTop - list.offsetTop;
-			if (top < list.scrollTop || top + row.offsetHeight > list.scrollTop + list.clientHeight) {
-				list.scrollTop = top - list.clientHeight / 2;
-			}
-		};
 	}
 
 	const GRADES = { best: 'nejlepší tah', good: 'dobrý tah', weak: 'slabší tah', bad: 'chyba' };
@@ -149,7 +182,25 @@
 	</button>
 {/snippet}
 
-<Stage controlsHeight="116px">
+{#snippet option(
+	label: string,
+	word: string,
+	score: number | null,
+	active: boolean,
+	onclick: () => void
+)}
+	<button
+		class={['option', label === 'zahráno' ? 'was' : 'could', { active }]}
+		aria-pressed={active}
+		{onclick}
+	>
+		<small>{label}</small>
+		<b>{word}</b>
+		<span>{score === null ? '' : points(score)}</span>
+	</button>
+{/snippet}
+
+<Stage controlsHeight="60px">
 	{#snippet score()}
 		<Scoreboard {me} {opponent} />
 	{/snippet}
@@ -167,6 +218,9 @@
 				</div>
 			{/each}
 		</div>
+	{/snippet}
+
+	{#snippet side()}
 		<div class="steps">
 			{@render step(0, 'Na začátek', 'first')}
 			{@render step(position - 1, 'Předchozí tah', 'previous')}
@@ -174,53 +228,66 @@
 			{@render step(position + 1, 'Další tah', 'next')}
 			{@render step(total, 'Na konec', 'last')}
 		</div>
-	{/snippet}
-
-	{#snippet side()}
-		<section class="judgement">
-			{#if next}
-				<h2>{playerName(next.mine ? game.me : game.opponent)}: {describeMove(next)}</h2>
-				{#if current}
-					<p>
-						<span class={['grade', grade(current.loss)]}>{GRADES[grade(current.loss)]}</span>
-						{#if grade(current.loss) !== 'best'}
-							ztráta {current.played || next.type === 'pass' ? '' : 'aspoň '}{number(current.loss)} proti
-							<b>{plainWord(current.best.word)}</b>
-						{/if}
-					</p>
-				{/if}
-			{:else}
-				<h2>Shrnutí</h2>
-				{#if summary.moves}
-					<p>
-						Nejlepší možný tah u tebe: <b>{summary.best} z {summary.moves}</b>. Průměrná ztráta na
-						tah: <b>{summary.loss}</b>.
-					</p>
-				{/if}
-			{/if}
+		<section class="panel chart">
+			<ScoreChart
+				scores={progress}
+				mine={game.moves.map((move) => move.mine)}
+				mistakes={moments.map(({ index }) => index)}
+				{position}
+				names={[playerName(game.me), playerName(game.opponent)]}
+				describe={(move) => describeMove(game.moves[move]!)}
+				onselect={go}
+			/>
 		</section>
 
 		{#if next}
+			<section class={['panel judgement', { mine: next.mine }]}>
+				<div class="heading">
+					<h2>{next.mine ? 'Tvůj tah' : `Hraje ${playerName(game.opponent)}`}</h2>
+					{#if current}
+						<span class={['grade', grade(current.loss)]}>{GRADES[grade(current.loss)]}</span>
+					{/if}
+				</div>
+				{@render option(
+					'zahráno',
+					next.type === 'play' ? plainWord(next.word) : describeMove(next),
+					next.type === 'play' ? next.points : null,
+					chosen === null,
+					() => (chosen = null)
+				)}
+				{#if current && grade(current.loss) !== 'best'}
+					{const { best } = $derived(current)}
+					{@render option('nejlepší', plainWord(best.word), best.score, chosen === best, () => {
+						chosen = best;
+					})}
+					<p>{explain(current)}</p>
+				{:else if next.type === 'exchange'}
+					<p>Výměnu písmen zatím posoudit neumím.</p>
+				{/if}
+			</section>
+
 			<section class="best">
 				<div class="heading">
-					<h2>Nejlepší tahy</h2>
-					<label title="Zkouší i odpovědi soupeře. Trvá to několik sekund až minutu.">
-						<input type="checkbox" bind:checked={deep} onchange={() => (chosen = null)} /> důkladně
-					</label>
+					<h2>Co šlo zahrát</h2>
+					{#if !endgame}
+						<label title="Zkouší i odpovědi soupeře. Trvá to několik sekund.">
+							<input type="checkbox" bind:checked={deep} onchange={() => (chosen = null)} /> důkladně
+						</label>
+					{/if}
 				</div>
 				{#if !candidates}
 					<p class="loading">Počítám…</p>
 				{:else if candidates.length === 0}
 					<p>Z těchto písmen nejde složit žádné slovo.</p>
 				{:else}
-					<div class="table">
+					<div class="table panel">
 						<table>
 							<thead>
 								<tr>
 									<th>Slovo</th>
 									<th class="number">Body</th>
-									<th class="number" title="Body a cena písmen, která zůstanou">Hodnota</th>
 									<th>Zůstane</th>
+									<th class="number" title="Body a cena písmen, která zůstanou">Celkem</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -231,11 +298,11 @@
 									>
 										<td>
 											<button class="table-word">{plainWord(move.word)}</button>
-											<small>{coordinates(move)}</small>
+											<small>{current?.played === move ? 'zahráno' : coordinates(move)}</small>
 										</td>
 										<td class="number">{move.score}</td>
+										<td class="leave">{move.leave.replaceAll('*', '★')}</td>
 										<td class="number" title={METHODS[move.method]}>{number(move.value)}</td>
-										<td>{move.leave.replaceAll('*', '★')}</td>
 									</tr>
 								{/each}
 							</tbody>
@@ -243,19 +310,54 @@
 					</div>
 				{/if}
 			</section>
-		{/if}
+		{:else}
+			<section class="panel">
+				<table class="statistics">
+					<tbody>
+						{#each statisticRows as { name, mine, theirs } (name)}
+							<tr><td>{ready ? mine : '…'}</td><th>{name}</th><td>{ready ? theirs : '…'}</td></tr>
+						{/each}
+					</tbody>
+				</table>
+			</section>
 
-		<section class="moves">
-			<h2>{count(total, 'tah', 'tahy', 'tahů')}</h2>
-			<div class="list">
+			<section class="moments">
+				<h2>Kde šlo získat víc</h2>
+				{#if !ready}
+					<p class="loading">
+						Procházím hru, {count(quick.size, 'tah', 'tahy', 'tahů')} z {total}…
+					</p>
+				{:else if moments.length === 0}
+					<p>Žádný tvůj tah nebyl o moc horší než ten nejlepší.</p>
+				{:else}
+					<div class="panel rows">
+						{#each moments as { index, review } (index)}
+							{const move = $derived(game.moves[index]!)}
+							<button class="moment" onclick={() => go(index)}>
+								<span class="order">{index + 1}.</span>
+								<span class="change">
+									{move.type === 'play' ? plainWord(move.word) : describeMove(move)}
+									<small>místo</small>
+									{plainWord(review.best.word)}
+								</span>
+								<span class={['loss', grade(review.loss)]}>
+									<small>ztráta</small>
+									{number(review.loss)}
+								</span>
+							</button>
+						{/each}
+					</div>
+				{/if}
+			</section>
+
+			<button class="button primary" onclick={() => go(0)}>Projít hru od začátku</button>
+
+			<details class="panel">
+				<summary>{count(total, 'tah', 'tahy', 'tahů')}</summary>
 				{#each game.moves as move, index (index)}
 					{const reviewed = $derived(reviews[index])}
-					<button
-						class={['move', { mine: move.mine, active: position === index }]}
-						onclick={() => go(index)}
-						{@attach follow(position === index)}
-					>
-						<span class="order">{index + 1}</span>
+					<button class={['move', { mine: move.mine }]} onclick={() => go(index)}>
+						<span class="order">{index + 1}.</span>
 						<span class="what">
 							{move.type === 'play' ? plainWord(move.word) : describeMove(move)}
 						</span>
@@ -265,14 +367,14 @@
 								{#if grade(reviewed.loss) === 'best'}
 									<Icon name="check" /><span class="visually-hidden">nejlepší tah</span>
 								{:else}
-									−{number(reviewed.loss)}
+									<span><small>ztráta</small> {number(reviewed.loss)}</span>
 								{/if}
 							{/if}
 						</span>
 					</button>
 				{/each}
-			</div>
-		</section>
+			</details>
+		{/if}
 	{/snippet}
 </Stage>
 
@@ -300,8 +402,6 @@
 		grid-template-columns: 52px 52px 1fr 52px 52px;
 		align-items: center;
 		gap: 8px;
-		width: min(100%, 460px);
-		margin-inline: auto;
 	}
 	.steps .button {
 		padding: 0;
@@ -311,45 +411,93 @@
 		text-align: center;
 	}
 
-	.judgement {
-		min-height: 3.8rem;
-	}
-	.grade {
-		padding: 0.1em 0.6em;
+	.panel {
+		border: 2px solid var(--line);
 		border-radius: var(--radius);
-		background-color: var(--loss);
-		color: #fff;
-		font-weight: 600;
+		background-color: var(--surface);
+	}
+	.chart {
+		padding: 6px 8px;
+	}
+	h2 {
+		font-size: 1.2rem;
+	}
+	.heading {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.judgement {
+		--player: var(--opponent);
+		border-top: 6px solid var(--player);
+		display: grid;
+		gap: 0.4rem;
+		padding: 0.7rem 0.8rem;
+	}
+	.judgement.mine {
+		--player: var(--tile);
+	}
+	.judgement p {
+		font-size: 0.95rem;
 	}
 	.best {
 		--loss: var(--tile);
 	}
 	.good {
-		--loss: light-dark(#4b6350, #56755d);
+		--loss: var(--good);
 	}
 	.weak {
-		--loss: #a85100;
+		--loss: var(--weak);
 	}
 	.bad {
-		--loss: #c4262c;
+		--loss: var(--bad);
+	}
+	.grade {
+		padding: 0 0.6em;
+		border-radius: 4px;
+		background-color: var(--loss);
+		color: #fff;
+		font-weight: 600;
 	}
 
-	section.best,
-	.moves {
+	/* the two moves to compare, the active one is on the board in the same colour */
+	.option {
+		--color: var(--opponent);
+		display: grid;
+		grid-template-columns: 4.6rem minmax(0, 1fr) auto;
+		align-items: baseline;
+		gap: 0.5rem;
+		padding: 0.25rem 0.6rem;
+		border: 2px solid var(--line);
+		border-left: 6px solid var(--color);
+		border-radius: 4px;
+		background: none;
+		text-align: left;
+	}
+	.option.could {
+		--color: var(--trial);
+	}
+	.option.active {
+		border-color: var(--color);
+		background-color: color-mix(in oklab, var(--surface), var(--color) 16%);
+	}
+	.option b,
+	.change,
+	.what {
+		overflow: hidden;
+		font: 700 1.1rem/1.4 var(--display);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	section.best {
 		display: flex;
 		flex: 1 1 0;
 		flex-direction: column;
 		gap: 0.4rem;
-		min-height: 0;
+		min-height: 150px;
 	}
-	.heading {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-	}
-	.table,
-	.list {
-		position: relative;
+	.table {
 		overflow-y: auto;
 		scrollbar-width: thin;
 	}
@@ -357,38 +505,46 @@
 		width: 100%;
 		border-collapse: collapse;
 	}
-	th {
+	.table th {
 		position: sticky;
 		top: 0;
-		background-color: var(--page);
+		z-index: 1;
+		background-color: var(--surface);
 		color: var(--ink-soft);
 		font-size: 0.8rem;
 		font-weight: 600;
 		text-align: left;
 	}
-	td,
-	th {
-		padding: 0.15rem 0.4rem;
+	.table td,
+	.table th {
+		padding: 0.2rem 0.6rem;
 	}
-	tbody tr {
+	.table tbody tr {
+		border-top: 1px solid var(--line);
 		cursor: pointer;
 	}
-	tbody tr:hover {
+	.table tbody tr:hover {
 		background-color: var(--sunken);
 	}
 	tr.played {
-		box-shadow: inset 4px 0 0 var(--opponent);
+		box-shadow: inset 5px 0 0 var(--opponent);
 	}
-	tbody tr.chosen {
+	.table tbody tr.chosen {
 		background-color: var(--trial);
 		color: #fff;
 	}
-	.chosen small {
+	.chosen small,
+	.chosen .leave {
 		color: inherit;
 	}
+	.table .number,
 	.number {
 		font-variant-numeric: tabular-nums;
 		text-align: right;
+	}
+	.leave,
+	small {
+		color: var(--ink-soft);
 	}
 	.table-word {
 		padding: 0;
@@ -396,67 +552,104 @@
 		background: none;
 		font: 700 1.05rem var(--display);
 	}
-	small {
+
+	/* a column for each player, right below their score */
+	.statistics {
+		table-layout: fixed;
+	}
+	.statistics tr + tr {
+		border-top: 1px solid var(--line);
+	}
+	.statistics td {
+		padding: 0.25rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+		text-align: center;
+	}
+	.statistics th {
+		width: 42%;
 		color: var(--ink-soft);
+		font-size: 0.9rem;
+		font-weight: 400;
 	}
 
-	.list {
+	.moments {
 		display: grid;
-		align-content: start;
+		gap: 0.4rem;
 	}
+	.rows,
+	details {
+		overflow: hidden;
+	}
+	/* the column scrolls instead of squeezing them */
+	.panel,
+	.moments {
+		flex: none;
+	}
+	.table.panel {
+		flex: 0 1 auto;
+	}
+	.moment,
 	.move {
 		display: grid;
-		grid-template-columns: 1.6rem minmax(0, 1fr) 2.2rem 4rem;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.2rem 0.5rem;
+		grid-template-columns: 1.8rem minmax(0, 1fr) auto;
+		align-items: baseline;
+		gap: 0.4rem;
+		width: 100%;
+		padding: 0.35rem 0.8rem;
 		border: 0;
-		border-left: 4px solid var(--opponent);
+		border-top: 1px solid var(--line);
 		background: none;
 		text-align: left;
 	}
-	.move.mine {
-		border-left-color: var(--tile);
+	.moment:first-child {
+		border-top: 0;
 	}
+	.moment:hover,
 	.move:hover {
 		background-color: var(--sunken);
 	}
-	.move.active {
-		background-color: color-mix(in oklab, var(--page), var(--trial) 28%);
+	.move {
+		grid-template-columns: 1.8rem minmax(0, 1fr) 2.2rem 5.6rem;
+		align-items: center;
+		box-shadow: inset 4px 0 0 var(--opponent);
+	}
+	.move.mine {
+		box-shadow: inset 4px 0 0 var(--tile);
+	}
+	.change small {
+		font: 0.85rem var(--body);
 	}
 	.order {
 		color: var(--ink-soft);
-		font-size: 0.8rem;
-	}
-	.what {
-		overflow: hidden;
-		font: 700 1.05rem/1.4 var(--display);
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		font-size: 0.85rem;
+		font-variant-numeric: tabular-nums;
 	}
 	.loss {
-		display: grid;
-		justify-content: end;
-		font-size: 0.9rem;
+		text-align: right;
+		white-space: nowrap;
 		font-variant-numeric: tabular-nums;
 	}
 	.loss.best {
 		color: var(--link);
 	}
 	.loss.weak {
-		color: light-dark(#a85100, #ffb066);
+		color: var(--them);
 	}
 	.loss.bad {
 		color: var(--error);
 		font-weight: 700;
 	}
+	summary {
+		padding: 0.5rem 0.8rem;
+		cursor: pointer;
+		font-weight: 600;
+	}
 	@media (max-width: 899px) {
-		.table,
-		.list {
+		.table {
 			max-height: 20rem;
 		}
-		section.best,
-		.moves {
+		section.best {
 			flex: none;
 		}
 	}

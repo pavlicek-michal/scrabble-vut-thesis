@@ -37,6 +37,10 @@
 
 	--opponent: #c05a00; /* the opponent's last word */
 	--trial: #245fc7; /* a move being looked at */
+	/* how good a move was; the best ones are green like the tiles */
+	--good: light-dark(#4b6350, #56755d);
+	--weak: light-dark(#a85100, #c96a10);
+	--bad: light-dark(#c4262c, #d8393f);
 	--error: light-dark(#b3191f, #ff9a96);
 
 	--display: 'Eczar Variable', Georgia, serif;

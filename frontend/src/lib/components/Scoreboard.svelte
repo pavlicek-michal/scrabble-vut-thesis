@@ -2,8 +2,8 @@
 	import { playerName } from '#lib/text.ts';
 	import type { Side } from '#lib/types.ts';
 
-	type Player = Side & { active: boolean; gain?: number | null };
-	/** `thinking` animates the second player while they are on turn. */
+	type Player = Side & { active: boolean; gain?: number | null; tag?: string };
+	/** `tag` says why a player is highlighted. `thinking` animates the second player while they are on turn. */
 	let {
 		me,
 		opponent,
@@ -14,6 +14,7 @@
 {#snippet player(side: Player, id: 'me' | 'opponent')}
 	<div class={['player', id, { active: side.active }]}>
 		<span class="name">{playerName(side)}</span>
+		{#if side.tag}<span class="tag">{side.tag}</span>{/if}
 		<span class="score" data-testid="score-{id}">{side.score}</span>
 		<span class="note">
 			{#if side.active && thinking && id === 'opponent'}
@@ -65,6 +66,20 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		color: var(--color);
+		font-weight: 700;
+	}
+	.name:has(+ .tag) {
+		padding-right: 4.7rem;
+	}
+	.tag {
+		grid-area: name;
+		justify-self: end;
+		align-self: center;
+		padding: 0 0.5em;
+		border-radius: 4px;
+		background-color: var(--color);
+		color: var(--surface);
+		font-size: 0.85rem;
 		font-weight: 700;
 	}
 	.score {

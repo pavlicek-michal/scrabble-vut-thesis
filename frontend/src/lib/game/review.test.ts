@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Candidate, Move } from '../types.ts';
-import { grade, review } from './review.ts';
+import { explain, grade, review, scores } from './review.ts';
 
 function candidate(value: number, col: number): Candidate {
 	const tiles = [
@@ -32,4 +32,30 @@ it('compares the played move with the best one', () => {
 
 it('grades the loss', () => {
 	expect([0, 3, 10, 40].map(grade)).toEqual(['best', 'good', 'weak', 'bad']);
+});
+
+it('explains the difference', () => {
+	const option = (score: number, value: number) => ({ ...candidate(value, 7), score });
+	const text = (best: Candidate, played: Candidate) => explain({ best, played, loss: 1 });
+	expect(text(option(30, 34), option(20, 20))).toBe('O 10 bodů víc a zůstala by lepší písmena.');
+	expect(text(option(22, 20), option(20, 24))).toBe(
+		'O 2 body víc, i když by zůstala horší písmena.'
+	);
+	expect(text(option(19, 26), option(20, 20))).toBe('O 1 bod míň, ale zůstala by lepší písmena.');
+	expect(text(option(20, 26), option(20, 20))).toBe('Stejně bodů, ale zůstala by lepší písmena.');
+	expect(text(option(30, 30), option(20, 20))).toBe('O 10 bodů víc.');
+	expect(explain({ best: option(30, 30), played: undefined, loss: 1 })).toBe('');
+});
+
+it('counts the score after every move', () => {
+	const mine = play({ ...candidate(0, 7), score: 12 });
+	const theirs: Move = { ...mine, mine: false, points: 20 } as Move;
+	const pass: Move = { type: 'pass', mine: true, rack: null };
+	expect(scores([mine, theirs, pass], [7, 25])).toEqual([
+		[0, 0],
+		[12, 0],
+		[12, 20],
+		[7, 25]
+	]);
+	expect(scores([], [0, 0])).toEqual([[0, 0]]);
 });
