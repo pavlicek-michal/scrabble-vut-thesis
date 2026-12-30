@@ -1,242 +1,196 @@
-<!-- 
-	@file (app)/+page.svelte
-	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
-	@brief Main page of the application
-	@details This is the main page of the application. It contains the game board and quick actions for the user.
-
-	Skrebl.cz - Czech online Scrabble game with AI analysis
-	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
-	Department of Intelligent Systems
-
-	Supervisor: Ing. Lukáš Semerád, Ph.D.
-	2025
--->
-
-<script>
+<script lang="ts">
 	import { goto } from '$app/navigation';
-	import GameBoard from '$lib/components/GameBoard.svelte';
-	import UserHeader from '$lib/components/UserHeader.svelte';
-	import DifficultyDialog from '$lib/components/dialogs/DifficultyDialog.svelte';
-	import { Tile } from '$lib/game/tile';
-	import { userStore } from '$lib/stores/userStore.svelte';
-	import { onMount } from 'svelte';
-	import logo from '$lib/images/skrebl.png';
+	import { ensureUser } from '#lib/account.ts';
+	import { api, errorText } from '#lib/api.ts';
+	import DemoBoard from '#lib/components/DemoBoard.svelte';
+	import MiniBoard from '#lib/components/MiniBoard.svelte';
+	import { LEVELS, playerName } from '#lib/text.ts';
+	import { showToast } from '#lib/toasts.svelte.ts';
+	import type { PageProps } from './$types';
 
-	let { data } = $props();
+	let { data }: PageProps = $props();
 
-	// Dialog state
-	let showDifficultyDialog = $state(false);
+	/** Running games shown before "show all". */
+	const SHOWN = 3;
+	let starting = $state(false);
 
-	onMount(() => {
-		// if it was found on the server that the user has an active game, redirect to it
-		if (data.game_id) {
-			alert('Momentálně máš rozehranou hru! Po odkliknutí Tě do ní přesměrujeme.');
-			goto(`/hra?gameId=${data.game_id}`);
+	async function start(open: () => Promise<string>) {
+		starting = true;
+		try {
+			await ensureUser();
+			await goto(await open());
+		} catch (error) {
+			showToast(errorText(error), 'error');
+		} finally {
+			starting = false;
 		}
-	});
+	}
 
-	let tiles = [
-		new Tile('H', 1, 7, 5),
-		new Tile('R', 1, 7, 6),
-		new Tile('Á', 1, 7, 7),
-		new Tile('T', 1, 7, 8),
-		new Tile('E', 1, 8, 8),
-		new Tile('Ď', 1, 9, 8)
-	];
-
-	// Handle PC game button click
-	const handlePcGameClick = (e) => {
-		e.preventDefault();
-		showDifficultyDialog = true;
-	};
+	const playComputer = (difficulty: number) =>
+		start(async () => `/hra/${(await api.startComputerGame(difficulty as 0 | 1 | 2)).id}`);
+	const invite = () =>
+		start(async () => `/hledani-hry?kod=${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`);
 </script>
 
-<div class="main-content" class:justify-center={!userStore.nickname}>
-	{#if userStore.nickname}
-		<UserHeader />
-	{/if}
+<main>
+	<div class="content">
+		<h1>Scrabble v&nbsp;češtině, se vším všudy i&nbsp;s&nbsp;háčky</h1>
 
-	<section class="game-section">
-		<div class="gameboard-wrapper">
-			<GameBoard {tiles} />
-		</div>
+		{#if data.running.length}
+			<section>
+				<h2>Pokračovat ve hře</h2>
+				<ul class="running">
+					{#each data.running.slice(0, SHOWN) as game (game.id)}
+						<li>
+							<a href="/hra/{game.id}">
+								<span class="mini"><MiniBoard moves={game.moves} /></span>
+								<span>
+									<b>{playerName(game.opponent)}</b>
+									<small>{game.me.score} : {game.opponent.score}</small>
+								</span>
+								<span class={['turn', { mine: game.yourTurn }]}>
+									{game.yourTurn ? 'Jsi na tahu' : 'Hraje soupeř'}
+								</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
+				{#if data.running.length > SHOWN}
+					<a href="/seznam-her">Všechny rozehrané hry ({data.running.length})</a>
+				{/if}
+			</section>
+		{/if}
 
-		<div class="quick-actions">
-			<h1>Zahrej si</h1>
-			<img src={logo} alt="" />
-			<p>Bakalářská práce Michala Pavlíčka, studenta VUT FIT v Brně.</p>
-			{#if userStore.nickname}
-				<a href="/hledani-hry">Najít online hru</a>
-				<a href="/seznam-her">Analyzovat hru</a>
-				<a href="/hra-pc" onclick={handlePcGameClick}>Hra proti počítači</a>
-			{:else}
-				<a href="/registrace">Zaregistrovat se</a>
-				<a href="/prihlaseni">Přihlásit se</a>
-			{/if}
-		</div>
-	</section>
+		<section>
+			<h2>Proti počítači</h2>
+			<div class="levels">
+				{#each LEVELS as level, difficulty (level.name)}
+					<button class="button level" disabled={starting} onclick={() => playComputer(difficulty)}>
+						<b>{level.name}</b>
+						<span>{level.description}</span>
+					</button>
+				{/each}
+			</div>
+		</section>
 
-	<!-- Difficulty selection dialog -->
-	{#if showDifficultyDialog}
-		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div
-			id="dialogs"
-			onkeydown={(e) => {
-				if (e.key === 'Escape') {
-					showDifficultyDialog = false;
-				}
-			}}
-			onclick={(e) => {
-				if (e.target.id !== 'dialogs') {
-					return;
-				}
-				showDifficultyDialog = false;
-			}}
-		>
-			<DifficultyDialog bind:isOpen={showDifficultyDialog} />
-		</div>
-	{/if}
-</div>
+		<section>
+			<h2>Proti lidem</h2>
+			<div class="people">
+				<button
+					class="button primary"
+					disabled={starting}
+					onclick={() => start(async () => '/hledani-hry')}
+				>
+					Najít soupeře
+				</button>
+				<button class="button" disabled={starting} onclick={invite}>Pozvat kamaráda</button>
+			</div>
+		</section>
+
+		{#if !data.user?.email}
+			<p class="soft">
+				Hrát můžeš hned, bez registrace. Když si později <a href="/registrace">založíš účet</a>,
+				rozehrané i dohrané hry ti zůstanou.
+			</p>
+		{/if}
+		<p class="soft">
+			Bakalářská práce <a href="https://michal-pavlicek.cz">Michala Pavlíčka</a>, VUT FIT v Brně.
+		</p>
+	</div>
+	<div class="board"><DemoBoard /></div>
+</main>
 
 <style>
-	#dialogs {
-		display: flex;
+	main {
+		display: grid;
+		grid-template-columns: minmax(0, 30rem) minmax(0, min(54vw, 100dvh - var(--topbar) - 56px));
 		justify-content: center;
 		align-items: center;
-
-		position: fixed;
-		top: 0;
-		left: 0;
-		right: 0;
-		bottom: 0;
-
-		background-color: rgba(0, 0, 0, 0.5);
-
-		z-index: 1000000;
-
-		cursor: pointer;
+		gap: clamp(28px, 4vw, 72px);
+		min-height: calc(100dvh - var(--topbar));
+		padding: 28px 24px;
 	}
-
-	/* Main Content */
-	.main-content {
-		flex: 1;
-		padding: 20px;
-		display: flex;
-		flex-direction: column;
-		justify-content: flex-start;
-		gap: 20px;
+	.content {
+		display: grid;
+		gap: 1.7rem;
 	}
-
-	.game-section {
-		display: flex;
-		gap: 20px;
+	section {
+		display: grid;
+		gap: 0.6rem;
 	}
-
-	.gameboard-wrapper {
-		background-color: var(--bg-color);
-
-		width: fit-content;
-
-		padding: 24px;
-		border-radius: var(--border-radius);
+	.board {
+		position: sticky;
+		top: 28px;
+		align-self: start;
 	}
-
-	.quick-actions {
-		display: flex;
-		flex-direction: column;
+	.levels {
+		display: grid;
+		gap: 0.5rem;
+	}
+	.level {
+		display: grid;
+		grid-template-columns: 5.2rem 1fr;
+		justify-content: start;
+		text-align: left;
+	}
+	.level b {
+		font: 700 1.25rem/1 var(--display);
+	}
+	.level span {
+		color: var(--ink-soft);
+		font-size: 0.9rem;
+		font-weight: 400;
+	}
+	.people {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.6rem;
+	}
+	.running {
+		display: grid;
+		gap: 0.4rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.running a {
+		display: grid;
+		grid-template-columns: 52px 1fr auto;
 		align-items: center;
-		width: 100%;
-
-		padding: 0 calc((100% - 85rem) / 2);
-		box-sizing: border-box;
-	}
-	.quick-actions h1 {
-		font-size: 3rem;
-		margin-top: 0;
-		margin-bottom: 10px;
-		color: var(--text-color);
-	}
-	.quick-actions img {
-		width: 100%;
-		max-width: 320px;
-	}
-	.quick-actions p {
-		font-size: 1.5rem;
-		text-align: center;
-		color: var(--text-color);
-	}
-	.quick-actions a {
-		font-size: 1.5rem;
-		font-weight: 700;
-
+		gap: 0.9rem;
+		padding: 0.4rem 0.9rem 0.4rem 0.4rem;
+		border-radius: var(--radius);
+		background-color: var(--surface);
+		color: inherit;
 		text-decoration: none;
-		padding: 15px 20px;
-		margin-top: 10px;
-		border-radius: var(--border-radius);
-		border: 4px solid var(--primary);
-		background-color: var(--letter-green);
-		color: white;
-
-		box-sizing: border-box;
-
-		width: 100%;
-
-		transition: all 0.3s ease;
 	}
-	.quick-actions a:hover {
-		background-color: #167b13cc;
+	.running a:hover {
+		background-color: color-mix(in oklab, var(--surface), var(--tile) 9%);
 	}
-
-	@media (min-width: 1350px) {
-		.justify-center {
-			justify-content: center;
-		}
+	.running small {
+		display: block;
+		color: var(--ink-soft);
+		font-variant-numeric: tabular-nums;
 	}
-
-	@media (max-width: 1350px) {
-		.game-section {
-			flex-direction: column-reverse;
-		}
-		.quick-actions {
-			padding: 20px calc((100% - 50rem) / 2);
-		}
-		.quick-actions a {
-			width: fit-content;
-		}
-		.gameboard-wrapper {
-			align-self: center;
-		}
+	.turn {
+		color: var(--ink-soft);
+		font-size: 0.9rem;
 	}
-
-	@media (max-width: 1000px) {
-		.quick-actions {
-			padding: 0px calc((100% - 40rem) / 2);
+	.mine {
+		color: var(--link);
+		font-weight: 700;
+	}
+	.soft {
+		color: var(--ink-soft);
+		font-size: 0.9rem;
+	}
+	@media (max-width: 899px) {
+		main {
+			grid-template-columns: minmax(0, 34rem);
+			padding: 24px 14px;
 		}
-		.quick-actions a {
-			width: fit-content;
-		}
-		.gameboard-wrapper {
-			display: none;
-		}
-
-		.main-content {
-			gap: 15px;
-
-			justify-content: flex-start;
-		}
-		.main-content h1 {
-			font-size: 2rem;
-		}
-		.main-content img {
-			max-width: 240px;
-		}
-		.main-content p {
-			font-size: 1.2rem;
-			margin: 10px 0;
-		}
-		.main-content a {
-			font-size: 1.2rem;
-			padding: 10px 25px;
+		.board {
+			position: static;
 		}
 	}
 </style>

@@ -1,100 +1,97 @@
-<!-- 
-	@file src/lib/components/GameBoard.svelte
-	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
-	@brief Component for displaying the game board in a Scrabble-like game.
-	@details Component with helpers for displaying the game board, including tile placement and special squares.
+<script lang="ts" module>
+	import type { PlacedTile } from '#lib/types.ts';
+	import type { TileKind } from './Tile.svelte';
 
-	Skrebl.cz - Czech online Scrabble game with AI analysis
-	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
-	Department of Intelligent Systems
-
-	Supervisor: Ing. Lukáš Semerád, Ph.D.
-	2025
--->
-
-<script>
-	// Component for displaying the game board in a Scrabble-like game
-
-	import { MULTIPLIER_POSITIONS } from '$lib/game/scoreCalculation';
-	import { draggingStore } from '$lib/stores/draggingStore.svelte.js';
-	import Tile from './Tile.svelte';
-
-	let { tiles, updateTiles, justPlacedTileIds } = $props();
-
-	// Initialize board grid
-	const boardGrid = Array.from({ length: 15 }, (_, x) =>
-		Array.from({ length: 15 }, () => ({ letterElement: null }))
-	);
-
-	// Helper function for tile classes
-	const getTileClasses = (x, y) => {
-		const classes = ['tile'];
-		if (x === 7 && y === 7) classes.push('center');
-		if (MULTIPLIER_POSITIONS.doubleWord.some(([a, b]) => a === x && b === y))
-			classes.push('double-word');
-		if (MULTIPLIER_POSITIONS.tripleWord.some(([a, b]) => a === x && b === y))
-			classes.push('triple-word');
-		if (MULTIPLIER_POSITIONS.doubleLetter.some(([a, b]) => a === x && b === y))
-			classes.push('double-letter');
-		if (MULTIPLIER_POSITIONS.tripleLetter.some(([a, b]) => a === x && b === y))
-			classes.push('triple-letter');
-		return classes.join(' ');
-	};
-
-	// Board constants
-	const BOARD_SIZE = 15;
-	const COLUMN_LABELS = 'ABCDEFGHIJKLMNO'.split('');
-	const ROW_LABELS = Array.from({ length: BOARD_SIZE }, (_, i) => (i + 1).toString());
-
-	// Manual subscription to draggingStore if needed
-	let draggingState = { dragging: false, hoveredTile: null };
+	export type BoardTile = PlacedTile & { kind?: TileKind };
 </script>
 
-<div class="board-container">
-	<div class="game-grid">
-		<div class="column-labels">
-			{#each COLUMN_LABELS as label}
-				<div>{label}</div>
-			{/each}
-		</div>
-		<div class="row-labels">
-			{#each ROW_LABELS as label}
-				<div>{label}</div>
-			{/each}
-		</div>
-		{#each { length: BOARD_SIZE } as _, x}
-			{#each { length: BOARD_SIZE } as _, y}
+<script lang="ts">
+	// The board takes the width of its parent and scales with it.
+	import { BOARD_SIZE, key, premiumAt } from '#lib/game/rules.ts';
+	import type { Cursor } from '#lib/game/session.svelte.ts';
+	import type { Snippet } from 'svelte';
+	import Tile from './Tile.svelte';
+
+	type Props = {
+		tiles: BoardTile[];
+		/** Key of the square under a dragged tile. */
+		hovered?: number | null;
+		cursor?: Cursor | null;
+		/** Keys of squares to point out. */
+		marked?: number[];
+		/** Points shown at one of the squares. */
+		badge?: { row: number; col: number; points: number } | null;
+		/** Content of a square without a tile. */
+		empty?: Snippet<[row: number, col: number]>;
+		/** A square was clicked. */
+		onsquare?: (row: number, col: number) => void;
+	};
+	let {
+		tiles,
+		hovered = null,
+		cursor = null,
+		marked = [],
+		badge = null,
+		empty,
+		onsquare
+	}: Props = $props();
+
+	const byKey = $derived(new Map(tiles.map((tile) => [key(tile.row, tile.col), tile])));
+	const INDEXES = Array.from({ length: BOARD_SIZE }, (_, i) => i);
+	const LABELS = {
+		'double-word': '2s',
+		'triple-word': '3s',
+		'double-letter': '2p',
+		'triple-letter': '3p'
+	};
+
+	function click(event: MouseEvent) {
+		const square = (event.target as Element).closest<HTMLElement>('[data-square]');
+		// tiles have their own reaction to a click
+		if (!square || (event.target as Element).closest('.tile')) return;
+		const index = Number(square.dataset.square);
+		onsquare?.(Math.floor(index / BOARD_SIZE), index % BOARD_SIZE);
+	}
+</script>
+
+<!-- The keyboard is handled by the game page: letters are typed without focusing the board. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class={['board', { playable: onsquare }]} onclick={click}>
+	<div class="grid">
+		<span></span>
+		{#each INDEXES as col (col)}
+			<span class="label">{String.fromCharCode(65 + col)}</span>
+		{/each}
+		{#each INDEXES as row (row)}
+			<span class="label">{row + 1}</span>
+			{#each INDEXES as col (col)}
+				{const square = $derived(key(row, col))}
+				{const tile = $derived(byKey.get(square))}
+				{const premium = $derived(premiumAt(row, col))}
 				<div
-					class={getTileClasses(x, y) + (draggingStore.dragging ? ' hoverable' : '')}
-					id={`x-${x}:y-${y}`}
-					bind:this={boardGrid[x][y].letterElement}
-					onmouseover={() => {
-						draggingStore.hoveredTile = boardGrid[x][y];
-					}}
-					onmouseout={() => {
-						draggingStore.hoveredTile = null;
-					}}
-					onfocus={() => {
-						draggingStore.hoveredTile = boardGrid[x][y];
-					}}
-					onblur={() => {
-						draggingStore.hoveredTile = null;
-					}}
-					aria-grabbed={draggingState.dragging}
-					role="button"
-					tabindex="0"
+					class={[
+						'square',
+						row === 7 && col === 7 ? 'center' : premium,
+						{ hovered: hovered === square, marked: marked.includes(square) }
+					]}
+					data-square={square}
 				>
-					{#each tiles as tile (tile.id)}
-						{#if parseInt(tile.getPosition().row) === parseInt(x) && parseInt(tile.getPosition().col) === parseInt(y)}
-							<Tile
-								letter={tile.getLetter()}
-								placed={true}
-								{tile}
-								justPlaced={justPlacedTileIds?.has(tile.id)}
-								{updateTiles}
-							/>
+					{#if tile}
+						<Tile letter={tile.letter} joker={tile.joker} kind={tile.kind} />
+					{:else}
+						{#if row === 7 && col === 7}
+							<span class="premium">★</span>
+						{:else if premium}
+							<span class="premium">{LABELS[premium]}</span>
 						{/if}
-					{/each}
+						{#if cursor?.row === row && cursor.col === col}
+							<span class={['cursor', cursor.direction]}></span>
+						{/if}
+						{@render empty?.(row, col)}
+					{/if}
+					{#if badge?.row === row && badge.col === col}
+						<span class="badge">{badge.points}</span>
+					{/if}
 				</div>
 			{/each}
 		{/each}
@@ -102,197 +99,112 @@
 </div>
 
 <style>
-	.board-container {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 30px;
+	.board {
+		container-type: inline-size;
+		width: 100%;
+		position: relative;
 	}
-	.game-grid {
+	/* a tile dragged out of the board stays above everything */
+	.board:has(:global(.dragged)),
+	.board:has(:global([data-moving])) {
+		z-index: 5;
+	}
+	.grid {
 		display: grid;
-		grid-template-columns: repeat(15, 1fr);
-		justify-content: center;
-		align-content: center;
-		width: fit-content;
+		grid-template-columns: 3cqi repeat(15, minmax(0, 1fr));
+		gap: 0.4cqi;
+		padding: 0.6cqi 1.6cqi 1.6cqi 0.6cqi;
+		border-radius: 1.4cqi;
+		background-color: var(--board-frame);
+		box-shadow: inset 0 0 0 2px var(--board-edge);
+	}
+	.label {
+		display: grid;
+		place-items: center;
+		min-height: 3cqi;
+		color: var(--board-label);
+		font-size: max(1.7cqi, 8px);
+		font-weight: 600;
+		line-height: 1;
+	}
+	.square {
 		position: relative;
+		aspect-ratio: 1;
+		border-radius: 0.6cqi;
+		background-color: var(--board);
 	}
-
-	.hoverable:hover {
-		transition: background-color 0.2s ease;
-		background-color: #c7a346;
+	.playable .square {
+		cursor: pointer;
 	}
-	.tile {
-		background-color: var(--primary);
-		border-radius: var(--border-radius);
-		width: var(--letter-size);
-		height: var(--letter-size);
-		position: relative;
-		border-right: 2px solid var(--bg-color);
-		border-left: 1px solid var(--bg-color);
-		border-top: 1px solid var(--bg-color);
-		border-bottom: 2px solid var(--bg-color);
-	}
-	.tile::after {
-		position: absolute;
-		top: 50%;
-		left: 50%;
-		transform: translate(-50%, -50%);
-		font-size: 1.5rem;
-		font-weight: bold;
-		font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-	}
-
-	.center {
-		background-color: var(--p3) !important;
-	}
-	.center::after {
-		content: '🌟';
-	}
-	.double-word {
-		background-color: var(--s2);
-	}
-	.double-word::after {
-		content: '2s';
-		color: var(--s2-text);
-	}
-	.triple-word {
-		background-color: var(--s3);
-	}
-	.triple-word::after {
-		content: '3s';
-		color: var(--s3-text);
+	.center,
+	.triple-letter {
+		background-color: var(--letter-3);
 	}
 	.double-letter {
-		background-color: var(--p2);
+		background-color: var(--letter-2);
 	}
-	.double-letter::after {
-		content: '2p';
-		color: var(--p2-text);
+	.double-word {
+		background-color: var(--word-2);
 	}
-	.triple-letter {
-		background-color: var(--p3);
+	.triple-word {
+		background-color: var(--word-3);
 	}
-	.triple-letter::after {
-		content: '3p';
-		color: var(--p3-text);
-	}
-
-	.column-labels,
-	.row-labels {
+	.premium {
 		position: absolute;
-		display: flex;
-		align-items: center;
-		justify-content: center;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		color: rgb(0 0 0 / 0.42);
+		font-size: 2.6cqi;
+		font-weight: 650;
+		line-height: 1;
+	}
+	.center .premium {
+		color: #ffd361;
+		font-size: 4.4cqi;
+	}
+	.hovered {
+		box-shadow: inset 0 0 0 0.6cqi var(--trial);
+	}
+	.marked {
+		outline: 0.5cqi solid #fff;
+		z-index: 1;
+	}
+
+	.cursor {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		border-radius: inherit;
+		background-color: var(--trial);
+	}
+	.cursor::after {
+		content: '';
+		width: 46%;
+		aspect-ratio: 1;
+		background-color: #fff;
+		clip-path: polygon(0 35%, 50% 35%, 50% 5%, 100% 50%, 50% 95%, 50% 65%, 0 65%);
+	}
+	.cursor.vertical::after {
+		rotate: 90deg;
+	}
+
+	.badge {
+		position: absolute;
+		right: -1.4cqi;
+		bottom: -1.4cqi;
+		z-index: 2;
+		min-width: 3.6cqi;
+		padding: 0.5cqi 0.8cqi;
+		border-radius: 1.2cqi;
+		background-color: #fff;
+		color: #14291a;
+		box-shadow: 0 0 0 0.4cqi var(--board-edge);
+		font-size: max(2.3cqi, 11px);
+		font-weight: 700;
+		line-height: 1;
 		text-align: center;
-		color: var(--letter-dark-green);
-		font-weight: bold;
-		font-size: 0.8rem;
-		opacity: 0.35;
-		gap: 3px;
-	}
-	.column-labels div {
-		width: var(--letter-size);
-	}
-	.column-labels {
-		bottom: calc(100% + 2px);
-	}
-	.row-labels {
-		right: calc(100% + 2px);
-		flex-direction: column;
-	}
-	.row-labels div {
-		height: var(--letter-size);
-		line-height: var(--letter-size);
-	}
-
-	@media (max-width: 1470px) {
-		.tile::after {
-			font-size: 1.2rem;
-		}
-	}
-
-	@media (max-width: 600px) {
-		:root {
-			--letter-size: 30px;
-			--enlarged-letter-size: 44px;
-		}
-		.tile {
-			border-left: 1px solid var(--bg-color);
-			border-right: 0px solid var(--bg-color);
-			border-top: 0px solid var(--bg-color);
-			border-bottom: 1px solid var(--bg-color);
-		}
-		.tile::after {
-			font-size: 1rem;
-		}
-
-		.column-labels,
-		.row-labels {
-			font-size: 0.5rem;
-			gap: 1px;
-		}
-		.column-labels {
-			bottom: calc(100% + 1px);
-		}
-		.row-labels {
-			right: calc(100% - 2px);
-		}
-	}
-	@media (max-width: 490px) {
-		:root {
-			--letter-size: 24px;
-			--enlarged-letter-size: 34px;
-		}
-		.tile {
-			border-left: 1px solid var(--bg-color);
-			border-right: 0px solid var(--bg-color);
-			border-top: 0px solid var(--bg-color);
-			border-bottom: 1px solid var(--bg-color);
-		}
-		.tile::after {
-			font-size: 1rem;
-		}
-
-		.column-labels,
-		.row-labels {
-			font-size: 0.5rem;
-			gap: 1px;
-		}
-		.column-labels {
-			bottom: calc(100% + 1px);
-		}
-		.row-labels {
-			right: calc(100% - 2px);
-		}
-	}
-	@media (max-width: 400px) {
-		:root {
-			--letter-size: 23px;
-			--enlarged-letter-size: 34px;
-		}
-		.game-grid {
-			align-self: center;
-		}
-		.tile {
-			border-left: 1px solid var(--bg-color);
-			border-right: 0px solid var(--bg-color);
-			border-top: 0px solid var(--bg-color);
-			border-bottom: 1px solid var(--bg-color);
-		}
-		.tile::after {
-			font-size: 0.8rem;
-		}
-
-		.column-labels,
-		.row-labels {
-			font-size: 0.5rem;
-			gap: 1px;
-		}
-		.column-labels {
-			bottom: calc(100% + 1px);
-		}
-		.row-labels {
-			right: calc(100% - 2px);
-		}
+		pointer-events: none;
 	}
 </style>

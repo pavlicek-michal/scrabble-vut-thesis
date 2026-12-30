@@ -1,0 +1,261 @@
+import { api, errorText, openSocket } from '../api.ts';
+import { playSound } from '../sound.ts';
+import type { Action, Direction, Game, Move, PlacedTile } from '../types.ts';
+import {
+	createTile,
+	findTile,
+	laidTiles,
+	reorder,
+	shuffle,
+	updateRack,
+	type RackTile
+} from './rack.ts';
+import { BOARD_SIZE, boardAfter, key, previewScore } from './rules.ts';
+
+const MAX_RECONNECT_DELAY = 10_000;
+
+export type Cursor = { row: number; col: number; direction: Direction };
+
+/** One running game: the state from the server and the tiles the player is moving around. */
+export class GameSession {
+	game: Game = $state.raw(undefined!);
+	tiles: RackTile[] = $state.raw([]);
+	/** A move was sent and the server hasn't answered yet. */
+	sending = $state(false);
+	connected = $state(true);
+	/** Key of the board square under the dragged tile. */
+	hoveredSquare: number | null = $state(null);
+	/** A tile dragged above the rack and the place where it would go. */
+	sorting: { id: number; to: number } | null = $state.raw(null);
+	/** Where the next typed or tapped letter goes. */
+	cursor: Cursor | null = $state.raw(null);
+	/** Id of the tile on the rack that waits for a tap on the board. */
+	selected: number | null = $state(null);
+	/** Why the last move was refused. */
+	error: string | null = $state(null);
+
+	readonly board = $derived(boardAfter(this.game.moves));
+	readonly laid: PlacedTile[] = $derived(laidTiles(this.tiles));
+	/** Points for the laid tiles, null if they can't be played. */
+	readonly preview = $derived(
+		this.laid.length === this.tiles.filter((tile) => tile.square).length
+			? previewScore(this.board, this.laid)
+			: null
+	);
+	readonly canPlay = $derived(this.game.yourTurn && !this.sending);
+	/** Keys of the squares with the opponent's last word. */
+	readonly highlighted: number[] = $derived.by(() => {
+		const last = this.game.moves.at(-1);
+		const tiles = last?.type === 'play' && !last.mine ? last.tiles : [];
+		return tiles.map((tile) => key(tile.row, tile.col));
+	});
+
+	#onmove: (move: Move) => void;
+	#socket: WebSocket | undefined;
+	#timer: ReturnType<typeof setTimeout> | undefined;
+	#attempts = 0;
+
+	/** `onmove` is called for every new move of the opponent. */
+	constructor(game: Game, onmove: (move: Move) => void) {
+		this.game = game;
+		this.tiles = [...game.rack].map(createTile);
+		this.#onmove = onmove;
+	}
+
+	/** Listens to changes of the game. Returns a function that stops it. */
+	connect(): () => void {
+		const socket = openSocket(`/games/${this.game.id}/live`);
+		this.#socket = socket;
+		socket.onmessage = (event) => {
+			this.connected = true;
+			this.#attempts = 0;
+			this.#receive(JSON.parse(event.data));
+		};
+		socket.onclose = () => {
+			this.connected = false;
+			const delay = Math.min(MAX_RECONNECT_DELAY, 250 * 2 ** this.#attempts++);
+			this.#timer = setTimeout(() => this.connect(), delay);
+		};
+		return () => this.#disconnect();
+	}
+
+	#disconnect() {
+		clearTimeout(this.#timer);
+		if (this.#socket) {
+			this.#socket.onclose = null;
+			this.#socket.close();
+		}
+	}
+
+	#receive(game: Game) {
+		const known = this.game.moves.length;
+		if (game.moves.length < known) return; // the answers came out of order
+		const news = game.moves.slice(known);
+
+		let tiles = this.tiles;
+		if (news.some((move) => move.mine && move.type === 'play')) {
+			tiles = tiles.filter((tile) => !tile.square);
+		}
+		this.game = game;
+		if (news.length) this.error = null;
+		if (game.result) this.cursor = this.selected = null;
+		// the opponent may have used a square where a tile was being tried out
+		this.tiles = updateRack(tiles, game.rack).map((tile) =>
+			tile.square && (game.result || this.board.has(key(tile.square.row, tile.square.col)))
+				? { ...tile, square: null, chosen: null }
+				: tile
+		);
+		if (this.cursor && !this.isFree(this.cursor.row, this.cursor.col)) this.cursor = null;
+		news.filter((move) => !move.mine).forEach(this.#onmove);
+	}
+
+	/** Returns whether the server accepted the move. */
+	send(action: Action): Promise<boolean> {
+		return this.#request(() => api.move(this.game.id, action));
+	}
+
+	/** Wins a game that the opponent left. */
+	claim(): Promise<boolean> {
+		return this.#request(() => api.claim(this.game.id));
+	}
+
+	async #request(change: () => Promise<Game>): Promise<boolean> {
+		this.sending = true;
+		this.error = null;
+		try {
+			this.#receive(await change());
+			return true;
+		} catch (error) {
+			this.error = errorText(error);
+			playSound('wrong');
+			return false;
+		} finally {
+			this.sending = false;
+		}
+	}
+
+	async play(): Promise<boolean> {
+		const accepted = await this.send({ type: 'play', tiles: this.laid });
+		if (accepted) this.cursor = null;
+		return accepted;
+	}
+
+	isFree(row: number, col: number): boolean {
+		const taken = this.tiles.some((tile) => tile.square?.row === row && tile.square.col === col);
+		return !taken && !this.board.has(key(row, col));
+	}
+
+	lay(id: number, row: number, col: number, chosen: string | null = null) {
+		const tile = this.tiles.find((tile) => tile.id === id);
+		this.#change(id, { square: { row, col }, chosen: chosen ?? tile?.chosen ?? null });
+		this.selected = null;
+		if (this.cursor && !this.isFree(this.cursor.row, this.cursor.col)) this.#advance(1);
+		playSound('tile');
+	}
+
+	chooseLetter(id: number, letter: string) {
+		this.#change(id, { chosen: letter });
+	}
+
+	takeBack(id: number) {
+		this.#change(id, { square: null, chosen: null });
+	}
+
+	takeBackAll() {
+		this.error = null;
+		this.tiles = this.tiles.map((tile) => ({ ...tile, square: null, chosen: null }));
+	}
+
+	reorder(id: number, to: number) {
+		const target = this.tiles[to];
+		if (target) this.tiles = reorder(this.tiles, id, target.id);
+	}
+
+	shuffle() {
+		this.tiles = shuffle(this.tiles);
+	}
+
+	/** A free square was chosen: a selected tile goes there, otherwise typing starts there. */
+	chooseSquare(row: number, col: number): number | null {
+		if (!this.canPlay || !this.isFree(row, col)) return null;
+		const { selected, cursor } = this;
+		if (selected !== null) {
+			this.lay(selected, row, col);
+			return selected;
+		}
+		if (cursor?.row === row && cursor.col === col) this.turnCursor();
+		else this.cursor = { row, col, direction: cursor?.direction ?? 'horizontal' };
+		return null;
+	}
+
+	turnCursor() {
+		if (!this.cursor) return;
+		const direction = this.cursor.direction === 'horizontal' ? 'vertical' : 'horizontal';
+		this.cursor = { ...this.cursor, direction };
+	}
+
+	/** Moves the cursor to the nearest free square; starts in the centre of the board. */
+	moveCursor(direction: Direction, step: 1 | -1) {
+		if (!this.canPlay) return;
+		if (this.cursor) {
+			const previous = this.cursor;
+			this.cursor = { ...previous, direction };
+			if (!this.#advance(step)) this.cursor = { ...previous, direction };
+			return;
+		}
+		this.cursor = { row: 7, col: 7, direction };
+		if (!this.isFree(7, 7)) this.#advance(step);
+	}
+
+	/** Lays a tile with the letter at the cursor. `joker` forces the use of a joker. */
+	type(letter: string, joker: boolean): boolean {
+		if (!this.canPlay || !this.cursor) return false;
+		const tile = findTile(this.tiles, letter, joker);
+		if (!tile) return false;
+		this.lay(tile.id, this.cursor.row, this.cursor.col, tile.letter === '*' ? letter : null);
+		return true;
+	}
+
+	/** Takes back the last tile before the cursor. */
+	erase() {
+		const last = this.cursor && this.#laidBefore(this.cursor);
+		const tile = last ?? this.tiles.findLast((tile) => tile.square);
+		if (!tile?.square) return;
+		const direction = this.cursor?.direction ?? 'horizontal';
+		this.cursor = { ...tile.square, direction };
+		this.takeBack(tile.id);
+	}
+
+	#laidBefore({ row, col, direction }: Cursor): RackTile | undefined {
+		for (;;) {
+			if (direction === 'horizontal') col--;
+			else row--;
+			if (row < 0 || col < 0) return undefined;
+			const tile = this.tiles.find((t) => t.square?.row === row && t.square.col === col);
+			if (tile) return tile;
+			if (!this.board.has(key(row, col))) return undefined;
+		}
+	}
+
+	/** Moves the cursor over occupied squares. It disappears behind the edge of the board. */
+	#advance(step: 1 | -1): boolean {
+		if (!this.cursor) return false;
+		let { row, col } = this.cursor;
+		const { direction } = this.cursor;
+		do {
+			if (direction === 'horizontal') col += step;
+			else row += step;
+			if (Math.min(row, col) < 0 || Math.max(row, col) >= BOARD_SIZE) {
+				this.cursor = null;
+				return false;
+			}
+		} while (!this.isFree(row, col));
+		this.cursor = { row, col, direction };
+		return true;
+	}
+
+	#change(id: number, change: Partial<RackTile>) {
+		this.error = null;
+		this.tiles = this.tiles.map((tile) => (tile.id === id ? { ...tile, ...change } : tile));
+	}
+}

@@ -1,0 +1,200 @@
+@import '@fontsource-variable/eczar';
+@import '@fontsource-variable/commissioner';
+
+:root {
+	color-scheme: light dark;
+
+	--page: light-dark(#e9f1e4, #1c201e);
+	--surface: light-dark(#ffffff, #2b312d);
+	--sunken: light-dark(#dbe8d5, #131614);
+	--line: light-dark(#c4d6bd, #4d5750);
+	--ink: light-dark(#14291a, #f1f4ef);
+	--ink-soft: light-dark(#4b6350, #b4beb6);
+
+	/* the letter tiles, also used for buttons */
+	--tile: #167b13;
+	--tile-edge: #0a4f0b;
+	/* the rack and the button that plays the word: neither green like the tiles, nor like the page */
+	--wood: light-dark(#dfbf8b, #6b5234);
+	--wood-edge: light-dark(#b8925a, #453320);
+	--play: #ffc93c;
+	--play-edge: #b57f00;
+
+	/* whose turn, whose word */
+	--me: light-dark(#167b13, #5fc957);
+	--them: light-dark(#b45300, #ff9d4d);
+
+	--link: light-dark(#0d640d, #8fdc86);
+
+	--board: #ffd361;
+	--board-frame: light-dark(#d2ab74, #0b0f0c);
+	--board-edge: light-dark(#a87f45, #0b0f0c);
+	--board-label: light-dark(#4f3a1c, #a9d6a3);
+	--letter-3: #ee5357;
+	--letter-2: #f6aaa4;
+	--word-3: #3fae49;
+	--word-2: #a3da9f;
+
+	--opponent: #c05a00; /* the opponent's last word */
+	--trial: #245fc7; /* a move being looked at */
+	--error: light-dark(#b3191f, #ff9a96);
+
+	--display: 'Eczar Variable', Georgia, serif;
+	--body: 'Commissioner Variable', system-ui, sans-serif;
+	--topbar: 56px;
+	--radius: 7px;
+
+	accent-color: var(--tile);
+}
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+:root[data-theme='dark'] {
+	color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	min-height: 100dvh;
+	background-color: var(--page);
+	color: var(--ink);
+	font: 1rem/1.5 var(--body);
+	-webkit-tap-highlight-color: transparent;
+}
+
+h1,
+h2,
+h3 {
+	font-family: var(--display);
+	font-weight: 700;
+	line-height: 1.1;
+	margin: 0;
+	text-wrap: balance;
+}
+h1 {
+	font-size: clamp(2rem, 1.4rem + 2.4vw, 3.25rem);
+	font-weight: 800;
+	letter-spacing: -0.01em;
+}
+h2 {
+	font-size: 1.4rem;
+}
+p {
+	margin: 0;
+	text-wrap: pretty;
+}
+a {
+	color: var(--link);
+	text-underline-offset: 0.2em;
+}
+button,
+input {
+	font: inherit;
+	color: inherit;
+}
+button {
+	cursor: pointer;
+}
+button:disabled {
+	cursor: default;
+}
+:focus-visible {
+	outline: 3px solid var(--trial);
+	outline-offset: 2px;
+}
+
+/* Buttons are made like the letter tiles: they have an edge and can be pressed. */
+.button {
+	--face: var(--surface);
+	--edge: var(--line);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5em;
+	min-height: 46px;
+	padding: 0.4em 1.1em;
+	border: 2px solid var(--edge);
+	border-radius: var(--radius);
+	background-color: var(--face);
+	box-shadow: 0 4px 0 var(--edge);
+	margin-bottom: 4px;
+	color: var(--ink);
+	font-weight: 600;
+	line-height: 1.2;
+	text-align: center;
+	text-decoration: none;
+	transition:
+		translate 0.08s,
+		box-shadow 0.08s;
+}
+.button:hover:not(:disabled) {
+	--face: color-mix(in oklab, var(--surface), var(--tile) 9%);
+}
+.button:active:not(:disabled) {
+	translate: 0 3px;
+	box-shadow: 0 1px 0 var(--edge);
+}
+.button:disabled {
+	opacity: 0.5;
+}
+.button.primary {
+	--face: var(--tile);
+	--edge: var(--tile-edge);
+	color: #fff;
+}
+.button.primary:hover:not(:disabled) {
+	--face: #1b8e17;
+}
+.button.danger {
+	--face: #c4262c;
+	--edge: #7d1115;
+	color: #fff;
+}
+
+.field {
+	display: grid;
+	gap: 0.3rem;
+}
+.field label {
+	font-weight: 600;
+}
+.field input {
+	width: 100%;
+	min-height: 46px;
+	padding: 0.4em 0.8em;
+	border: 2px solid var(--line);
+	border-radius: var(--radius);
+	background-color: var(--surface);
+}
+.field .hint {
+	color: var(--ink-soft);
+	font-size: 0.875rem;
+}
+.form-error {
+	color: var(--error);
+	font-weight: 600;
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+	}
+}

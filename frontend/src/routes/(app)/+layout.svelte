@@ -1,124 +1,111 @@
-<!-- 
-	@file (app)/+layout.svelte
-	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
-	@brief Layout of the application
-	@details It contains the sidebar with the logo and links to the main page, settings and logout.
+<script lang="ts">
+	import { page } from '$app/state';
+	import Icon from '#lib/components/Icon.svelte';
+	import logo from '#lib/images/skrebl.png';
 
-	Skrebl.cz - Czech online Scrabble game with AI analysis
-	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
-	Department of Intelligent Systems
+	let { children } = $props();
 
-	Supervisor: Ing. Lukáš Semerád, Ph.D.
-	2025
--->
-
-<script>
-	// load user from local storage to store
-	import { userStore } from '$lib/stores/userStore.svelte';
-	import { onMount } from 'svelte';
-	import './global.css';
-	import logo from '$lib/images/skrebl.png';
-	import Toasts from '$lib/components/Toasts.svelte';
-
-	let { data } = $props();
-
-	// The JWT is valid, so we can load the user data from the server
-	if (data.user) {
-		userStore.nickname = data.user.nickname;
-		userStore.email = data.user.email;
-		userStore.id = data.user.id;
-	}
+	const user = $derived(page.data.user);
+	const current = (path: string) => (page.url.pathname === path ? 'page' : undefined);
 </script>
 
-<!-- svelte-ignore slot_element_deprecated -->
-<main>
-	<div class="sidebar">
-		<a href="/">
-			<img src={logo} alt="Logo Skrebl.cz" class="logo" />
-		</a>
-
-		<a href="/">Domů</a>
-
-		<div class="down-section">
-			<a href="/nastaveni">Nastavení</a>
-			<a href="/odhlasit">Odhlásit se</a>
-		</div>
+<header>
+	<a class="logo" href="/" aria-label="Skrebl, hlavní stránka"><img src={logo} alt="" /></a>
+	<nav>
+		<a href="/" aria-current={current('/')}>Hrát</a>
+		{#if user}
+			<a href="/seznam-her" aria-current={current('/seznam-her')}>Moje hry</a>
+		{/if}
+	</nav>
+	<div class="account">
+		{#if user}
+			<a class="nickname" href="/nastaveni" aria-current={current('/nastaveni')} title="Nastavení">
+				<Icon name="user" />
+				<span>{user.nickname}</span>
+			</a>
+		{/if}
+		{#if !user?.email}
+			<a class="join" href="/registrace">Založit účet</a>
+		{/if}
+		{#if !user}
+			<a class="join" href="/prihlaseni">Přihlásit se</a>
+		{/if}
 	</div>
+</header>
 
-	<slot />
-</main>
-
-<Toasts />
+{@render children()}
 
 <style>
-	main {
+	header {
 		display: flex;
-		min-height: 100vh;
-		background: linear-gradient(to bottom, #ffffff 0%, #e8f1f5 100%);
-		color: white;
+		align-items: stretch;
+		gap: 0.5rem;
+		height: var(--topbar);
+		padding-inline: 20px;
+		background-color: var(--tile);
+		color: #fff;
 	}
-	/* Sidebar */
-	.sidebar {
-		min-width: 150px;
-		max-width: 150px;
-		padding: 20px 10px;
-		box-sizing: border-box;
+	a {
 		display: flex;
-		justify-content: space-between;
-		flex-direction: column;
 		align-items: center;
-		gap: 10px;
-		border-right: 1px solid #ccc;
-	}
-	.sidebar img.logo {
-		width: 100%;
-	}
-	.sidebar a {
-		width: 100%;
-		text-align: center;
-		font-size: 1.2rem;
+		padding-inline: 0.8rem;
+		color: inherit;
+		font-weight: 600;
 		text-decoration: none;
-		color: #333;
-		box-sizing: border-box;
-		border-radius: 5px;
-		transition:
-			background-color 0.3s,
-			color 0.3s;
+		white-space: nowrap;
+	}
+	a:hover {
+		background-color: rgb(255 255 255 / 0.12);
+	}
+	a:focus-visible {
+		outline-color: #fff;
+		outline-offset: -4px;
+	}
+	[aria-current] {
+		box-shadow: inset 0 -4px 0 var(--board);
+	}
+	.logo {
+		padding: 0;
+		margin-left: -8px;
+	}
+	.logo img {
+		height: 46px;
+	}
+	nav,
+	.account {
 		display: flex;
-		justify-content: center;
-		align-items: center;
-		gap: 5px;
 	}
-
-	.sidebar a:hover {
-		background-color: #f0f0f0;
-		color: black;
+	.account {
+		margin-left: auto;
+		min-width: 0;
 	}
-
-	.sidebar .down-section {
-		margin-top: auto;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
+	.nickname {
+		gap: 0.4rem;
+		min-width: 0;
 	}
-
-	/* logo is top center, rest is hidden behind hamburger menu */
-	@media (max-width: 768px) {
-		.sidebar {
+	.nickname span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	@media (max-width: 560px) {
+		header {
+			gap: 0;
+			padding-inline: 8px;
+		}
+		a {
+			padding-inline: 0.55rem;
+			font-size: 0.9rem;
+		}
+		.logo {
+			margin-left: 0;
+		}
+		.nickname span {
 			position: absolute;
-			top: 0;
-			left: -100%;
-			width: 100%;
-			height: 100vh;
-			background-color: white;
-			transition: left 0.3s ease-in-out;
+			width: 1px;
+			clip-path: inset(50%);
 		}
-		.sidebar.open {
-			left: 0;
-		}
-		.sidebar a {
-			font-size: 1.5rem;
-			padding: 10px;
+		.logo img {
+			height: 34px;
 		}
 	}
 </style>

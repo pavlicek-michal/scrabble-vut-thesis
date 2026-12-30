@@ -1,0 +1,113 @@
+import type { Action, Candidate, Game, User } from './types.ts';
+
+type Fetch = typeof fetch;
+
+/** The server refused the request. `code` says why. */
+export class ApiError extends Error {
+	constructor(
+		readonly status: number,
+		readonly code: string,
+		readonly words: string[] = []
+	) {
+		super(code);
+	}
+
+	/** Explanation for the player. */
+	get text(): string {
+		if (this.code === 'invalid_words') {
+			const words = this.words.join(', ');
+			return this.words.length === 1
+				? `Slovo ${words} není ve slovníku.`
+				: `Tahle slova nejsou ve slovníku: ${words}.`;
+		}
+		return MESSAGES[this.code] ?? 'Něco se nepovedlo. Zkus to prosím za chvíli.';
+	}
+}
+
+const MESSAGES: Record<string, string> = {
+	offline: 'Nelze se připojit k serveru. Zkus to prosím za chvíli.',
+	wrong_credentials: 'Nesprávný e-mail nebo heslo.',
+	email_taken: 'Tenhle e-mail už účet má. Přihlas se.',
+	nickname_taken: 'Tahle přezdívka je zabraná. Zkus jinou.',
+	bad_email: 'E-mail nemá správný tvar.',
+	bad_nickname: 'Přezdívka musí mít 3 až 20 znaků.',
+	bad_password: 'Heslo musí mít aspoň 6 znaků.',
+	signed_out: 'Přihlášení vypršelo. Přihlas se prosím znovu.',
+	not_found: 'Tahle hra neexistuje.',
+	game_over: 'Hra už skončila.',
+	game_running: 'Analyzovat jde jen dohraná hra.',
+	not_your_turn: 'Nejsi na tahu.',
+	not_on_rack: 'Tato písmena nemáš na zásobníku.',
+	bad_placement: 'Písmena musí ležet v jedné řadě bez mezer.',
+	not_connected: 'Slovo musí navazovat na ostatní (první jde přes střed desky).',
+	too_early: 'Soupeř má ještě čas na tah.',
+	too_many_requests: 'Příliš mnoho pokusů. Zkus to znovu za chvíli.',
+	not_enough_in_bag: 'Ve vaku už není dost písmen na výměnu.'
+};
+
+export function errorText(error: unknown): string {
+	return error instanceof ApiError ? error.text : 'Něco se nepovedlo. Zkus to prosím za chvíli.';
+}
+
+async function request<T>(
+	path: string,
+	init: RequestInit = {},
+	fetcher: Fetch = fetch
+): Promise<T> {
+	let response: Response;
+	try {
+		response = await fetcher(`/api${path}`, init);
+	} catch (error) {
+		if (init.signal?.aborted) throw error;
+		throw new ApiError(0, 'offline');
+	}
+	if (!response.ok) {
+		const body = await response.json().catch(() => ({}));
+		throw new ApiError(response.status, body.error ?? 'unknown', body.words);
+	}
+	const text = await response.text();
+	return (text ? JSON.parse(text) : undefined) as T;
+}
+
+function post<T>(path: string, body: unknown, signal?: AbortSignal, method = 'POST'): Promise<T> {
+	return request(path, {
+		method,
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(body),
+		signal
+	});
+}
+
+export const api = {
+	/** The signed in user or null. */
+	async me(fetcher: Fetch): Promise<User | null> {
+		try {
+			return await request<User>('/me', {}, fetcher);
+		} catch (error) {
+			if (error instanceof ApiError && error.status === 401) return null;
+			throw error;
+		}
+	},
+	register: (nickname: string, email: string, password: string) =>
+		post<User>('/register', { nickname, email, password }),
+	login: (email: string, password: string) => post<User>('/login', { email, password }),
+	/** Creates a temporary account, so that people can play without registration. */
+	guest: () => post<User>('/guest', {}),
+	rename: (nickname: string) => post<User>('/me', { nickname }, undefined, 'PATCH'),
+	changePassword: (current: string, next: string) =>
+		post<void>('/me/password', { current, new: next }),
+	logout: () => post<void>('/logout', {}),
+
+	games: (fetcher: Fetch) => request<Game[]>('/games', {}, fetcher),
+	game: (id: string, fetcher: Fetch) => request<Game>(`/games/${id}`, {}, fetcher),
+	startComputerGame: (difficulty: 0 | 1 | 2) => post<Game>('/games', { difficulty }),
+	move: (id: string, action: Action) => post<Game>(`/games/${id}/moves`, action),
+	/** Wins a game that the opponent left. */
+	claim: (id: string) => post<Game>(`/games/${id}/claim`, {}),
+	analyse: (id: string, moves: number, deep: boolean, signal: AbortSignal) =>
+		post<Candidate[]>(`/games/${id}/analysis`, { moves, deep }, signal)
+};
+
+export function openSocket(path: string): WebSocket {
+	return new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api${path}`);
+}

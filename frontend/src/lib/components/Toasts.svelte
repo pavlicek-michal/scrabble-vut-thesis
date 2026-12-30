@@ -1,104 +1,43 @@
-<!-- 
-	@file src/lib/components/Toasts.svelte
-	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
-	@brief Toast notifications for the game using toast store
-
-	Skrebl.cz - Czech online Scrabble game with AI analysis
-	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
-	Department of Intelligent Systems
-
-	Supervisor: Ing. Lukáš Semerád, Ph.D.
-	2025
--->
-
-<!-- A component for showing toasts that get added through the toast store -->
-<script>
-	import { fade, fly } from 'svelte/transition';
-	import { getToasts, removeToast, toasts } from '$lib/stores/toast.svelte.js';
+<script lang="ts">
+	import { fly } from 'svelte/transition';
+	import { removeToast, toasts } from '#lib/toasts.svelte.ts';
 </script>
 
-<div class="toasts-wrapper">
+<div class="toasts" role="status">
 	{#each toasts as toast (toast.id)}
-		<!-- svelte-ignore a11y_click_events_have_key_events -->
-		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div
-			class="toast-container"
-			in:fly={{ y: 50, duration: 300 }}
-			out:fade={{ duration: 200 }}
-			on:click={() => removeToast(toast.id)}
+		<button
+			class={toast.type}
+			transition:fly={{ y: 30, duration: 200 }}
+			onclick={() => removeToast(toast.id)}
 		>
-			<div class={`toast toast-${toast.type}`}>
-				{toast.message}
-			</div>
-		</div>
+			{toast.message}
+		</button>
 	{/each}
 </div>
 
 <style>
-	.toasts-wrapper {
+	.toasts {
 		position: fixed;
-		bottom: 0;
-		right: 0;
-		padding: 20px;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		max-width: 100%;
-		box-sizing: border-box;
-		z-index: 1000;
+		bottom: 20px;
+		left: 50%;
+		z-index: 2000;
+		display: grid;
+		justify-items: center;
+		gap: 8px;
+		width: max-content;
+		max-width: calc(100vw - 24px);
+		translate: -50%;
 	}
-
-	.toast-container {
-		cursor: pointer;
-		transition: transform 0.2s ease;
-		max-width: 20rem;
-		width: 100%;
+	button {
+		padding: 0.7rem 1.2rem;
+		border: 0;
+		border-radius: var(--radius);
+		background-color: #14291a;
+		box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+		color: #fff;
+		font-weight: 600;
 	}
-
-	.toast-container:hover {
-		transform: translateY(-3px);
-	}
-
-	.toast {
-		padding: 15px 20px;
-		border-radius: var(--border-radius);
-		box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.15);
-		color: white;
-
-		font-size: 20px;
-		font-weight: 500;
-	}
-
-	.toast-info {
-		background-color: #3498db;
-	}
-
-	.toast-success {
-		background-color: #2ecc71;
-	}
-
-	.toast-error {
-		background-color: red;
-	}
-
-	.toast-warning {
-		background-color: #f39c12;
-	}
-
-	@media (max-width: 767px) {
-		/* display on top center */
-		.toasts-wrapper {
-			left: 50%;
-			transform: translateX(-50%);
-			top: 0;
-			gap: 5px;
-
-			width: 100%;
-
-			height: 0px;
-		}
-		.toast-container {
-			max-width: 100%;
-		}
+	.error {
+		background-color: #b3191f;
 	}
 </style>

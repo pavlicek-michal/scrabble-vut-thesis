@@ -1,28 +1,16 @@
-<!-- 
-	@file odhlasit/+page.svelte
-	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
-	@brief Logout page for Skrebl.cz
-
-	Skrebl.cz - Czech online Scrabble game with AI analysis
-	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
-	Department of Intelligent Systems
-
-	Supervisor: Ing. Lukáš Semerád, Ph.D.
-	2025
--->
-
-<script>
-	import { browser } from '$app/environment';
+<script lang="ts">
 	import { goto } from '$app/navigation';
-	import { userStore } from '$lib/stores/userStore.svelte';
+	import { api, errorText } from '#lib/api.ts';
+	import { showToast } from '#lib/toasts.svelte.ts';
 	import { onMount } from 'svelte';
 
-	onMount(() => {
-		userStore.nickname = null;
-		userStore.avatar = null;
-		userStore.id = null;
-		userStore.email = null;
-
-		goto('/');
+	// not in a load function, which also runs when the mouse only hovers over the link
+	onMount(async () => {
+		try {
+			await api.logout();
+		} catch (error) {
+			showToast(errorText(error), 'error');
+		}
+		await goto('/', { refreshAll: true, replace: true });
 	});
 </script>

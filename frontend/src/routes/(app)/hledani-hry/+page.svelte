@@ -1,310 +1,168 @@
-<!-- 
-	@file (app)/hledani-hry/+page.svelte
-	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
-	@brief Matchmaking page for the game
-	@details This file contains the matchmaking page for the game.
-			 It displays the current status of the matchmaking process
-			 and allows the user to cancel the search.
-
-	Skrebl.cz - Czech online Scrabble game with AI analysis
-	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
-	Department of Intelligent Systems
-
-	Supervisor: Ing. Lukáš Semerád, Ph.D.
-	2025
--->
-
-<script>
+<script lang="ts">
+	// Waiting for an opponent: anybody, or only the person who opens the same link
 	import { goto } from '$app/navigation';
-	import GameBoard from '$lib/components/GameBoard.svelte';
-	import UserHeader from '$lib/components/UserHeader.svelte';
-	import { createBoard } from '$lib/game/tilePlacement';
-	import { userStore } from '$lib/stores/userStore.svelte';
-	import { redirect } from '@sveltejs/kit';
-	import { onDestroy, onMount } from 'svelte';
+	import { page } from '$app/state';
+	import { ensureUser } from '#lib/account.ts';
+	import { errorText, openSocket } from '#lib/api.ts';
+	import Icon from '#lib/components/Icon.svelte';
+	import TileWord from '#lib/components/TileWord.svelte';
+	import { askForNotifications } from '#lib/game/notification.ts';
+	import { playSound } from '#lib/sound.ts';
+	import { onMount, untrack } from 'svelte';
 
-	/**
-	 * REST API function to search for a game.
-	 * If there is already a player waiting for a game,
-	 * the game is created and the player is connected to it.
-	 * If there is no player waiting for a game, WebSocket connection is created
-	 * and the player is added to the waiting queue (this is done in the onMount).
-	 * @param id
-	 */
-	function searchGame(id) {
-		fetch(import.meta.env.VITE_API_SERVER + '/matchmake/', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ id: id.toString() })
-		})
-			.then((response) => {
-				return response.json();
-			})
-			.then((data) => {
-				if (data.status === 'matched') {
-					currentMilestone = 2;
-				} else if (data.status === 'waiting') {
-					currentMilestone = 1;
-				} else {
-					console.error('Error:', data);
-				}
-			});
-	}
+	const code = page.url.searchParams.get('kod') ?? '';
+	const link = page.url.href;
 
-	let ws;
-	/**
-	 * WebSocket connection to the server used for waiting
-	 * on another player to join the queue.
-	 */
-	onMount(() => {
-		const wsServer = import.meta.env.VITE_WS_SERVER;
-		ws = new WebSocket(`${wsServer}/ws/connect/${userStore.id}/`);
-		ws.onmessage = (event) => {
-			const data = JSON.parse(event.data);
-			console.log('Received:', data);
-			if (data.status === 'waiting') {
-			} else if (data.status === 'failed') {
-				failedMilestone = 0;
-			} else if (data.status === 'matched') {
-				currentMilestone = 2;
-				// close the WebSocket connection
-				ws.close();
+	let seconds = $state(0);
+	let error: string | null = $state(null);
+	let copied = $state(false);
+	let attempt = $state(0);
 
-				// create a new game board (used to be a problem if new game was started
-				// without refreshing the page)
-				createBoard();
-
-				//load the game page which fetches the game data (player rack, enemy...)
-				goto(`/hra?gameId=${data.game_id}`);
+	$effect(() => {
+		void attempt; // reconnects after a click on the button
+		error = null;
+		seconds = 0;
+		let socket: WebSocket | undefined;
+		let left = false;
+		let matched = false;
+		untrack(ensureUser).then(
+			() => {
+				if (left) return;
+				socket = openSocket(`/matchmaking?code=${encodeURIComponent(code)}`);
+				socket.onmessage = (event) => {
+					matched = true;
+					playSound('turn');
+					void goto(`/hra/${JSON.parse(event.data).gameId}`, { replace: true });
+				};
+				socket.onclose = () => {
+					if (!matched) error = 'Čekání se přerušilo. Možná čekáš i v jiném okně.';
+				};
+			},
+			(cause) => (error = errorText(cause))
+		);
+		return () => {
+			left = true;
+			if (socket) {
+				socket.onclose = null;
+				socket.close();
 			}
 		};
-		ws.onerror = (e) => {
-			failedMilestone = 0;
-		};
-
-		searchGame(userStore.id);
 	});
 
-	onDestroy(() => {
-		// close the WebSocket connection
-		if (ws) {
-			ws.close();
-		}
+	onMount(() => {
+		const timer = setInterval(() => seconds++, 1000);
+		return () => clearInterval(timer);
 	});
 
-	let milestones = [
-		{ name: 'Připojení k serveru' },
-		{ name: 'Čekání na hráče' },
-		{ name: 'Vytváření hry' }
-	];
-
-	let failedMilestone = -1;
-	let currentMilestone = 0;
-
-	let time = 0;
-	let interval = setInterval(() => {
-		if (currentMilestone == milestones.length) {
-			clearInterval(interval);
-		}
-		if (failedMilestone == 0) {
-			clearInterval(interval);
-		}
-		time++;
-	}, 1000);
+	async function copy() {
+		await navigator.clipboard.writeText(link);
+		copied = true;
+		setTimeout(() => (copied = false), 2000);
+	}
+	const time = $derived(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`);
 </script>
 
-<section id="game-search">
-	<UserHeader />
+<svelte:head><title>{code ? 'Pozvánka' : 'Hledám soupeře'} – Skrebl</title></svelte:head>
 
-	<div class="main-content">
-		<h1>Hledání hry</h1>
-
-		<img src="board.png" alt="" width="500px" id="board-image" />
-
-		<div class="progress-section">
-			{#each milestones as milestone, index}
-				<div
-					class="milestone"
-					class:completed={currentMilestone > index}
-					class:pending={currentMilestone == index}
-					class:failed={failedMilestone == index}
-				>
-					<div class="milestone-circle">{index + 1}</div>
-					<p>{milestone.name}</p>
-				</div>
-			{/each}
+<main>
+	<div class="tiles"><TileWord word={code ? 'POZVÁNKA' : 'HLEDÁM'} size="min(4.2rem, 11vw)" /></div>
+	{#if error}
+		<p role="alert">{error}</p>
+		<button class="button primary" onclick={() => attempt++}>Zkusit znovu</button>
+	{:else if code}
+		<h1>Pošli kamarádovi odkaz</h1>
+		<p>Jakmile ho otevře, hra začne. Účet k tomu nepotřebuje. Tuhle stránku nech otevřenou.</p>
+		<div class="link">
+			<input
+				readonly
+				value={link}
+				aria-label="Odkaz na hru"
+				onfocus={(e) => e.currentTarget.select()}
+			/>
+			<button class="button primary" onclick={copy}>
+				<Icon name={copied ? 'check' : 'copy'} />{copied ? 'Zkopírováno' : 'Zkopírovat'}
+			</button>
 		</div>
-
-		<p id="time-waiting">{time} sekund</p>
-
-		<button
-			id="cancel-search"
-			onclick={() => {
-				if (ws) {
-					ws.close();
-				}
-				goto('/');
-			}}>Zrušit hledání</button
-		>
-	</div>
-</section>
+		<p class="soft">Čekám {time}</p>
+	{:else}
+		<h1>Hledám soupeře</h1>
+		<p>Hra začne, jakmile se připojí někdo další. Čekám {time}.</p>
+		{#if seconds >= 20}
+			<p>Zrovna tu nikdo jiný není. Pozvi kamaráda, nebo si zatím zahraj s počítačem.</p>
+		{/if}
+		{#if 'Notification' in window && Notification.permission === 'default'}
+			<button class="button" onclick={askForNotifications}>Upozornit mě, až budu na tahu</button>
+		{/if}
+	{/if}
+	<a class="button" href="/">Přestat čekat</a>
+</main>
 
 <style>
-	h1 {
-		font-size: 2.2rem;
-		color: var(--text-color);
-		margin: 0;
+	main {
+		display: grid;
+		justify-items: center;
+		align-content: center;
+		gap: 1.1rem;
+		min-height: calc(100dvh - var(--topbar));
+		padding: 24px 16px;
 		text-align: center;
 	}
-	#game-search {
-		text-align: center;
-		width: 100%;
-		padding: 20px;
-
-		display: flex;
-		flex-direction: column;
-		gap: 20px;
+	p {
+		max-width: 34rem;
 	}
-	.main-content {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 12px;
-		padding: 20px;
-		border-radius: var(--border-radius);
-		border: 1px solid #ccc;
+	.tiles {
+		margin-bottom: 1rem;
 	}
-
-	#board-image {
-		user-select: none;
-		pointer-events: none;
+	/* a wave through the tiles, the only sign that something is going on */
+	.tiles :global(.tile) {
+		animation: wave 2.4s infinite ease-in-out;
 	}
-
-	#time-waiting {
-		font-size: 1.2rem;
-		font-weight: 400;
-		color: var(--text-color);
-		margin: 0;
-		text-align: center;
+	.tiles :global(.tile:nth-child(2)) {
+		animation-delay: 0.1s;
 	}
-
-	.progress-section {
-		display: flex;
-		gap: 100px;
-		justify-content: center;
-		align-items: center;
-		padding: 10px;
-		border-radius: var(--border-radius);
-		width: fit-content;
-		margin: 0 auto;
+	.tiles :global(.tile:nth-child(3)) {
+		animation-delay: 0.2s;
 	}
-
-	.milestone {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 10px;
-		position: relative;
-
-		width: 200px;
+	.tiles :global(.tile:nth-child(4)) {
+		animation-delay: 0.3s;
 	}
-
-	.milestone-circle {
-		width: 50px;
-		height: 50px;
-		border-radius: var(--border-radius);
-		border: 2px solid var(--primary);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		font-size: 1.5rem;
-		font-weight: 700;
-		color: var(--text-color);
-		background-color: white;
-
-		position: relative;
+	.tiles :global(.tile:nth-child(5)) {
+		animation-delay: 0.4s;
 	}
-
-	.milestone.completed .milestone-circle {
-		background-color: var(--primary);
+	.tiles :global(.tile:nth-child(6)) {
+		animation-delay: 0.5s;
 	}
-
-	.milestone:not(:last-child) .milestone-circle::after {
-		content: '';
-		width: 250px;
-		height: 2px;
-		background-color: var(--primary);
-		position: absolute;
-		top: 25px;
-		left: 100%;
-
-		z-index: 0;
+	.tiles :global(.tile:nth-child(7)) {
+		animation-delay: 0.6s;
 	}
-	.pending .milestone-circle {
-		animation: pulse 1.5s infinite;
+	.tiles :global(.tile:nth-child(8)) {
+		animation-delay: 0.7s;
 	}
-	.failed .milestone-circle {
-		background-color: red !important;
-		color: white !important;
-		border-color: white !important;
-	}
-	@keyframes pulse {
-		0% {
-			background-color: var(--primary);
-		}
-		50% {
-			background-color: white;
-		}
+	@keyframes wave {
+		0%,
+		30%,
 		100% {
-			background-color: var(--primary);
+			translate: 0 0;
+		}
+		15% {
+			translate: 0 -18%;
 		}
 	}
-
-	.milestone p {
-		font-size: 1.5rem;
-		text-align: center;
-		color: var(--text-color);
-		margin: 0;
+	.link {
+		display: flex;
+		gap: 8px;
+		width: min(100%, 34rem);
 	}
-
-	#cancel-search {
-		background-color: #dc3545;
-		color: white;
-		font-size: 1.5rem;
-		padding: 10px 20px;
-		border-radius: var(--border-radius);
-		border: none;
-		cursor: pointer;
-
-		transition: background-color 0.3s;
+	.link input {
+		flex: 1;
+		min-width: 0;
+		height: 46px;
+		padding-inline: 0.8em;
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		background-color: var(--surface);
 	}
-	#cancel-search:hover {
-		background-color: #c82333;
-	}
-
-	@media (max-width: 768px) {
-		.progress-section {
-			flex-direction: column;
-			gap: 10px;
-		}
-		.milestone:not(:last-child) .milestone-circle::after {
-			width: 0px;
-		}
-		.milestone-circle {
-			width: 40px;
-			height: 40px;
-			font-size: 1.2rem;
-		}
-		.milestone p {
-			font-size: 1.2rem;
-		}
-
-		img {
-			width: 100%;
-			max-width: 200px;
-		}
-		h1 {
-			font-size: 2rem;
-		}
+	.soft {
+		color: var(--ink-soft);
 	}
 </style>

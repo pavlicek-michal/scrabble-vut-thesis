@@ -1,520 +1,156 @@
-<!-- 
-	@file src/lib/components/Rack.svelte
-	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
-	@brief Component for displaying the player's rack of letters in a Scrabble game.
+<script lang="ts">
+	// The player's letters and buttons for the moves
+	import type { Snippet } from 'svelte';
+	import { moveTiles } from '#lib/game/motion.ts';
+	import type { RackTile } from '#lib/game/rack.ts';
+	import type { GameSession } from '#lib/game/session.svelte.ts';
+	import Icon from './Icon.svelte';
 
-	Skrebl.cz - Czech online Scrabble game with AI analysis
-	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
-	Department of Intelligent Systems
+	type Dialog = 'skip' | 'exchange';
+	type Props = {
+		session: GameSession;
+		tile: Snippet<[RackTile]>;
+		onplay: () => void;
+		ondialog: (dialog: Dialog) => void;
+	};
+	let { session, tile, onplay, ondialog }: Props = $props();
 
-	Supervisor: Ing. Lukáš Semerád, Ph.D.
-	2025
--->
+	const nothingLaid = $derived(session.tiles.every((tile) => !tile.square));
 
-<script>
-	import Tile from './Tile.svelte';
-	import cancel from '$lib/images/icons/cancel.png';
-	import random from '$lib/images/icons/random.png';
-	import { isPlacementValid, playTiles } from '$lib/game/tilePlacement';
-	import { spring } from 'svelte/motion';
-	import { onMount } from 'svelte';
-	import { getScoreForPlay } from '$lib/game/scoreCalculation';
-	import { userStore } from '$lib/stores/userStore.svelte';
-	import more from '$lib/images/icons/more.png';
-	import bag from '$lib/images/icons/bag.png';
-	import return_letters from '$lib/images/icons/return.png';
-
-	let {
-		tiles,
-		shuffleRackTiles,
-		switchTwoTiles,
-		updatePlayerOneScoreRound,
-		openDialog,
-		yourTurn,
-		sendPlayToOpponent,
-		toggleChooseJokerLetterDialog,
-		updateTiles,
-		checkWordsValidity,
-		difficulty
-	} = $props();
-
-	let tilesOnBoard = $derived(tiles.filter((tile) => tile.isOnBoard()));
-
-	/**
-	 * Used for calculating the score for the current play.
-	 * It is called when the player places a tile on the board.
-	 */
-	function calcScoreWrapper() {
-		const score = getScoreForPlay(tiles.filter((tile) => tile.isOnBoard()));
-		updatePlayerOneScoreRound(score);
-
-		placementValid = isPlacementValid(tiles.filter((tile) => tile.isOnBoard()));
+	/** While a tile is dragged above the rack, the others make room for it. */
+	function shift(index: number): number {
+		if (!session.sorting) return 0;
+		const { id, to } = session.sorting;
+		const from = session.tiles.findIndex((tile) => tile.id === id);
+		if (index > from && index <= to) return -1;
+		if (index < from && index >= to) return 1;
+		return 0;
 	}
-
-	/**
-	 * Moves ownership of tiles from the rack to the board.
-	 * This is done by removing the tile from the rack and placing it on the board.
-	 */
-	function moveTileOwnership() {
-		for (const tile of tiles.filter((tile) => tile.isOnBoard())) {
-			let id = 'x-' + tile.getPosition().row + ':y-' + tile.getPosition().col;
-			document.getElementById(id).children[0].remove();
-			tile.place();
-		}
-	}
-
-	let displayDropdown = $state(false);
-
-	let placementValid = $state(false);
 </script>
 
-<div id="player-section">
-	<div id="player-letters" class:yourTurn class:opponentTurn={!yourTurn}>
-		<button id="shuffle-letters" onclick={shuffleRackTiles}>
-			<img src={random} alt="Shuffle" />
-		</button>
-		{#each tiles as tile (tile.id)}
-			<div class="player-letter-wrapper">
-				<Tile
-					letter={tile.getLetter()}
-					{switchTwoTiles}
-					{tile}
-					{calcScoreWrapper}
-					{yourTurn}
-					{toggleChooseJokerLetterDialog}
-					{updateTiles}
-				/>
-			</div>
-		{/each}
-		<button
-			id="cancel-play"
-			class:return-disabled={tiles.filter((tile) => tile.isOnBoard()).length === 0}
-			onclick={() => {
-				for (const tile of tiles.filter((tile) => tile.isOnBoard())) {
-					tile.resetTilePosition();
-				}
-				updatePlayerOneScoreRound(0);
-
-				placementValid = false;
-
-				updateTiles();
-			}}
-		>
-			<img
-				src={return_letters}
-				alt="Cancel"
-				width="40px"
-				class:return-disabled={tiles.filter((tile) => tile.isOnBoard()).length === 0}
-			/>
-		</button>
-	</div>
-	<div id="game-options">
-		<button
-			id="resign-game"
-			onclick={() => {
-				openDialog('resign');
-			}}
-		>
-			Vzdát se
-		</button>
-		<button
-			id="skip-turn"
-			onclick={() => {
-				openDialog('skip');
-			}}
-			class:opponentTurn={!yourTurn}
-			disabled={!yourTurn}
-		>
-			Přeskočit tah
-		</button>
-		<button
-			id="exchange-letters"
-			onclick={() => {
-				openDialog('exchange');
-			}}
-			class:opponentTurn={!yourTurn}
-			disabled={!yourTurn}
-		>
-			Výměna písmen
-		</button>
-		<button
-			id="confirm-play"
-			onclick={async () => {
-				let tilesOnBoard = tiles.filter((tile) => tile.isOnBoard());
-				let result = await playTiles(tilesOnBoard, checkWordsValidity);
-
-				if (result) {
-					let { words, points, playedTiles, scrabbleNotation } = result;
-
-					moveTileOwnership();
-
-					sendPlayToOpponent(words, points, playedTiles, scrabbleNotation);
-				} else {
-					// find all DOM that have class on-board
-					let DOMTilesOnBoard = document.querySelectorAll('.on-board');
-					// for each tile add class .wrong-word and remove it after 0.5s
-					DOMTilesOnBoard.forEach((tile) => {
-						tile.classList.add('wrong-word');
-						setTimeout(() => {
-							tile.classList.remove('wrong-word');
-						}, 550);
-					});
-				}
-			}}
-			class:opponentTurn={!yourTurn}
-			disabled={!yourTurn}
-			class:wrong-word={!placementValid}
-		>
-			Odeslat
-		</button>
-	</div>
-	<div id="mobile-game-options">
-		<div class="dropdown">
-			<button
-				id="three-dots"
-				class="icon-button"
-				onclick={() => {
-					displayDropdown = !displayDropdown;
-				}}
-			>
-				<img src={more} alt="" />
-			</button>
-			<div class="dropdown-content" class:show={displayDropdown}>
-				<button
-					class="dropdown-item"
-					onclick={() => {
-						openDialog('resign');
-						displayDropdown = false;
-					}}>Vzdát se</button
-				>
-				<button
-					class="dropdown-item"
-					onclick={() => {
-						openDialog('skip');
-						displayDropdown = false;
-					}}>Přeskočit tah</button
-				>
-				<button
-					class="dropdown-item"
-					onclick={() => {
-						openDialog('exchange');
-						displayDropdown = false;
-					}}>Výměna písmen</button
-				>
-			</div>
+<div class={['rack', { sorting: session.sorting }]}>
+	{#each session.tiles as rackTile, index (rackTile.id)}
+		<div class="slot" data-slot>
+			{#if !rackTile.square}
+				<div class="place" style:--shift={shift(index)}>
+					{@render tile(rackTile)}
+				</div>
+			{/if}
 		</div>
-		<button id="letter-bag" class="icon-button">
-			<img src={bag} alt="" />
-		</button>
+	{/each}
+	{#if nothingLaid}
 		<button
-			id="confirm-play"
-			onclick={async () => {
-				let tilesOnBoard = tiles.filter((tile) => tile.isOnBoard());
-				let result = await playTiles(tilesOnBoard, checkWordsValidity);
-
-				console.log('Result:', result);
-
-				if (result) {
-					let { words, points, playedTiles, scrabbleNotation } = result;
-
-					moveTileOwnership();
-
-					sendPlayToOpponent(words, points, playedTiles, scrabbleNotation);
-				} else {
-					// find all DOM that have class on-board
-					let DOMTilesOnBoard = document.querySelectorAll('.on-board');
-					// for each tile add class .wrong-word and remove it after 0.5s
-					DOMTilesOnBoard.forEach((tile) => {
-						tile.classList.add('wrong-word');
-						setTimeout(() => {
-							tile.classList.remove('wrong-word');
-						}, 550);
-					});
-				}
-			}}
-			class:opponentTurn={!yourTurn}
-			disabled={!yourTurn}
-			class:wrong-word={!placementValid}
+			class="tool"
+			onclick={() => moveTiles(() => session.shuffle())}
+			aria-label="Zamíchat písmena"
+			title="Zamíchat písmena"
 		>
-			Odeslat
+			<Icon name="shuffle" />
 		</button>
-	</div>
+	{:else}
+		<button
+			class="tool"
+			onclick={() => moveTiles(() => session.takeBackAll())}
+			aria-label="Vrátit písmena"
+			title="Vrátit písmena (Esc)"
+		>
+			<Icon name="recall" />
+		</button>
+	{/if}
+</div>
+
+<div class="actions">
+	<button class="button" onclick={() => ondialog('exchange')} disabled={!session.canPlay}>
+		<Icon name="exchange" /> Vyměnit
+	</button>
+	<button class="button" onclick={() => ondialog('skip')} disabled={!session.canPlay}>
+		<Icon name="skip" /> Vynechat
+	</button>
+	<button
+		class="button play"
+		onclick={onplay}
+		disabled={!session.canPlay || session.preview === null}
+	>
+		Zahrát{session.preview === null ? '' : ` za ${session.preview}`}
+	</button>
 </div>
 
 <style>
-	.return-disabled {
-		cursor: not-allowed !important;
-		filter: brightness(60%) !important;
-	}
-
-	.wrong-word {
-		background-color: red !important;
-		outline: 2px solid red !important;
-
-		cursor: not-allowed !important;
-	}
-
-	#mobile-game-options {
-		display: none;
-	}
-	.opponentTurn:hover :global(.letter) {
-		margin-top: 0 !important;
-	}
-	.player-letter-wrapper:hover :global(.letter) {
-		margin-top: -8px;
-	}
-
-	#player-section {
-		width: calc(15 * var(--letter-size) + 14 * 3px);
-		min-width: calc(15 * var(--letter-size) + 14 * 3px);
-		max-width: calc(15 * var(--letter-size) + 14 * 3px);
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 10px;
-		margin: 0 auto;
-	}
-
-	#player-letters {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		max-width: calc((var(--letter-size) * 15) + var(--tile-gap) * 14);
-		width: 100%;
-		box-sizing: border-box;
-		border-radius: var(--border-radius);
+	.rack {
 		position: relative;
-		user-select: none;
-		background-color: var(--brownish);
-		padding: 10px;
+		z-index: 1;
+		display: grid;
+		grid-template-columns: repeat(8, minmax(0, 1fr));
+		gap: 1.2%;
+		width: min(100%, 540px);
+		margin-inline: auto;
+		padding: 7px 8px;
+		border-radius: var(--radius);
+		background-color: var(--wood);
+		border: 2px solid var(--wood-edge);
+		border-bottom-width: 7px;
 	}
-
-	#game-options {
-		display: flex;
-		gap: 10px;
-		width: 100%;
+	.rack:has(:global(.dragged)),
+	.rack:has(:global([data-moving])) {
+		z-index: 5;
 	}
-
-	#game-options button {
-		padding: 15px;
-		border: none;
-		border-radius: var(--border-radius);
-		box-sizing: border-box;
-		width: 100%;
-		font-size: 1.2rem;
-		font-weight: 500;
-		background-color: var(--primary);
-		cursor: pointer;
-		transition: background-color 0.2s ease;
+	.slot {
+		grid-row: 1;
+		aspect-ratio: 1;
+		border-radius: 11%;
+		background-color: rgb(0 0 0 / 0.13);
 	}
-	#game-options button:hover {
-		background-color: #ffcb2f;
+	/* by the width of a slot and the gap */
+	.sorting .place {
+		translate: calc(var(--shift) * 110.5%);
+		transition: translate 0.15s ease-out;
 	}
-	#game-options #confirm-play {
-		background-color: #1e90ff;
-		color: white;
-		font-weight: bold;
-		transition: background-color 0.2s ease;
-		border: 2px solid white;
-		box-shadow: 0 0 0 1px #1e90ff;
+	.tool {
+		grid-row: 1;
+		grid-column: 8;
+		display: grid;
+		place-items: center;
+		padding: 0;
+		border: 0;
+		border-radius: 11%;
+		background: none;
+		color: light-dark(#4a3310, #ffe9c4);
 	}
-	#game-options #confirm-play:hover {
-		background-color: #1e90ffcc;
+	.tool:hover {
+		background-color: rgb(0 0 0 / 0.15);
 	}
-
-	.player-letter-wrapper {
-		display: flex;
-		justify-content: center;
-		align-items: center;
-		width: var(--enlarged-letter-size);
-		height: var(--enlarged-letter-size);
+	.actions {
+		display: grid;
+		grid-template-columns: 1fr 1fr 1.5fr;
+		gap: 8px;
+		width: min(100%, 540px);
+		margin-inline: auto;
 	}
-
-	#shuffle-letters {
-		width: var(--enlarged-letter-size);
-		height: var(--enlarged-letter-size);
-		border: 3px solid var(--primary);
-		border-radius: var(--border-radius);
-		text-align: center;
-		background-color: var(--primary);
-		font-size: 2.5rem;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		flex-direction: column;
-		cursor: pointer;
-		transition:
-			background-color 0.2s ease,
-			border-color 0.2s ease;
+	.actions .button {
+		padding-inline: 0.3em;
+		white-space: nowrap;
 	}
-	#shuffle-letters:hover {
-		background-color: #ffcb2f;
+	.play {
+		--face: var(--play);
+		--edge: var(--play-edge);
+		color: #2b1f00;
+		font-size: 1.1rem;
+		font-weight: 700;
 	}
-	#shuffle-letters:disabled {
-		background-color: var(--brownish);
-		border-color: var(--bg-orange);
-		cursor: not-allowed;
+	.play:hover:not(:disabled) {
+		--face: #ffd76a;
 	}
-
-	#cancel-play {
-		width: var(--enlarged-letter-size);
-		height: var(--enlarged-letter-size);
-		border: 3px solid var(--primary);
-		border-radius: var(--border-radius);
-		display: flex;
-		justify-content: center;
-		align-items: center;
-		color: white;
-		background-color: var(--primary);
-		font-size: var(--enlarged-letter-size);
-		line-height: var(--enlarged-letter-size);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		flex-direction: column;
-		vertical-align: middle;
-		cursor: pointer;
-		transition: background-color 0.2s ease;
+	/* nothing to play yet: an empty place for the button */
+	.play:disabled {
+		border: 2px dashed var(--line);
+		background: none;
+		box-shadow: none;
+		color: var(--ink-soft);
+		opacity: 1;
 	}
-	#cancel-play:hover {
-		background-color: #ffcb2f;
-	}
-	.opponentTurn {
-		filter: brightness(50%) !important;
-	}
-	button:disabled {
-		cursor: not-allowed !important;
-	}
-	#confirm-play:disabled {
-		background-color: #1e90ff !important;
-		filter: brightness(50%) !important;
-	}
-	button:disabled:hover {
-		background-color: var(--primary) !important;
-	}
-
-	@media (max-width: 600px) {
-		#game-options {
-			display: none;
-		}
-		#mobile-game-options {
-			display: flex;
-			gap: 10px;
-			width: 100%;
-			padding-top: 10px;
-		}
-		#mobile-game-options button {
-			border: none;
-			border-radius: var(--border-radius);
-		}
-		#mobile-game-options .icon-button {
-			border: none;
-			border-radius: var(--border-radius);
-			box-sizing: border-box;
-			min-width: 50px;
-			width: 50px !important;
-			max-width: 50px !important;
-			height: 50px;
-			font-size: 1.2rem;
-			font-weight: 500;
-			background-color: var(--primary);
-			cursor: pointer;
-			transition: background-color 0.2s ease;
-		}
-		#mobile-game-options button:hover {
-			background-color: #ffcb2f;
-		}
-		#mobile-game-options #confirm-play {
-			width: 100%;
-			max-width: 100%;
-			background-color: #1e90ff;
-			color: #fff;
-			font-size: 1.2rem;
-			font-weight: 700;
-		}
-
-		#player-letters {
-			width: 100%;
-
-			padding: 5px;
-		}
-
-		#shuffle-letters img {
-			max-width: var(--letter-size);
-			max-height: var(--letter-size);
-			font-size: 1.5rem;
-			touch-action: manipulation;
-		}
-		#cancel-play img {
-			max-width: var(--letter-size);
-			max-height: var(--letter-size);
-			font-size: 1.5rem;
-			touch-action: manipulation;
-		}
-
-		#player-section {
-			width: 100% !important;
-			min-width: 100% !important;
-		}
-		.icon-button {
-			display: flex;
-			align-items: center;
-			justify-content: center;
-		}
-		.icon-button img {
-			width: 30px;
-			height: 30px;
-			font-size: 1.5rem;
-			touch-action: manipulation;
-		}
-
-		.dropdown {
-			position: relative;
-			display: inline-block;
-		}
-
-		.dropdown-content {
-			display: none;
-			position: absolute;
-			bottom: 60px;
-			left: 0;
-			background-color: var(--brownish);
-			min-width: 180px;
-			box-shadow: 0px 8px 16px 0px rgba(0, 0, 0, 0.2);
-			border-radius: var(--border-radius);
-			z-index: 1000;
-		}
-
-		.show {
-			display: block;
-		}
-
-		.dropdown-item {
-			display: block;
-			width: 100%;
-			padding: 12px 15px !important;
-			text-align: left;
-			background-color: transparent !important;
-			color: #333;
-			height: auto !important;
-			min-height: 45px;
-			max-width: 100%;
-			font-size: 1rem !important;
-			border-bottom: 1px solid rgba(0, 0, 0, 0.1);
-		}
-
-		.dropdown-item:last-child {
-			border-bottom: none;
-		}
-
-		.opponentTurn {
-			filter: brightness(50%) !important;
-		}
-
-		#cancel-play,
-		#shuffle-letters {
-			font-size: 1rem;
+	@media (max-width: 480px) {
+		.actions .button {
+			font-size: 0.9rem;
 		}
 	}
 </style>

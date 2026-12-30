@@ -3,8 +3,17 @@
 	<head>
 		<meta charset="utf-8" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.png" />
-		<link rel="stylesheet" href="global.css" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="theme-color" content="#167b13" />
+		<script>
+			// before the first paint, so that the page doesn't flash in the other colours
+			try {
+				const { theme } = JSON.parse(localStorage.getItem('settings') ?? '{}');
+				if (theme && theme !== 'system') document.documentElement.dataset.theme = theme;
+			} catch {
+				// broken or forbidden storage, the system theme is fine
+			}
+		</script>
 		<title>Skrebl: Zahrej si Scrabble!</title>
 
 		<meta

@@ -1,0 +1,325 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { api, errorText } from '#lib/api.ts';
+	import ConfirmDialog from '#lib/components/dialogs/ConfirmDialog.svelte';
+	import ExchangeDialog from '#lib/components/dialogs/ExchangeDialog.svelte';
+	import GameOverDialog from '#lib/components/dialogs/GameOverDialog.svelte';
+	import JokerDialog from '#lib/components/dialogs/JokerDialog.svelte';
+	import DraggableTile from '#lib/components/DraggableTile.svelte';
+	import GameBoard from '#lib/components/GameBoard.svelte';
+	import LetterBag from '#lib/components/LetterBag.svelte';
+	import MoveHistory from '#lib/components/MoveHistory.svelte';
+	import Rack from '#lib/components/Rack.svelte';
+	import Scoreboard from '#lib/components/Scoreboard.svelte';
+	import Stage from '#lib/components/Stage.svelte';
+	import { moveTiles } from '#lib/game/motion.ts';
+	import { notifyTurn } from '#lib/game/notification.ts';
+	import type { RackTile } from '#lib/game/rack.ts';
+	import { key, LETTER_VALUES } from '#lib/game/rules.ts';
+	import { GameSession } from '#lib/game/session.svelte.ts';
+	import { playSound } from '#lib/sound.ts';
+	import { describeMove, playerName, points } from '#lib/text.ts';
+	import { showToast } from '#lib/toasts.svelte.ts';
+	import type { Game } from '#lib/types.ts';
+	import { onMount, untrack } from 'svelte';
+
+	let { game }: { game: Game } = $props();
+
+	const session = untrack(() => new GameSession(game, onOpponentMove));
+	const online = $derived(session.game.difficulty === null);
+	const last = $derived(session.game.moves.at(-1));
+
+	let dialog: 'resign' | 'skip' | 'exchange' | null = $state(null);
+	/** Id of the joker that is getting its letter. */
+	let joker: number | null = $state(null);
+	// a game that had been over before the page was opened starts with the board
+	let resultSeen = $state(untrack(() => game.result !== null));
+	let wrong = $state(false);
+	let marked: number[] = $state.raw([]);
+
+	onMount(() => session.connect());
+
+	$effect(() => {
+		const outcome = session.game.result?.outcome;
+		if (outcome && !untrack(() => resultSeen)) playSound(outcome === 'won' ? 'won' : 'lost');
+	});
+
+	function onOpponentMove() {
+		if (session.game.result) return;
+		playSound('turn');
+		if (online) notifyTurn();
+	}
+
+	/** The opponent hasn't played for so long that the game can be ended. */
+	let claimable = $state(false);
+	$effect(() => {
+		const { claimIn } = session.game;
+		claimable = false;
+		if (claimIn === null) return;
+		const timer = setTimeout(() => (claimable = true), claimIn * 1000);
+		return () => clearTimeout(timer);
+	});
+
+	async function play() {
+		if (await session.play()) return;
+		wrong = true;
+		setTimeout(() => (wrong = false), 500);
+	}
+
+	async function rematch() {
+		const { difficulty } = session.game;
+		try {
+			await goto(
+				difficulty === null
+					? '/hledani-hry'
+					: `/hra/${(await api.startComputerGame(difficulty)).id}`
+			);
+		} catch (error) {
+			showToast(errorText(error), 'error');
+		}
+	}
+
+	/** Without a letter the joker goes back to the rack. */
+	function closeJoker(letter: string | null) {
+		if (joker === null) return;
+		if (letter) session.chooseLetter(joker, letter);
+		else session.takeBack(joker);
+		joker = null;
+	}
+
+	function onsquare(row: number, col: number) {
+		let laid: number | null = null;
+		void moveTiles(() => (laid = session.chooseSquare(row, col)));
+		if (laid !== null && session.tiles.find((tile) => tile.id === laid)?.letter === '*') {
+			joker = laid;
+		}
+	}
+
+	function onkeydown(event: KeyboardEvent) {
+		if (event.ctrlKey || event.metaKey || event.altKey || !session.canPlay) return;
+		if (document.querySelector('dialog[open]')) return;
+		const onControl = (event.target as Element).closest('a, button, input');
+		const letter = event.key.toUpperCase();
+		switch (event.key) {
+			case 'ArrowLeft':
+			case 'ArrowRight':
+				session.moveCursor('horizontal', event.key === 'ArrowRight' ? 1 : -1);
+				break;
+			case 'ArrowUp':
+			case 'ArrowDown':
+				session.moveCursor('vertical', event.key === 'ArrowDown' ? 1 : -1);
+				break;
+			case 'Backspace':
+				session.erase();
+				break;
+			case 'Escape':
+				if (session.laid.length) void moveTiles(() => session.takeBackAll());
+				else session.cursor = session.selected = null;
+				break;
+			case ' ':
+			case 'Enter':
+				if (onControl) return; // presses the button
+				if (event.key === ' ') session.turnCursor();
+				else if (session.preview !== null) void play();
+				break;
+			default:
+				if (!(letter in LETTER_VALUES) || !session.cursor) return;
+				session.type(letter, event.shiftKey);
+		}
+		event.preventDefault();
+	}
+
+	const status = $derived.by(() => {
+		const { opponent, moves, result, yourTurn } = session.game;
+		const name = playerName(opponent);
+		if (session.error) return session.error;
+		if (result) {
+			return { won: 'Výhra!', lost: 'Prohra.', draw: 'Remíza.' }[result.outcome];
+		}
+		if (!session.connected) return 'Spojení se přerušilo, obnovuji ho…';
+		if (session.sending) return 'Ověřuji slovo…';
+		if (!yourTurn)
+			return last ? `Tvůj tah: ${describeMove(last)}. Hraje ${name}.` : `Začíná ${name}.`;
+		if (session.laid.length) {
+			return session.preview === null
+				? moves.some((move) => move.type === 'play')
+					? 'Písmena musí ležet v jedné řadě a navazovat na desku.'
+					: 'První slovo musí vést přes střed desky.'
+				: `Tohle slovo je za ${points(session.preview)}.`;
+		}
+		if (last && !last.mine) return `${name}: ${describeMove(last)}. Jsi na tahu.`;
+		return 'Začínáš. První slovo musí vést přes střed desky.';
+	});
+
+	const badge = $derived.by(() => {
+		const end = session.laid.toSorted((a, b) => a.row - b.row || a.col - b.col).at(-1);
+		return end && session.preview !== null
+			? { row: end.row, col: end.col, points: session.preview }
+			: null;
+	});
+
+	const closeDialog = () => (dialog = null);
+</script>
+
+<svelte:window {onkeydown} />
+
+<svelte:head>
+	<title>
+		{online && session.game.yourTurn && !session.game.result ? 'Jsi na tahu!' : 'Hra – Skrebl'}
+	</title>
+</svelte:head>
+
+{#snippet draggable(tile: RackTile)}
+	<DraggableTile
+		{session}
+		{tile}
+		wrong={wrong && tile.square !== null}
+		onjoker={(id) => (joker = id)}
+	/>
+{/snippet}
+
+<Stage controlsHeight="172px">
+	{#snippet score()}
+		<Scoreboard
+			me={{
+				...session.game.me,
+				active: session.game.yourTurn,
+				gain: last?.mine && last.type === 'play' ? last.points : null
+			}}
+			opponent={{
+				...session.game.opponent,
+				active: !session.game.yourTurn && !session.game.result,
+				gain: last && !last.mine && last.type === 'play' ? last.points : null
+			}}
+			thinking
+		/>
+	{/snippet}
+
+	{#snippet board()}
+		<GameBoard
+			tiles={[...session.board].map(([square, tile]) => ({
+				...tile,
+				kind: session.highlighted.includes(square) ? 'new' : 'placed'
+			}))}
+			hovered={session.hoveredSquare}
+			cursor={session.canPlay ? session.cursor : null}
+			{marked}
+			{badge}
+			{onsquare}
+		>
+			{#snippet empty(row, col)}
+				{#each session.tiles as tile (tile.id)}
+					{#if tile.square && key(tile.square.row, tile.square.col) === key(row, col)}
+						{@render draggable(tile)}
+					{/if}
+				{/each}
+			{/snippet}
+		</GameBoard>
+	{/snippet}
+
+	{#snippet controls()}
+		<p class={['status', { error: session.error }]} role="status">{status}</p>
+		{#if session.game.result}
+			<div class="after">
+				<button class="button primary" onclick={rematch}>
+					{online ? 'Najít dalšího soupeře' : 'Hrát znovu'}
+				</button>
+				<a class="button" href="/analyza-hry/{session.game.id}">Rozebrat hru</a>
+			</div>
+		{:else}
+			<Rack {session} tile={draggable} onplay={play} ondialog={(name) => (dialog = name)} />
+		{/if}
+	{/snippet}
+
+	{#snippet side()}
+		{#if claimable}
+			<div class="claim">
+				<p>Soupeř dlouho nehraje. Můžeš dál čekat, nebo hru ukončit jako svou výhru.</p>
+				<button class="button" onclick={() => session.claim()}>Ukončit výhrou</button>
+			</div>
+		{/if}
+		<MoveHistory game={session.game} onmark={(squares) => (marked = squares)} />
+		<LetterBag game={session.game} />
+		{#if !session.game.result}
+			<button class="resign" onclick={() => (dialog = 'resign')}>Vzdát hru</button>
+		{/if}
+	{/snippet}
+</Stage>
+
+{#if dialog === 'resign'}
+	<ConfirmDialog
+		title="Vzdát hru?"
+		text="Hra skončí tvojí prohrou, i když vedeš."
+		confirm="Vzdát hru"
+		cancel="Hrát dál"
+		danger
+		onconfirm={() => session.send({ type: 'resign' })}
+		onclose={closeDialog}
+	/>
+{:else if dialog === 'skip'}
+	<ConfirmDialog
+		title="Vynechat tah?"
+		text="Nedostaneš žádné body a na tahu bude soupeř. Když nejde složit slovo, bývá lepší vyměnit písmena. Čtyři tahy po sobě bez slova hru ukončí."
+		confirm="Vynechat tah"
+		cancel="Zpět do hry"
+		onconfirm={() => session.send({ type: 'pass' })}
+		onclose={closeDialog}
+	/>
+{:else if dialog === 'exchange'}
+	<ExchangeDialog
+		tiles={session.tiles}
+		bagCount={session.game.bagCount}
+		onexchange={(letters) => session.send({ type: 'exchange', letters })}
+		onclose={closeDialog}
+	/>
+{/if}
+
+{#if joker !== null}
+	<JokerDialog onchoose={(letter) => closeJoker(letter)} onclose={() => closeJoker(null)} />
+{/if}
+
+{#if session.game.result && !resultSeen}
+	<GameOverDialog
+		game={session.game}
+		result={session.game.result}
+		onrematch={rematch}
+		onclose={() => (resultSeen = true)}
+	/>
+{/if}
+
+<style>
+	.status {
+		min-height: 1.5em;
+		font-weight: 600;
+		text-align: center;
+	}
+	.error {
+		color: var(--error);
+	}
+	.after {
+		display: flex;
+		justify-content: center;
+		gap: 10px;
+	}
+	.claim {
+		display: grid;
+		gap: 0.6rem;
+		padding: 0.8rem 0.9rem;
+		border: 2px solid var(--them);
+		border-radius: var(--radius);
+		background-color: var(--surface);
+	}
+	.resign {
+		align-self: end;
+		margin-top: auto;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--error);
+		font-size: 0.9rem;
+		font-weight: 600;
+	}
+	.resign:hover {
+		text-decoration: underline;
+	}
+</style>

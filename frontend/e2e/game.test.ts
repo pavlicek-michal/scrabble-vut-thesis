@@ -1,0 +1,437 @@
+import {
+	expect,
+	test,
+	type Browser,
+	type BrowserContextOptions,
+	type Locator,
+	type Page
+} from '@playwright/test';
+import type { Game } from '../src/lib/types.ts';
+
+let counter = 0;
+
+/** Registers a new user in a separate browser profile. */
+async function signUp(
+	browser: Browser,
+	options: BrowserContextOptions = {}
+): Promise<{ page: Page; nickname: string }> {
+	const page = await (await browser.newContext(options)).newPage();
+	page.on('pageerror', (error) => {
+		throw error;
+	});
+	const nickname = `hrac${process.pid}x${counter++}`;
+	await page.goto('/registrace');
+	await page.getByLabel('Přezdívka').fill(nickname);
+	await page.getByLabel('E-mail').fill(`${nickname}@example.com`);
+	await page.getByLabel('Heslo').fill('test-heslo');
+	await page.getByRole('button', { name: 'Založit účet' }).click();
+	await expect(account(page)).toHaveText(nickname);
+	return { page, nickname };
+}
+
+const account = (page: Page) => page.locator('.nickname');
+const gameId = (page: Page) => page.url().split('/').at(-1)!;
+const state = async (page: Page): Promise<Game> =>
+	(await page.request.get(`/api/games/${gameId(page)}`)).json();
+const square = (page: Page, row: number, col: number) =>
+	page.locator(`[data-square="${row * 15 + col}"]`);
+const rackTiles = (page: Page) => page.locator('[data-rack-tile]');
+const history = (page: Page) => page.locator('.move');
+
+async function drag(page: Page, from: Locator, to: Locator) {
+	const [a, b] = [(await from.boundingBox())!, (await to.boundingBox())!];
+	await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 5 });
+	await page.mouse.up();
+}
+
+async function startComputerGame(page: Page, level: string) {
+	await page.goto('/');
+	await page.getByRole('button', { name: level }).click();
+	await page.waitForURL('/hra/*');
+	await expect(rackTiles(page)).toHaveCount(7);
+}
+
+async function pass(page: Page) {
+	await page.getByRole('button', { name: 'Vynechat' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Vynechat tah' }).click();
+}
+
+test('signing in, out and wrong passwords', async ({ browser }) => {
+	const { page, nickname } = await signUp(browser);
+	await page.goto('/nastaveni');
+	await page.getByRole('link', { name: 'Odhlásit se' }).hover();
+	await page.waitForTimeout(300);
+	await page.reload();
+	await expect(account(page)).toHaveText(nickname); // hovering doesn't sign out
+
+	await page.getByRole('link', { name: 'Odhlásit se' }).click();
+	await expect(page.getByRole('link', { name: 'Přihlásit se' })).toBeVisible();
+	await page.goto('/seznam-her');
+	await page.waitForURL('/prihlaseni');
+
+	await page.getByLabel('E-mail').fill(`${nickname}@example.com`);
+	await page.getByLabel('Heslo').fill('spatne-heslo');
+	await page.getByRole('button', { name: 'Přihlásit se' }).click();
+	await expect(page.getByRole('alert')).toHaveText('Nesprávný e-mail nebo heslo.');
+	await page.getByLabel('Heslo').fill('test-heslo');
+	await page.getByRole('button', { name: 'Přihlásit se' }).click();
+	await expect(account(page)).toHaveText(nickname);
+});
+
+test('a guest plays at once and keeps the game after registration', async ({ browser }) => {
+	const page = await (await browser.newContext()).newPage();
+	await startComputerGame(page, 'Lehký');
+	await expect(account(page)).toContainText('Host');
+	const game = page.url();
+
+	await page.getByRole('link', { name: 'Založit účet' }).click();
+	const nickname = `host${process.pid}`;
+	await page.getByLabel('Přezdívka').fill(nickname);
+	await page.getByLabel('E-mail').fill(`${nickname}@example.com`);
+	await page.getByLabel('Heslo').fill('test-heslo');
+	await page.getByRole('button', { name: 'Založit účet' }).click();
+	await expect(account(page)).toHaveText(nickname);
+	await page.locator('.running a').click();
+	await expect(rackTiles(page)).toHaveCount(7);
+	expect(page.url()).toBe(game);
+});
+
+test('settings', async ({ browser }) => {
+	const { page, nickname } = await signUp(browser);
+	await page.goto('/nastaveni');
+	const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+	await page.getByLabel('Tmavý').check();
+	expect(await scheme()).toBe('dark');
+	await page.reload();
+	expect(await scheme()).toBe('dark');
+
+	await page.getByLabel('Přezdívka').fill(`${nickname}b`);
+	await page.getByRole('button', { name: 'Změnit přezdívku' }).click();
+	await expect(account(page)).toHaveText(`${nickname}b`);
+
+	const change = async (current: string) => {
+		await page.getByLabel('Současné heslo').fill(current);
+		await page.getByLabel('Nové heslo').fill('nove-heslo');
+		await page.getByRole('button', { name: 'Změnit heslo' }).click();
+	};
+	await change('spatne');
+	await expect(page.getByText('Nesprávný e-mail nebo heslo.')).toBeVisible();
+	await change('test-heslo');
+	await expect(page.getByText('Heslo je změněné.')).toBeVisible();
+	const login = (password: string) =>
+		page.request.post('/api/login', { data: { email: `${nickname}@example.com`, password } });
+	expect((await login('test-heslo')).status()).toBe(401);
+	expect((await login('nove-heslo')).status()).toBe(200);
+});
+
+test('a game against the computer', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await startComputerGame(page, 'Střední');
+	await expect(page.getByRole('button', { name: 'Zahrát' })).toBeDisabled();
+
+	// exchange three letters, the computer answers
+	await page.getByRole('button', { name: 'Vyměnit' }).click();
+	const dialog = page.getByRole('dialog');
+	for (const index of [0, 2, 4]) await dialog.locator('.letters button').nth(index).click();
+	await dialog.getByRole('button', { name: 'Vyměnit 3 písmena' }).click();
+	await expect(history(page)).toHaveCount(2);
+	await expect(rackTiles(page)).toHaveCount(7);
+	const afterExchange = await state(page);
+	expect(afterExchange.moves[0]).toMatchObject({ type: 'exchange', count: 3 });
+	expect(afterExchange.rack.length + afterExchange.unseen.length).toBe(
+		100 - (afterExchange.moves[1]?.type === 'play' ? afterExchange.moves[1].tiles.length : 0)
+	);
+
+	// a tile can be laid, moved to another square and taken back by a tap
+	const spot = (await freeSquares(page))[0]!;
+	await drag(page, rackTiles(page).first(), square(page, 0, 0));
+	await expect(square(page, 0, 0).locator('.letter')).toBeVisible();
+	if (await dialog.isVisible()) await dialog.locator('.letters button').first().click();
+	await expect(rackTiles(page)).toHaveCount(6);
+	await drag(page, square(page, 0, 0).locator('.draggable'), square(page, spot.row, spot.col));
+	await expect(square(page, 0, 0).locator('.letter')).toHaveCount(0);
+	await square(page, spot.row, spot.col).locator('.draggable').click();
+	await expect(rackTiles(page)).toHaveCount(7);
+
+	// everything is still there after a reload
+	await page.reload();
+	await expect(history(page)).toHaveCount(2);
+
+	// giving up ends the game and opens the analysis
+	await page.getByRole('button', { name: 'Vzdát hru' }).click();
+	await dialog.getByRole('button', { name: 'Vzdát hru' }).click();
+	await expect(dialog.getByText('Prohra')).toBeVisible();
+	await dialog.getByRole('button', { name: 'Rozebrat hru' }).click();
+	await page.waitForURL('/analyza-hry/*');
+	await expect(page.locator('#current-move')).toHaveText('Tah 1 z 3');
+	await page.locator('tbody tr').nth(1).click();
+	await expect(page.locator('.letter.try').first()).toBeVisible();
+	await page.keyboard.press('ArrowRight');
+	await expect(page.locator('#current-move')).toHaveText('Tah 2 z 3');
+	await expect(page.locator('.judgement')).toContainText('nejlepší tah');
+	await page.getByRole('button', { name: 'Na konec' }).click();
+	await expect(page.locator('#current-move')).toHaveText('Konec hry');
+
+	await page.goto('/seznam-her');
+	await expect(page.locator('li')).toHaveCount(1);
+	await expect(page.locator('li')).toContainText('Prohra');
+});
+
+async function freeSquares(page: Page) {
+	const taken = new Set(
+		(await state(page)).moves.flatMap((move) =>
+			move.type === 'play' ? move.tiles.map((tile) => tile.row * 15 + tile.col) : []
+		)
+	);
+	return Array.from({ length: 225 }, (_, i) => ({
+		row: Math.floor(i / 15),
+		col: i % 15,
+		i
+	})).filter(({ i }) => i > 0 && !taken.has(i));
+}
+
+const WORD = [...'ANO'];
+const hasWord = (rack: string) => WORD.every((letter) => rack.includes(letter));
+test('letters on the rack make room for a dragged one', async ({ page }) => {
+	await startComputerGame(page, 'Lehký');
+	const ids = () =>
+		rackTiles(page).evaluateAll((tiles) => tiles.map((tile) => tile.dataset.rackTile));
+	const before = await ids();
+	const places = await rackTiles(page).evaluateAll((tiles) =>
+		tiles.map((tile) => tile.getBoundingClientRect().x)
+	);
+	const tile = (index: number) => page.locator(`[data-rack-tile="${before[index]}"]`);
+	const x = async (index: number) => Math.round((await tile(index).boundingBox())!.x);
+	const box = (await tile(0).boundingBox())!;
+	const y = box.y + box.height / 2;
+
+	await page.mouse.move(box.x + box.width / 2, y);
+	await page.mouse.down();
+	await page.mouse.move(places[3]! + box.width / 2, y, { steps: 5 });
+	for (const index of [1, 2, 3]) {
+		await expect.poll(() => x(index)).toBeCloseTo(places[index - 1]!, -0.5);
+	}
+	expect(await x(4)).toBeCloseTo(places[4]!, -0.5);
+	await page.mouse.up();
+	const after = [1, 2, 3, 0, 4, 5, 6].map((index) => before[index]);
+	expect(await ids()).toEqual(after);
+	await expect.poll(() => x(0)).toBeCloseTo(places[3]!, -0.5);
+
+	// dropped away from the rack and the board it returns to its place
+	await drag(page, tile(0), page.getByTestId('score-opponent'));
+	expect(await ids()).toEqual(after);
+	await expect.poll(() => x(0)).toBeCloseTo(places[3]!, -0.5);
+});
+
+const laid = (page: Page) => page.locator('[data-square] .letter.rack');
+
+/** Starts games until one has suitable letters, and opens it. */
+async function dealUntil(page: Page, suitable: (rack: string) => boolean) {
+	for (let i = 0; i < 1500; i++) {
+		const response = await page.request.post('/api/games', { data: { difficulty: 1 } });
+		const game: Game = await response.json();
+		if (!suitable(game.rack)) continue;
+		await page.goto(`/hra/${game.id}`);
+		await expect(rackTiles(page)).toHaveCount(7);
+		return;
+	}
+	throw new Error('no suitable rack');
+}
+
+test('laying a word by dragging tiles', async ({ browser }) => {
+	const { page } = await signUp(browser);
+
+	await dealUntil(page, hasWord);
+
+	for (const [index, letter] of WORD.entries()) {
+		const tile = rackTiles(page).filter({ hasText: letter }).first();
+		await drag(page, tile, square(page, 7, 6 + index));
+	}
+	await playAno(page);
+});
+
+/** ANO is laid across the centre of the board, plays it. */
+async function playAno(page: Page) {
+	await expect(laid(page)).toHaveCount(WORD.length);
+	await expect(page.locator('.badge')).toHaveText('6');
+	await page.getByRole('button', { name: 'Zahrát za 6' }).click();
+	await expect(history(page)).toHaveCount(2);
+	await expect(page.getByTestId('score-me')).toHaveText('6');
+	await expect(rackTiles(page)).toHaveCount(7);
+	const { moves } = await state(page);
+	expect(moves[0]).toMatchObject({ type: 'play', word: 'ANO', points: 6, mine: true });
+}
+
+test('typing a word on the keyboard', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await dealUntil(page, hasWord);
+	await square(page, 6, 7).click();
+	await square(page, 6, 7).click(); // turns the direction
+	await expect(page.locator('.cursor.vertical')).toBeVisible();
+	await page.keyboard.type('an');
+	await expect(laid(page)).toHaveCount(2);
+	await page.keyboard.press('Backspace');
+	await expect(laid(page)).toHaveCount(1);
+	await page.keyboard.press('Escape');
+	await expect(laid(page)).toHaveCount(0);
+	await square(page, 6, 7).click();
+	if (await page.locator('.cursor.horizontal').isVisible()) await page.keyboard.press(' ');
+	await page.keyboard.type('ano');
+	await expect(laid(page)).toHaveCount(3);
+	await page.keyboard.press('Enter');
+	await expect(history(page)).toHaveCount(2);
+	const { moves } = await state(page);
+	expect(moves[0]).toMatchObject({ type: 'play', word: 'ANO', direction: 'vertical' });
+});
+
+test('laying a word by tapping', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await dealUntil(page, hasWord);
+	const tile = (letter: string) => rackTiles(page).filter({ hasText: letter }).first();
+	// first a tile and then the square
+	await tile('A').click();
+	await square(page, 7, 6).click();
+	await expect(laid(page)).toHaveCount(1);
+	// first the square and then the tiles
+	await square(page, 7, 7).click();
+	await tile('N').click();
+	await tile('O').click();
+	await playAno(page);
+});
+
+test('an unknown word is refused and the tiles stay', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	// no word has only consonants like these
+	await dealUntil(
+		page,
+		(rack) => [...rack].filter((l) => 'BCDFGHJKMNPTVXZ'.includes(l)).length > 3
+	);
+	const consonants = rackTiles(page).filter({ hasText: /[BCDFGHJKMNPTVXZ]/ });
+	for (let i = 0; i < 4; i++) await drag(page, consonants.first(), square(page, 7, 5 + i));
+	await page.getByRole('button', { name: 'Zahrát' }).click();
+	await expect(page.getByRole('status').getByText('ve slovníku')).toBeVisible();
+	await expect(laid(page)).toHaveCount(4);
+	await expect(history(page)).toHaveCount(0);
+});
+
+test('a joker asks for its letter', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await dealUntil(page, (rack) => rack.includes('*'));
+	const joker = rackTiles(page).filter({ hasText: '*' }).first();
+	const dialog = page.getByRole('dialog');
+
+	await drag(page, joker, square(page, 7, 7));
+	await expect(dialog).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+	await expect(rackTiles(page)).toHaveCount(7);
+
+	await drag(page, joker, square(page, 7, 7));
+	await dialog.getByRole('button', { name: 'Ž', exact: true }).click();
+	await expect(square(page, 7, 7)).toContainText('Ž');
+	// it keeps the letter when moved
+	await drag(page, square(page, 7, 7).locator('.draggable'), square(page, 7, 8));
+	await expect(square(page, 7, 8)).toContainText('Ž');
+	await expect(dialog).toBeHidden();
+});
+
+test('tiles can be moved by touch on a phone', async ({ browser }) => {
+	const { page } = await signUp(browser, {
+		viewport: { width: 390, height: 844 },
+		hasTouch: true,
+		isMobile: true
+	});
+	await dealUntil(page, (rack) => !rack.includes('*'));
+	const touch = await page.context().newCDPSession(page);
+	const from = (await rackTiles(page).first().boundingBox())!;
+	const to = (await square(page, 7, 7).boundingBox())!;
+	const at = (x: number, y: number) => ({ touchPoints: [{ x, y }] });
+	const [x, y] = [from.x + from.width / 2, from.y + from.height / 2];
+	const [toX, toY] = [to.x + to.width / 2, to.y + to.height / 2];
+	await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', ...at(x, y) });
+	for (const part of [0.2, 0.5, 0.8, 1]) {
+		await touch.send('Input.dispatchTouchEvent', {
+			type: 'touchMove',
+			...at(x + (toX - x) * part, y + (toY - y) * part)
+		});
+	}
+	await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	await expect(square(page, 7, 7).locator('.letter')).toBeVisible();
+	await expect(rackTiles(page)).toHaveCount(6);
+	// the page isn't wider than the screen
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('two people play each other', async ({ browser }) => {
+	const [first, second] = [await signUp(browser), await signUp(browser)];
+	for (const { page } of [first, second]) {
+		await page.getByRole('button', { name: 'Najít soupeře' }).click();
+	}
+	await Promise.all([first, second].map(({ page }) => page.waitForURL('/hra/*')));
+	expect(gameId(first.page)).toBe(gameId(second.page));
+	await expect(second.page.locator('.player').nth(1)).toContainText(first.nickname);
+
+	// the letters of the opponent stay secret
+	const view = await state(second.page);
+	expect(view).toMatchObject({ yourTurn: false, opponentRack: null });
+	const analysis = await second.page.request.post(`/api/games/${gameId(second.page)}/analysis`, {
+		data: { moves: 0, deep: false }
+	});
+	expect(analysis.status()).toBe(409);
+	const early = await second.page.request.post(`/api/games/${gameId(second.page)}/moves`, {
+		data: { type: 'pass' }
+	});
+	expect(await early.json()).toEqual({ error: 'not_your_turn' });
+
+	// a stranger can't see the game at all
+	const stranger = await signUp(browser);
+	const url = `/api/games/${gameId(first.page)}`;
+	expect((await stranger.page.request.get(url)).status()).toBe(404);
+
+	// turns alternate live, four passes end the game
+	for (const { page } of [first, second, first, second]) {
+		await expect(page.getByRole('button', { name: 'Vynechat' })).toBeEnabled();
+		await pass(page);
+	}
+	for (const { page } of [first, second]) {
+		await expect(page.getByText('Čtyři tahy po sobě')).toBeVisible();
+	}
+	const [a, b] = [await state(first.page), await state(second.page)];
+	expect(a.me.score).toBe(b.opponent.score);
+	expect(a.opponentRack).toBe(b.rack);
+});
+
+test('a game left by the opponent can be won', async ({ browser }) => {
+	const [first, second] = [await signUp(browser), await signUp(browser)];
+	await first.page.goto('/hledani-hry?kod=opusteno');
+	await second.page.goto('/hledani-hry?kod=opusteno');
+	await Promise.all([first, second].map(({ page }) => page.waitForURL('/hra/*')));
+	const claim = (page: Page) => page.getByRole('button', { name: 'Ukončit výhrou' });
+	const early = await second.page.request.post(`/api/games/${gameId(second.page)}/claim`);
+	expect(await early.json()).toEqual({ error: 'too_early' });
+
+	await claim(second.page).click();
+	await expect(second.page.getByText('Soupeř přestal hrát.')).toBeVisible();
+	await expect(first.page.getByText('Prohra', { exact: true })).toBeVisible();
+	await expect(claim(first.page)).toHaveCount(0);
+});
+
+test('a friend without an account joins by a link', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Pozvat kamaráda' }).click();
+	const link = await page.getByLabel('Odkaz na hru').inputValue();
+	expect(link).toContain('kod=');
+
+	// somebody who only looks for any opponent doesn't get in
+	const other = await signUp(browser);
+	await other.page.goto('/hledani-hry');
+
+	const friend = await (await browser.newContext()).newPage();
+	await friend.goto(link);
+	await Promise.all([page.waitForURL('/hra/*'), friend.waitForURL('/hra/*')]);
+	expect(gameId(friend)).toBe(gameId(page));
+	expect(other.page.url()).toContain('/hledani-hry');
+});

@@ -1,139 +1,75 @@
-<!-- 
-	@file src/lib/components/dialogs/ExchangeDialog.svelte
-	@author Michal Pavlíček (xpavlim00@stud.fit.vut.cz)
-	@brief Dialog for exchanging letters in the game.
-
-	Skrebl.cz - Czech online Scrabble game with AI analysis
-	Bachelor's thesis project at VUT Brno, Faculty of Information Technology
-	Department of Intelligent Systems
-
-	Supervisor: Ing. Lukáš Semerád, Ph.D.
-	2025
--->
-
-<script>
+<script lang="ts">
+	import type { RackTile } from '#lib/game/rack.ts';
+	import { count } from '#lib/text.ts';
+	import { SvelteSet } from 'svelte/reactivity';
 	import Tile from '../Tile.svelte';
 	import Dialog from './Dialog.svelte';
 
-	let { isOpen = $bindable(), tiles, sendExchange } = $props();
+	type Props = {
+		tiles: RackTile[];
+		bagCount: number;
+		onexchange: (letters: string) => void;
+		onclose: () => void;
+	};
+	let { tiles, bagCount, onexchange, onclose }: Props = $props();
 
-	let chosenForExchange = $state([false, false, false, false, false, false, false]);
-	let chosenForExchangeLength = $derived(chosenForExchange.filter((chosen) => chosen).length);
+	const chosen = new SvelteSet<number>();
+
+	function exchange() {
+		const letters = tiles.filter((tile) => chosen.has(tile.id)).map((tile) => tile.letter);
+		onclose();
+		onexchange(letters.join(''));
+	}
 </script>
 
-<Dialog {isOpen}>
-	<h3 class="dialog-emoji">🔄</h3>
-	<h4 class="dialog-title">Vyber písmena k výměně</h4>
-	<p class="dialog-text">
-		Vybráno
-		<span id="num-selected-dialog-letters">{chosenForExchangeLength}</span>
-		{chosenForExchangeLength === 0 || chosenForExchangeLength > 4
-			? 'písmen'
-			: chosenForExchangeLength === 1
-				? 'písmeno'
-				: 'písmena'}
+<Dialog title="Která písmena vyměnit?" {onclose}>
+	<p>
+		{#if bagCount === 0}
+			Vak je prázdný, vyměnit už nic nejde.
+		{:else}
+			Výměna stojí tah. Ve vaku zbývá {count(bagCount, 'písmeno', 'písmena', 'písmen')}.
+		{/if}
 	</p>
-	<button
-		id="exchange-letters-confirm"
-		class="dialog-button dialog-button-confirm"
-		onclick={() => {
-			isOpen = false;
-
-			let chosenTiles = '';
-			for (let i = 0; i < tiles.length; i++) {
-				if (chosenForExchange[i]) {
-					chosenTiles += tiles[i].letter;
-				}
-			}
-
-			sendExchange(chosenTiles);
-		}}
-		disabled={chosenForExchangeLength === 0}
-	>
-		Vyměnit písmena
-	</button>
-	<button
-		id="exchange-letters-cancel"
-		class="dialog-button dialog-button-cancel"
-		onclick={() => {
-			isOpen = false;
-		}}
-	>
-		Zrušit výměnu
-	</button>
-
-	<div id="dialog-letters">
-		{#each tiles as tile, index (tile.id)}
-			<div
-				class="dialog-letter letter"
-				id="dl7"
-				onclick={() => {
-					chosenForExchange[index] = !chosenForExchange[index];
-				}}
-				onkeydown={() => {
-					if (event.key === 'Enter') {
-						chosenForExchange[index] = !chosenForExchange[index];
-					}
-				}}
-				tabindex="0"
-				aria-checked={chosenForExchange[index]}
-				role="checkbox"
-				class:chosen={chosenForExchange[index]}
+	<div class="letters">
+		{#each tiles as tile (tile.id)}
+			<button
+				class={{ chosen: chosen.has(tile.id) }}
+				aria-pressed={chosen.has(tile.id)}
+				disabled={bagCount === 0}
+				onclick={() => (chosen.has(tile.id) ? chosen.delete(tile.id) : chosen.add(tile.id))}
 			>
-				{tile.getLetter()}
-			</div>
+				<Tile letter={tile.letter} kind={chosen.has(tile.id) ? 'try' : 'placed'} />
+			</button>
 		{/each}
+	</div>
+	<div class="buttons">
+		<button
+			class="button primary"
+			onclick={exchange}
+			disabled={chosen.size === 0 || chosen.size > bagCount}
+		>
+			{chosen.size === 0
+				? 'Vyber písmena'
+				: `Vyměnit ${count(chosen.size, 'písmeno', 'písmena', 'písmen')}`}
+		</button>
+		<button class="button" onclick={onclose}>Zpět do hry</button>
 	</div>
 </Dialog>
 
 <style>
-	#dialog-letters {
-		margin-top: 30px;
-		display: flex;
-		justify-content: center;
-		gap: 8px;
+	.letters {
+		display: grid;
+		grid-template-columns: repeat(7, minmax(0, 1fr));
+		gap: 6px;
+		padding-top: 8px;
 	}
-	.dialog-letter {
-		position: static !important;
-
-		transition: transform 0.2s ease;
-		cursor: pointer;
+	.letters button {
+		padding: 0;
+		border: 0;
+		background: none;
+		transition: translate 0.12s;
 	}
-	.dialog-letter:hover {
-		transform: scale(1.05);
-	}
-	.letter {
-		width: 46px;
-		height: 46px;
-
-		background-color: var(--letter-green);
-
-		border: 1px solid var(--letter-dark-green);
-		border-radius: var(--border-radius);
-		border-bottom: 8px solid #036508;
-		box-sizing: border-box;
-		box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
-
-		display: flex;
-		justify-content: center;
-		align-items: center;
-
-		font-size: 1.5rem;
-		color: white;
-		font-weight: bold;
-
-		user-select: none;
-
-		transition: 0.2s;
-
-		position: absolute;
-	}
-	.letter.chosen {
-		background-color: #ff1e1e;
-		border: 1px solid #d31a1a;
-		border-bottom: 8px solid #d31a1a;
-
-		transform: scale(1.1);
-		margin-top: -20px;
+	.chosen {
+		translate: 0 -8px;
 	}
 </style>
