@@ -398,6 +398,28 @@ for (const [name, holdFor] of [
 	});
 }
 
+test('hiding the bars of a phone browser changes nothing', async ({ browser }) => {
+	const { page } = await signUp(browser, { ...PHONE, viewport: { width: 390, height: 640 } });
+	await startComputerGame(page, 'Lehký');
+	const width = async () => (await page.locator('.board .board').boundingBox())!.width;
+	const small = await width();
+	for (const height of [700, 760, 640]) {
+		await page.setViewportSize({ width: 390, height });
+		await page.waitForTimeout(100);
+		expect(await width()).toBe(small);
+	}
+	// neither does it end the zoom
+	await square(page, 7, 7).tap();
+	await page.setViewportSize({ width: 390, height: 760 });
+	await page.waitForTimeout(400);
+	await expect(wholeBoard(page)).toBeVisible();
+	await wholeBoard(page).tap();
+	// a turned phone gets a new layout
+	await page.setViewportSize({ width: 760, height: 390 });
+	await expect(rackTiles(page).last()).toBeInViewport({ ratio: 1 });
+	await expect(square(page, 14, 14)).toBeInViewport({ ratio: 1 });
+});
+
 for (const width of [360, 390]) {
 	test(`letters don't jump on a phone ${width} wide`, async ({ browser }) => {
 		const { page } = await signUp(browser, { ...PHONE, viewport: { width, height: 640 } });

@@ -13,9 +13,27 @@
 		controlsHeight: string;
 	};
 	let { score, board, controls, side, controlsHeight }: Props = $props();
+
+	// Browsers on phones hide their bars while the page scrolls and some of them make the page
+	// higher by that, even in svh. The board mustn't change its size, so only the lowest height
+	// counts until the phone is turned.
+	const measure = () => ({
+		width: document.documentElement.clientWidth,
+		height: document.documentElement.clientHeight
+	});
+	let screen = $state.raw(measure());
+	function onresize() {
+		const now = measure();
+		const turned = now.width !== screen.width;
+		if (turned || now.height < screen.height || !matchMedia('(pointer: coarse)').matches) {
+			screen = now;
+		}
+	}
 </script>
 
-<main style:--controls={controlsHeight}>
+<svelte:window {onresize} />
+
+<main style:--controls={controlsHeight} style:--screen="{screen.height}px">
 	<div class="score">{@render score()}</div>
 	<div class="board">{@render board()}</div>
 	<div class="controls">{@render controls()}</div>
@@ -24,7 +42,7 @@
 
 <style>
 	main {
-		--free: calc(100svh - var(--topbar) - 32px);
+		--free: calc(var(--screen) - var(--topbar) - 32px);
 		display: grid;
 		grid-template:
 			'board score' auto
@@ -33,7 +51,7 @@
 			minmax(300px, 380px);
 		justify-content: center;
 		gap: 12px 28px;
-		height: calc(100svh - var(--topbar));
+		height: calc(var(--screen) - var(--topbar));
 		min-height: 480px;
 		padding: 16px 20px;
 	}
@@ -76,7 +94,7 @@
 		main {
 			min-height: 0;
 			padding-block: 8px;
-			--free: calc(100svh - var(--topbar) - 16px);
+			--free: calc(var(--screen) - var(--topbar) - 16px);
 		}
 	}
 	@media (max-width: 899px) and (max-aspect-ratio: 5/4), (max-width: 639px) {
@@ -87,9 +105,8 @@
 			align-items: stretch;
 			gap: 10px;
 			height: auto;
-			/* The letters and buttons have to fit below the board. Not dvh: it grows when the phone
-			   hides the address bar, and the board would change its size while scrolling. */
-			max-width: clamp(300px, 100svh - 280px, 620px);
+			/* the letters and buttons have to fit below the board */
+			max-width: clamp(300px, var(--screen) - 280px, 620px);
 			width: 100%;
 			margin-inline: auto;
 			padding: 8px 6px 32px;
