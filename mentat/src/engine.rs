@@ -22,16 +22,29 @@ const SIMULATED_WORDS: usize = 24;
 const SIMULATED_EXCHANGES: usize = 4;
 /// In the endgame values of moves worse than this are only estimated.
 const ENDGAME_MARGIN: i32 = 12;
-/// A casual player is content with a word for this many points, different every turn.
-const CASUAL_POINTS: Range<usize> = 5..18;
-/// Letters that a casual player lays at most, if there is such a word.
-const CASUAL_LETTERS: u8 = 4;
+/// How somebody plays who doesn't look for the best word.
+struct Modesty {
+    /// They are content with a word for this many points, different every turn.
+    points: Range<usize>,
+    /// Letters that they lay at most, if there is such a word.
+    letters: u8,
+}
+const CASUAL: Modesty = Modesty {
+    points: 5..18,
+    letters: 4,
+};
+const AMATEUR: Modesty = Modesty {
+    points: 12..29,
+    letters: 5,
+};
 
 /// How much effort the engine puts into choosing a move.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Strategy {
     /// A short word for a few points, like somebody who plays now and then.
     Casual,
+    /// A middling word, like somebody who plays often but doesn't hunt for points.
+    Amateur,
     /// The highest scoring move.
     Greedy,
     /// Points and the value of the letters left on the rack.
@@ -196,11 +209,16 @@ impl Engine {
             &mut plays,
         );
         match strategy {
-            Strategy::Casual => {
-                let target = casual_target(position);
+            Strategy::Casual | Strategy::Amateur => {
+                let modesty = if strategy == Strategy::Casual {
+                    CASUAL
+                } else {
+                    AMATEUR
+                };
+                let target = modest_target(position, modesty.points);
                 for play in &mut plays {
                     let joker = play.placed().any(|(_, tile)| tile & JOKER_FLAG != 0);
-                    let unlikely = u8::from(play.placed > CASUAL_LETTERS) + u8::from(joker);
+                    let unlikely = u8::from(play.placed > modesty.letters) + u8::from(joker);
                     let distance = (f32::from(play.score) - target).abs();
                     play.equity = -distance - 1000.0 * f32::from(unlikely);
                 }
@@ -213,7 +231,10 @@ impl Engine {
             Strategy::Static | Strategy::Deep => {}
         }
         // the weaker ones only look for words
-        let words_only = matches!(strategy, Strategy::Casual | Strategy::Greedy);
+        let words_only = matches!(
+            strategy,
+            Strategy::Casual | Strategy::Amateur | Strategy::Greedy
+        );
         let mut found: Vec<(Action, f32)> = plays
             .into_iter()
             .map(|play| (Action::Play(play), play.equity))
@@ -410,12 +431,12 @@ fn choice(action: &Action) -> Choice {
 }
 
 /// The same position always gives the same number.
-fn casual_target(position: &Position) -> f32 {
+fn modest_target(position: &Position, points: Range<usize>) -> f32 {
     let letters = position.rack.chars().chain(position.unseen.chars());
     let seed = letters.fold(0_u64, |seed, letter| {
         seed.wrapping_mul(31).wrapping_add(u64::from(letter))
     });
-    let Range { start, end } = CASUAL_POINTS;
+    let Range { start, end } = points;
     (start + Rng::new(seed).below(end - start)) as f32
 }
 
@@ -464,6 +485,19 @@ mod tests {
             panic!("{casual:?}");
         };
         assert!(tiles.len() <= 4 && tiles.iter().all(|tile| !tile.joker));
+    }
+
+    #[test]
+    fn an_amateur_is_between_a_casual_player_and_the_best_word() {
+        let engine = engine();
+        let racks = ["PROST*K", "KAMENIT", "LODĚVAR", "SÍTOPEN", "VRÁNAKO"];
+        let points = |strategy| -> i32 {
+            let positions = racks.map(|rack| position(rack, REST, &[(7, 5, "KOLO")]));
+            let best = |position| engine.find(position, strategy, EFFORT, None)[0].score;
+            positions.iter().map(best).map(i32::from).sum()
+        };
+        assert!(points(Strategy::Casual) < points(Strategy::Amateur));
+        assert!(points(Strategy::Amateur) < points(Strategy::Greedy));
     }
 
     #[test]

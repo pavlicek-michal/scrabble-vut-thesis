@@ -92,7 +92,7 @@ test('nobody plays without an account', async ({ browser }) => {
 	await page.waitForURL('/registrace?zpet=%2F');
 	await register(page, `novy${process.pid}`);
 	await page.waitForURL('/');
-	await startComputerGame(page, 'Lehký');
+	await startComputerGame(page, 'Střední');
 	const game = gameId(page);
 
 	const visitor = await (await browser.newContext()).newPage();
@@ -236,7 +236,7 @@ test('the weakest computer plays small words', async ({ browser }) => {
 
 test('a game against the computer', async ({ browser }) => {
 	const { page } = await signUp(browser);
-	await startComputerGame(page, 'Střední');
+	await startComputerGame(page, 'Těžký');
 	await expect(page.getByRole('button', { name: 'Zahrát' })).toBeDisabled();
 
 	// exchange three letters, the computer answers
@@ -275,7 +275,7 @@ test('a game against the computer', async ({ browser }) => {
 	await page.waitForURL('/analyza-hry/*');
 	await expect(page.locator('#current-move')).toHaveText('Konec hry');
 	await expect(page.locator('.statistics')).toContainText('0 z');
-	await page.getByRole('button', { name: 'Projít hru od začátku' }).click();
+	await page.getByRole('button', { name: 'Projít hru' }).click();
 	await expect(page.locator('#current-move')).toHaveText('Tah 1 z 3');
 	// some racks have only exchanges to offer, which lay nothing on the board
 	const words = page.locator('.table tbody tr').filter({ hasNotText: 'výměna' });
@@ -312,7 +312,7 @@ const WORD = [...'ANO'];
 const hasWord = (rack: string) => WORD.every((letter) => rack.includes(letter));
 test('letters on the rack make room for a dragged one', async ({ browser }) => {
 	const { page } = await signUp(browser);
-	await startComputerGame(page, 'Lehký');
+	await startComputerGame(page, 'Střední');
 	const ids = () =>
 		rackTiles(page).evaluateAll((tiles) => tiles.map((tile) => tile.dataset.rackTile));
 	const before = await ids();
@@ -435,6 +435,130 @@ test('an unknown word is refused and the tiles stay', async ({ browser }) => {
 	await expect(history(page)).toHaveCount(0);
 });
 
+/** Pretends that the app was in the background for a while. */
+async function wake(page: Page) {
+	await page.evaluate(async () => {
+		const set = (hidden: boolean) => {
+			Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+			document.dispatchEvent(new Event('visibilitychange'));
+		};
+		set(true);
+		await new Promise((resolve) => setTimeout(resolve, 3100));
+		set(false);
+	});
+}
+
+test('a woken phone shows what happened in the meantime', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	// connections that stay open but bring only the first message, like after a long sleep
+	let dead = true;
+	await page.routeWebSocket(/\/live/, (socket) => {
+		const server = socket.connectToServer();
+		let first = true;
+		const deaf = dead;
+		server.onMessage((message) => {
+			if (!deaf || first) socket.send(message);
+			first = false;
+		});
+	});
+	await startComputerGame(page, 'Nejlehčí');
+	const second = await page.context().newPage();
+	await second.goto(page.url());
+	await expect(rackTiles(second)).toHaveCount(7);
+	dead = false;
+	await pass(second);
+	await expect(history(second)).toHaveCount(2);
+	await expect(history(page)).toHaveCount(0);
+	await wake(page);
+	await expect(history(page)).toHaveCount(2, { timeout: 3000 });
+
+	// the main page too
+	const id = gameId(page);
+	await second.goto('/');
+	await expect(second.locator('.running')).toContainText('Jsi na tahu');
+	await page.request.post(`/api/games/${id}/moves`, { data: { type: 'resign' } });
+	await wake(second);
+	await expect(second.locator('.running')).toHaveCount(0, { timeout: 3000 });
+
+	// a game that ended elsewhere says how, but only once
+	await page.reload();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('a move whose answer got lost is played once', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await startComputerGame(page, 'Nejlehčí');
+	await page.route('**/moves', async (route) => {
+		await route.fetch();
+		// and no answer ever
+	});
+	await pass(page);
+	await expect(history(page)).toHaveCount(2);
+	await expect(page.getByRole('button', { name: 'Vynechat' })).toBeEnabled();
+	// the same request again
+	const again = await page.request.post(`/api/games/${gameId(page)}/moves`, {
+		data: { type: 'pass', after: 0 }
+	});
+	expect(again.status()).toBe(409);
+	expect((await state(page)).moves).toHaveLength(2);
+});
+
+test('a game opens by itself when the server comes back', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await startComputerGame(page, 'Nejlehčí');
+	const address = page.url();
+	await page.route('**/api/**', (route) => route.abort());
+	await page.goto(address);
+	await expect(page.getByRole('button', { name: 'Zkusit znovu' })).toBeVisible();
+	await page.unroute('**/api/**');
+	await expect(rackTiles(page)).toHaveCount(7, { timeout: 15_000 });
+});
+
+test('laid letters wait also after the app was closed', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await dealUntil(page, (rack) => !rack.includes('*'));
+	await drag(page, rackTiles(page).first(), square(page, 7, 7));
+	await expect(rackTiles(page)).toHaveCount(6);
+	const again = await page.context().newPage();
+	await again.goto(page.url());
+	await expect(square(again, 7, 7).locator('.letter')).toBeVisible();
+	await expect(rackTiles(again)).toHaveCount(6);
+	// nothing stays for the next person at the same device
+	await again.goto('/odhlasit');
+	await again.waitForURL('/');
+	await expect(again.getByRole('link', { name: 'Přihlásit se' })).toBeVisible();
+	const left = await again.evaluate(() =>
+		Object.keys(localStorage).filter((name) => name.startsWith('tiles-'))
+	);
+	expect(left).toEqual([]);
+});
+
+test('a phone shows the judged move next to the board', async ({ browser }) => {
+	const { page } = await signUp(browser, PHONE);
+	await startComputerGame(page, 'Lehký');
+	for (let turn = 1; turn <= 2; turn++) {
+		await expect(page.getByRole('button', { name: 'Vynechat' })).toBeEnabled();
+		await pass(page);
+		await expect(history(page)).toHaveCount(2 * turn);
+	}
+	await page.request.post(`/api/games/${gameId(page)}/moves`, { data: { type: 'resign' } });
+	await page.goto(`/analyza-hry/${gameId(page)}`);
+	const moment = page.locator('.moment').first();
+	await expect(moment).toBeVisible({ timeout: 40_000 });
+	await expect(moment).toContainText(/výhra \d+ → \d+|nic nezměnilo/);
+	await moment.tap();
+	await page.waitForTimeout(700);
+	await expect(page.locator('.option.could')).toBeInViewport({ ratio: 1 });
+	await expect(square(page, 7, 7)).toBeInViewport({ ratio: 1 });
+	await page.locator('.option.could').tap();
+	await page.screenshot({ path: '../target/analysis.png' });
+	await page.getByRole('button', { name: 'Na konec' }).tap();
+	await page.screenshot({ path: '../target/overview.png', fullPage: true });
+	await page.getByRole('button', { name: 'Hrát znovu' }).tap();
+	await page.waitForURL('/hra/*');
+	await expect(rackTiles(page)).toHaveCount(7);
+});
+
 test('a joker asks for its letter', async ({ browser }) => {
 	const { page } = await signUp(browser);
 	await dealUntil(page, (rack) => rack.includes('*'));
@@ -508,7 +632,7 @@ for (const [name, holdFor] of [
 
 test('the cursor can be removed on a phone', async ({ browser }) => {
 	const { page } = await signUp(browser, PHONE);
-	await startComputerGame(page, 'Lehký');
+	await startComputerGame(page, 'Střední');
 	const cursor = page.locator('.cursor');
 	await square(page, 7, 7).tap();
 	await expect(page.locator('.cursor.horizontal')).toBeVisible();
@@ -587,7 +711,7 @@ test('two fingers change the size of the board on a phone', async ({ browser }) 
 
 test('hiding the bars of a phone browser changes nothing', async ({ browser }) => {
 	const { page } = await signUp(browser, { ...PHONE, viewport: { width: 390, height: 600 } });
-	await startComputerGame(page, 'Lehký');
+	await startComputerGame(page, 'Střední');
 	const width = async () => (await page.locator('.board .board').boundingBox())!.width;
 	const small = await width();
 	for (const height of [660, 760, 600]) {
@@ -640,7 +764,7 @@ test('the board stays big when the connection comes back', async ({ browser }) =
 		socket.connectToServer();
 		sockets.push(socket);
 	});
-	await startComputerGame(page, 'Lehký');
+	await startComputerGame(page, 'Střední');
 	await square(page, 7, 7).tap();
 	await expect(wholeBoard(page)).toBeVisible();
 	await sockets[0]!.close();
@@ -782,7 +906,7 @@ for (const [name, viewport] of Object.entries({
 })) {
 	test(`the whole game fits a ${name} phone`, async ({ browser }) => {
 		const { page } = await signUp(browser, { viewport, hasTouch: true, isMobile: true });
-		await startComputerGame(page, 'Lehký');
+		await startComputerGame(page, 'Střední');
 		for (const part of [square(page, 0, 0), square(page, 14, 14), rackTiles(page).last()]) {
 			await expect(part).toBeInViewport({ ratio: 1 });
 		}

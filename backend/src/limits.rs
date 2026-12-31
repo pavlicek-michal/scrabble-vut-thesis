@@ -23,6 +23,8 @@ pub const PASSWORDS: Limit = Limit::new("password", 30, 15);
 pub const ACCOUNT_PASSWORDS: Limit = Limit::new("account", 60, 15);
 /// E-mails to one address. Anybody can write a foreign one in the registration.
 pub const MAILS: Limit = Limit::new("mail", 30, 24 * 60);
+/// Links for a new password to one address.
+pub const RESETS: Limit = Limit::new("reset", 3, 60);
 /// New accounts. A whole school can share one address.
 pub const NEW_ACCOUNTS: Limit = Limit::new("new", 100, 60);
 

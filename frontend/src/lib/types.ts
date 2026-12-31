@@ -102,5 +102,5 @@ export type Candidate = (
 /** `available` says whether the server can send e-mails at all. */
 export type MailSettings = { available: boolean; enabled: boolean };
 
-/** From the weakest: 3, 0, 1, 2. */
-export type Difficulty = 0 | 1 | 2 | 3;
+/** From the weakest: 3, 4, 0, 1, 2. */
+export type Difficulty = 0 | 1 | 2 | 3 | 4;

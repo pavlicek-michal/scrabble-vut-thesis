@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { api, errorText } from '#lib/api.ts';
 	import GameBoard, { type BoardTile } from '#lib/components/GameBoard.svelte';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
@@ -7,6 +8,7 @@
 	import Stage from '#lib/components/Stage.svelte';
 	import TileWord from '#lib/components/TileWord.svelte';
 	import {
+		chanceLost,
 		chances,
 		explain,
 		grade,
@@ -16,6 +18,7 @@
 		scores,
 		type Review
 	} from '#lib/game/review.ts';
+	import { rematch, rematchLabel } from '#lib/game/rematch.ts';
 	import { boardAfter, coordinates } from '#lib/game/rules.ts';
 	import { count, describeMove, moveName, playerName, points } from '#lib/text.ts';
 	import { showToast } from '#lib/toasts.svelte.ts';
@@ -24,6 +27,8 @@
 	import { SvelteMap } from 'svelte/reactivity';
 
 	let { game }: { game: Game } = $props();
+
+	const CHECKED = 8;
 
 	const total = $derived(game.moves.length);
 	/** How many moves are on the board. The next one is being judged. The end is the overview. */
@@ -39,7 +44,9 @@
 	/** With an empty bag even the quick search computes everything till the end. */
 	const endgame = $derived(100 - boardAfter(played).size <= 14);
 
-	const candidates = $derived((deep && !endgame ? thorough : quick).get(position));
+	const candidates = $derived(
+		thorough.get(position) ?? (deep && !endgame ? undefined : quick.get(position))
+	);
 	const next = $derived(game.moves[position]);
 	const shown = $derived(chosen ?? (next?.type === 'play' ? next : null));
 	const tiles: BoardTile[] = $derived([
@@ -52,21 +59,23 @@
 	const myTurn = $derived((position % 2 === 0) === startedByMe);
 
 	const reviews: (Review | null)[] = $derived(
-		game.moves.map((_, index) => review(quick.get(index) ?? []))
+		game.moves.map((_, index) => review(thorough.get(index) ?? quick.get(index) ?? []))
 	);
 	const simulated = $derived(candidates?.[0]?.method === 'simulation');
 	const current = $derived(next && candidates ? review(candidates) : null);
 	const ready = $derived(quick.size >= total);
 
 	/** The biggest losses of the player. */
-	const moments = $derived(
+	const losses = $derived(
 		reviews
 			.flatMap((review, index) =>
 				review && game.moves[index]!.mine && review.loss >= 6 ? [{ index, review }] : []
 			)
 			.toSorted((a, b) => b.review.loss - a.review.loss)
-			.slice(0, 4)
 	);
+	const moments = $derived(losses.slice(0, 4));
+	/** The quick analysis is sometimes wrong, so the moves that look worst are checked thoroughly. */
+	let checking = $state(false);
 
 	function statistics(mine: boolean) {
 		const judged = reviews.filter(
@@ -145,6 +154,12 @@
 		chosen = null;
 	}
 
+	/** On a phone the list is far below the board. */
+	function open(move: number) {
+		go(move);
+		scrollTo({ top: 0, behavior: 'smooth' });
+	}
+
 	// the quick analysis of the whole game, one position after another
 	onMount(() => {
 		const controller = new AbortController();
@@ -152,7 +167,16 @@
 			for (let i = 0; i < total; i++) {
 				if (!quick.has(i)) quick.set(i, await api.analyse(game.id, i, false, controller.signal));
 			}
+			checking = true;
+			const suspicious = losses.slice(0, CHECKED).map(({ index }) => index);
+			for (const i of suspicious) {
+				const exact = ['exact', 'search'].includes(quick.get(i)?.[0]?.method ?? '');
+				if (exact || thorough.has(i)) continue;
+				thorough.set(i, await api.analyse(game.id, i, true, controller.signal));
+			}
+			checking = false;
 		})().catch((error) => {
+			checking = false;
 			if (!controller.signal.aborted) showToast(errorText(error), 'error');
 		});
 		return () => controller.abort();
@@ -173,6 +197,14 @@
 		);
 		return () => controller.abort();
 	});
+
+	async function playAgain() {
+		try {
+			await goto(await rematch(game));
+		} catch (error) {
+			showToast(errorText(error), 'error');
+		}
+	}
 
 	function onkeydown(event: KeyboardEvent) {
 		if (event.key === 'ArrowLeft') go(position - 1);
@@ -251,7 +283,7 @@
 			{@render step(position + 1, 'Další tah', 'next')}
 			{@render step(total, 'Na konec', 'last')}
 		</div>
-		<section class="panel chart">
+		<section class={['panel chart', { judging: next }]}>
 			<ScoreChart
 				scores={progress}
 				chances={progressOfChances}
@@ -260,7 +292,7 @@
 				{position}
 				names={[playerName(game.me), playerName(game.opponent)]}
 				describe={(move) => describeMove(game.moves[move]!)}
-				onselect={go}
+				onselect={open}
 			/>
 		</section>
 
@@ -295,7 +327,12 @@
 					<h2>Co šlo zahrát</h2>
 					{#if !endgame}
 						<label title="Zkouší i odpovědi soupeře. Trvá to několik sekund.">
-							<input type="checkbox" bind:checked={deep} onchange={() => (chosen = null)} /> důkladně
+							<input
+								type="checkbox"
+								bind:checked={() => deep || thorough.has(position), (checked) => (deep = checked)}
+								disabled={!deep && thorough.has(position)}
+								onchange={() => (chosen = null)}
+							/> důkladně
 						</label>
 					{/if}
 				</div>
@@ -361,18 +398,22 @@
 					<p class="loading">
 						Procházím hru, {count(quick.size, 'tah', 'tahy', 'tahů')} z {total}…
 					</p>
+				{:else if checking}
+					<p class="loading">Ověřuji největší chyby…</p>
 				{:else if moments.length === 0}
 					<p>Žádný tvůj tah nebyl o moc horší než ten nejlepší.</p>
 				{:else}
 					<div class="panel rows">
 						{#each moments as { index, review } (index)}
 							{const move = $derived(game.moves[index]!)}
-							<button class="moment" onclick={() => go(index)}>
+							{const effect = $derived(chanceLost(review))}
+							<button class="moment" onclick={() => open(index)}>
 								<span class="order">{index + 1}.</span>
 								<span class="change">
 									{moveName(move)}
 									<small>místo</small>
 									{moveName(review.best)}
+									{#if effect}<small class="effect">{effect}</small>{/if}
 								</span>
 								<span class={['loss', grade(review.loss)]}>
 									<small>ztráta</small>
@@ -384,13 +425,16 @@
 				{/if}
 			</section>
 
-			<button class="button primary" onclick={() => go(0)}>Projít hru od začátku</button>
+			<div class="after">
+				<button class="button primary" onclick={() => go(0)}>Projít hru</button>
+				<button class="button" onclick={playAgain}>{rematchLabel(game)}</button>
+			</div>
 
 			<details class="panel">
 				<summary>{count(total, 'tah', 'tahy', 'tahů')}</summary>
 				{#each game.moves as move, index (index)}
 					{const reviewed = $derived(reviews[index])}
-					<button class={['move', { mine: move.mine }]} onclick={() => go(index)}>
+					<button class={['move', { mine: move.mine }]} onclick={() => open(index)}>
 						<span class="order">{index + 1}.</span>
 						<span class="what">
 							{moveName(move)}
@@ -607,6 +651,11 @@
 		font-weight: 400;
 	}
 
+	.after {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 10px;
+	}
 	.moments {
 		display: grid;
 		gap: 0.4rem;
@@ -651,6 +700,9 @@
 	.move.mine {
 		box-shadow: inset 4px 0 0 var(--tile);
 	}
+	.change .effect {
+		display: block;
+	}
 	.change small {
 		font: 0.85rem var(--body);
 	}
@@ -680,6 +732,13 @@
 		font-weight: 600;
 	}
 	@media (max-width: 899px) {
+		/* what is being judged is right below the board */
+		.judging {
+			order: 1;
+		}
+		.judging ~ section.best {
+			order: 2;
+		}
 		.table {
 			max-height: 20rem;
 		}

@@ -2,7 +2,7 @@
 //! e-mail if they still haven't played a while later.
 
 use std::env;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokio::task::spawn_blocking;
 
@@ -15,6 +15,10 @@ use crate::push::{Notification, PushError};
 
 /// How often the games are looked through.
 const ROUND: Duration = Duration::from_secs(60);
+
+/// A browser that has the game open confirms a new move at once. If it doesn't in this time, the
+/// phone is asleep or without a signal and only seems to be connected.
+const CONFIRMATION: Duration = Duration::from_secs(8);
 
 /// The address of the app for links and as a contact.
 pub fn public_url() -> String {
@@ -49,7 +53,23 @@ fn describe(record: &GameRecord, to: Player) -> Notification {
     let opponent = nickname(record, 1 - to);
     let last = last_move(record);
     let (title, body) = if record.game.end.is_some() {
-        ("Hra skončila".into(), format!("Soupeř: {opponent}"))
+        let [mine, theirs] = [record.game.scores[to], record.game.scores[1 - to]];
+        let winner = record.game.end.as_ref().and_then(|end| end.winner);
+        let outcome = match winner {
+            Some(winner) if winner == to => "Výhra",
+            Some(_) => "Prohra",
+            None => "Remíza",
+        };
+        let resigned = matches!(
+            record.game.moves.last().map(|last| &last.kind),
+            Some(MoveKind::Resign)
+        );
+        let body = if resigned {
+            format!("{opponent} vzdává hru.")
+        } else {
+            format!("Soupeř: {opponent}")
+        };
+        (format!("{outcome} {mine} : {theirs}"), body)
     } else if let Some(last) = last {
         ("Jsi na tahu".into(), format!("{opponent}: {last}"))
     } else if record.game.turn() == to {
@@ -89,8 +109,13 @@ fn push(app: &AppState, game_id: &str, by: &str) -> anyhow::Result<()> {
     let Some(user_id) = &record.game.players[to] else {
         return Ok(()); // the computer
     };
-    if app.live.is_watching(game_id, user_id) {
-        return Ok(());
+    let moves = record.game.moves.len();
+    let since = Instant::now();
+    while app.live.is_watching(game_id, user_id) && since.elapsed() < CONFIRMATION {
+        if app.live.has_seen(game_id, user_id, moves) {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(250));
     }
     let message = describe(&record, to);
     for subscription in app.db.subscriptions(user_id)? {

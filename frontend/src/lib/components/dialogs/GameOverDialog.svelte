@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { rematchLabel } from '#lib/game/rematch.ts';
 	import { plainWord, points } from '#lib/text.ts';
 	import type { Game, GameResult } from '#lib/types.ts';
 	import Scoreboard from '../Scoreboard.svelte';
@@ -40,7 +41,7 @@
 	{/if}
 	<div class="buttons">
 		<button class="button primary" onclick={onrematch}>
-			{game.difficulty === null && !game.untimed ? 'Najít dalšího soupeře' : 'Hrát znovu'}
+			{rematchLabel(game)}
 		</button>
 		<button class="button" onclick={() => goto(`/analyza-hry/${game.id}`)}>Rozebrat hru</button>
 		<button class="button" onclick={onclose}>Prohlédnout desku</button>

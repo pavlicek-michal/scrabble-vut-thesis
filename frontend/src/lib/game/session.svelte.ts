@@ -1,5 +1,5 @@
 import { SvelteMap } from 'svelte/reactivity';
-import { api, errorText, openSocket } from '../api.ts';
+import { api, ApiError, errorText, openSocket } from '../api.ts';
 import { playSound } from '../sound.ts';
 import type { Action, Candidate, Direction, Game, Move, PlacedTile } from '../types.ts';
 import {
@@ -14,6 +14,33 @@ import {
 import { BOARD_SIZE, boardAfter, key, tryOut, wordText } from './rules.ts';
 
 const MAX_RECONNECT_DELAY = 10_000;
+/** How often the connection is checked, and how long the answer may take. */
+const CHECK = 25_000;
+const ANSWER = 6_000;
+/** After this time in the background a phone may have dropped the connection without a word. */
+const SHORT_BREAK = 3_000;
+
+const TILES = 'tiles-';
+
+/** Removes what is remembered about the racks of all games. */
+export function forgetTiles() {
+	try {
+		for (const name of Object.keys(localStorage)) {
+			if (name.startsWith(TILES)) localStorage.removeItem(name);
+		}
+	} catch {
+		// nothing could be saved either
+	}
+}
+
+/** Was the game still running when it was last open on this device? */
+export function wasRunning(gameId: string): boolean {
+	try {
+		return localStorage.getItem(TILES + gameId) !== null;
+	} catch {
+		return false;
+	}
+}
 
 export type Cursor = { row: number; col: number; direction: Direction };
 
@@ -69,6 +96,10 @@ export class GameSession {
 	#watching = false;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#attempts = 0;
+	/** Runs out if the server doesn't answer. */
+	#patience: ReturnType<typeof setTimeout> | undefined;
+	/** Only the latest attempt to connect counts. */
+	#latest = 0;
 
 	/** `onmove` is called for every new move of the opponent. */
 	constructor(game: Game, onmove: (move: Move) => void) {
@@ -78,15 +109,15 @@ export class GameSession {
 	}
 
 	get #storageKey() {
-		return `tiles-${this.game.id}`;
+		return `${TILES}${this.game.id}`;
 	}
 
-	/** Remembers the order of the letters and what is laid, for when the page is reloaded. */
+	/** Remembers the order of the letters and what is laid, for when the app is opened again. */
 	save() {
 		try {
-			if (this.game.result) return sessionStorage.removeItem(this.#storageKey);
+			if (this.game.result) return localStorage.removeItem(this.#storageKey);
 			const tiles = this.tiles.map(({ letter, chosen, square }) => ({ letter, chosen, square }));
-			sessionStorage.setItem(this.#storageKey, JSON.stringify(tiles));
+			localStorage.setItem(this.#storageKey, JSON.stringify(tiles));
 		} catch {
 			// the storage can be turned off or full, nothing important is there
 		}
@@ -96,7 +127,7 @@ export class GameSession {
 	#restore(): RackTile[] | null {
 		try {
 			const saved: Omit<RackTile, 'id'>[] = JSON.parse(
-				sessionStorage.getItem(this.#storageKey) ?? '[]'
+				localStorage.getItem(this.#storageKey) ?? '[]'
 			);
 			const letters = (text: Iterable<string>) => [...text].toSorted().join('');
 			if (letters(saved.map((tile) => tile.letter)) !== letters(this.game.rack)) return null;
@@ -138,10 +169,23 @@ export class GameSession {
 	connect(): () => void {
 		this.#watching = true;
 		void this.#open();
-		const tell = () => this.#tellPresence();
-		document.addEventListener('visibilitychange', tell);
+		let hiddenAt = 0;
+		const onvisibilitychange = () => {
+			this.#tellPresence();
+			if (document.hidden) hiddenAt = Date.now();
+			else if (Date.now() - hiddenAt > SHORT_BREAK) this.#renew();
+			else this.#check();
+		};
+		const renew = () => this.#renew();
+		const timer = setInterval(() => {
+			if (!document.hidden) this.#check();
+		}, CHECK);
+		document.addEventListener('visibilitychange', onvisibilitychange);
+		window.addEventListener('online', renew);
 		return () => {
-			document.removeEventListener('visibilitychange', tell);
+			clearInterval(timer);
+			document.removeEventListener('visibilitychange', onvisibilitychange);
+			window.removeEventListener('online', renew);
 			this.#disconnect();
 		};
 	}
@@ -149,26 +193,66 @@ export class GameSession {
 	/** The server sends notifications to those who don't look at the game. */
 	#tellPresence() {
 		if (this.#socket?.readyState === WebSocket.OPEN) {
-			this.#socket.send(document.hidden ? 'away' : 'here');
+			this.#socket.send(document.hidden ? 'away' : `seen ${this.game.moves.length}`);
 		}
 	}
 
+	/** Asks for the current state. A connection that doesn't answer is replaced. */
+	#check() {
+		if (this.#socket?.readyState !== WebSocket.OPEN) return; // it is being opened already
+		this.#socket.send('check');
+		this.#expectAnswer();
+	}
+
+	#expectAnswer() {
+		clearTimeout(this.#patience);
+		this.#patience = setTimeout(() => this.#renew(), ANSWER);
+	}
+
+	/** Connects again without waiting for the old connection to fail. */
+	#renew() {
+		if (!this.#watching) return;
+		clearTimeout(this.#timer);
+		this.#attempts = 0;
+		void this.#open();
+	}
+
+	#drop() {
+		clearTimeout(this.#patience);
+		if (!this.#socket) return;
+		this.#socket.onopen = this.#socket.onmessage = this.#socket.onclose = null;
+		this.#socket.close();
+		this.#socket = undefined;
+	}
+
 	async #open() {
+		const attempt = ++this.#latest;
 		let socket: WebSocket;
 		try {
 			socket = await openSocket(`/games/${this.game.id}/live`);
 		} catch {
-			return this.#reconnect();
+			if (attempt === this.#latest) this.#reconnect();
+			return;
 		}
-		if (!this.#watching) return socket.close();
+		if (!this.#watching || attempt !== this.#latest) return socket.close();
+		this.#drop();
 		this.#socket = socket;
+		this.#patience = setTimeout(() => {
+			this.#drop();
+			this.#reconnect();
+		}, ANSWER);
 		socket.onopen = () => this.#tellPresence();
 		socket.onmessage = (event) => {
 			this.connected = true;
 			this.#attempts = 0;
+			clearTimeout(this.#patience);
 			this.#receive(JSON.parse(event.data));
+			this.#tellPresence();
 		};
-		socket.onclose = () => this.#reconnect();
+		socket.onclose = () => {
+			this.#drop();
+			this.#reconnect();
+		};
 	}
 
 	#reconnect() {
@@ -181,16 +265,15 @@ export class GameSession {
 	#disconnect() {
 		this.#watching = false;
 		clearTimeout(this.#timer);
-		if (this.#socket) {
-			this.#socket.onclose = null;
-			this.#socket.close();
-		}
+		this.#drop();
 	}
 
 	#receive(game: Game) {
 		const known = this.game.moves.length;
 		if (game.moves.length < known) return; // the answers came out of order
 		const news = game.moves.slice(known);
+		// the answer to a move can get lost, but here the move is
+		if (news.some((move) => move.mine)) this.sending = false;
 
 		let tiles = this.tiles;
 		if (news.some((move) => move.mine && move.type === 'play')) {
@@ -211,7 +294,7 @@ export class GameSession {
 
 	/** Returns whether the server accepted the move. */
 	send(action: Action): Promise<boolean> {
-		return this.#request(() => api.move(this.game.id, action));
+		return this.#request(() => api.move(this.game.id, action, this.game.moves.length));
 	}
 
 	/** Wins a game that the opponent left. */
@@ -220,13 +303,19 @@ export class GameSession {
 	}
 
 	async #request(change: () => Promise<Game>): Promise<boolean> {
+		const known = this.game.moves.length;
 		this.sending = true;
 		this.error = null;
 		try {
 			this.#receive(await change());
 			return true;
 		} catch (error) {
+			if (this.game.moves.slice(known).some((move) => move.mine)) return true;
 			this.error = errorText(error);
+			// was it played or not?
+			if (error instanceof ApiError && ['offline', 'already_moved'].includes(error.code)) {
+				this.#renew();
+			}
 			playSound('wrong');
 			return false;
 		} finally {

@@ -46,9 +46,24 @@
 	});
 
 	async function copy() {
-		await navigator.clipboard.writeText(link);
+		try {
+			await navigator.clipboard.writeText(link);
+		} catch {
+			return showToast('Odkaz se nepovedlo zkopírovat. Podrž na něm prst a zkopíruj ho.', 'error');
+		}
 		copied = true;
 		setTimeout(() => (copied = false), 2000);
+	}
+
+	/** Phones offer the apps for messages. */
+	const canShare = 'share' in navigator && matchMedia('(pointer: coarse)').matches;
+	async function share() {
+		try {
+			await navigator.share({ text: 'Zahraj si se mnou Slovosled:', url: link });
+		} catch (error) {
+			// closing the offer is fine
+			if ((error as Error).name !== 'AbortError') await copy();
+		}
 	}
 
 	async function accept(notify: boolean) {
@@ -78,6 +93,9 @@
 			v
 			<a href="/seznam-her">Moje hry</a>.
 		</p>
+		{#if canShare}
+			<button class="button primary" onclick={share}>Poslat odkaz</button>
+		{/if}
 		<div class="link">
 			<input
 				readonly
@@ -85,7 +103,7 @@
 				aria-label="Odkaz na hru"
 				onfocus={(e) => e.currentTarget.select()}
 			/>
-			<button class="button primary" onclick={copy}>
+			<button class={['button', { primary: !canShare }]} onclick={copy}>
 				<Icon name={copied ? 'check' : 'copy'} />{copied ? 'Zkopírováno' : 'Zkopírovat'}
 			</button>
 		</div>

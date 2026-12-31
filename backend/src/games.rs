@@ -38,17 +38,28 @@ const TRIES: usize = 600;
 /// Proxies close connections that are silent for too long.
 const HEARTBEAT: Duration = Duration::from_secs(25);
 
+/// Nobody should be matched with a phone that isn't there anymore.
+const WAITING_HEARTBEAT: Duration = Duration::from_secs(5);
+
 /// State that doesn't need to survive a restart.
 pub struct Live {
     /// Signals a change of the game to everybody who watches it.
     watchers: Mutex<HashMap<String, broadcast::Sender<()>>>,
-    /// How many times each user has each game open.
-    present: Mutex<HashMap<(String, String), usize>>,
+    /// Who is looking at which game: ids of the game and the user.
+    present: Mutex<HashMap<(String, String), Looking>>,
     /// Games where the computer is choosing its move.
     thinking: Mutex<HashSet<String>>,
     /// The player waiting for any opponent.
     waiting: Mutex<Option<Waiting>>,
     searches: Arc<Semaphore>,
+}
+
+#[derive(Default)]
+struct Looking {
+    /// In how many windows.
+    windows: usize,
+    /// How many moves the browser has confirmed to show.
+    seen: usize,
 }
 
 /// Gets the id of the game.
@@ -76,6 +87,13 @@ impl Live {
         lock(&self.present).contains_key(&(game_id.into(), user_id.into()))
     }
 
+    /// Does the user have this many moves on the screen?
+    pub fn has_seen(&self, game_id: &str, user_id: &str, moves: usize) -> bool {
+        lock(&self.present)
+            .get(&(game_id.into(), user_id.into()))
+            .is_some_and(|looking| looking.seen >= moves)
+    }
+
     fn notify(&self, game_id: &str) {
         let mut watchers = lock(&self.watchers);
         if let Some(sender) = watchers.get(game_id)
@@ -101,7 +119,7 @@ pub async fn create(
     user: User,
     Json(new): Json<NewGame>,
 ) -> Result<Json<GameView>, ApiError> {
-    if new.difficulty > 3 {
+    if new.difficulty > 4 {
         return Err(ApiError::BadRequest("bad_difficulty"));
     }
     let game = Game::new(
@@ -133,15 +151,27 @@ pub async fn get(
     Ok(Json(view(&app, &user, &id)?))
 }
 
+#[derive(Deserialize)]
+pub struct NewMove {
+    #[serde(flatten)]
+    action: Action,
+    /// Number of moves the player knew about. A move sent again after a lost answer mustn't be
+    /// played as another one.
+    after: Option<usize>,
+}
+
 pub async fn make_move(
     State(app): State<AppState>,
     user: User,
     Path(id): Path<String>,
-    Json(action): Json<Action>,
+    Json(NewMove { action, after }): Json<NewMove>,
 ) -> Result<Json<GameView>, ApiError> {
     app.db
         .update_game(&id, |game| {
             let player = game.player_of(&user.id).ok_or(ApiError::NotFound)?;
+            if after.is_some_and(|after| after != game.moves.len()) {
+                return Err(ApiError::Conflict("already_moved"));
+            }
             game.apply(player, action, |word| app.engine.contains(word))?;
             Ok::<_, ApiError>(())
         })?
@@ -282,14 +312,21 @@ impl Presence {
         }
         self.here = here;
         let mut present = lock(&self.live.present);
-        let count = present.entry(self.key.clone()).or_default();
+        let looking = present.entry(self.key.clone()).or_default();
         if here {
-            *count += 1;
+            looking.windows += 1;
         } else {
-            *count -= 1;
-            if *count == 0 {
+            looking.windows -= 1;
+            if looking.windows == 0 {
                 present.remove(&self.key);
             }
+        }
+    }
+
+    fn saw(&mut self, moves: usize) {
+        self.set(true);
+        if let Some(looking) = lock(&self.live.present).get_mut(&self.key) {
+            looking.seen = looking.seen.max(moves);
         }
     }
 }
@@ -305,7 +342,7 @@ async fn watch(app: AppState, user: User, id: String, mut socket: WebSocket) {
     // a phone that lost its signal doesn't say goodbye, but it stops answering
     let mut heard = Instant::now();
     let mut changes = app.live.watch(&id);
-    let mut heartbeat = heartbeat();
+    let mut heartbeat = heartbeat(HEARTBEAT);
     loop {
         let state = match view(&app, &user, &id) {
             Ok(state) => state,
@@ -326,9 +363,18 @@ async fn watch(app: AppState, user: User, id: String, mut socket: WebSocket) {
                         return;
                     };
                     heard = Instant::now();
-                    // the browser says when the page gets hidden and shown again
-                    if let Message::Text(text) = message {
-                        presence.set(text.as_str() != "away");
+                    let Message::Text(text) = message else {
+                        continue;
+                    };
+                    match text.as_str() {
+                        // the page got hidden
+                        "away" => presence.set(false),
+                        // is the connection alive? the state is the answer
+                        "check" => break,
+                        text => match text.strip_prefix("seen ").map(str::parse) {
+                            Some(Ok(moves)) => presence.saw(moves),
+                            _ => presence.set(true),
+                        },
                     }
                 }
                 _ = heartbeat.tick() => {
@@ -341,8 +387,8 @@ async fn watch(app: AppState, user: User, id: String, mut socket: WebSocket) {
     }
 }
 
-fn heartbeat() -> Interval {
-    interval_at(Instant::now() + HEARTBEAT, HEARTBEAT)
+fn heartbeat(period: Duration) -> Interval {
+    interval_at(Instant::now() + period, period)
 }
 
 async fn ping(socket: &mut WebSocket) -> Result<(), axum::Error> {
@@ -386,8 +432,9 @@ async fn play_computer(app: &AppState, id: &str) -> Result<(), ApiError> {
     let strategy = match game.difficulty {
         Some(0) => Strategy::Greedy,
         Some(2) => Strategy::Deep,
-        // added later, so it isn't the lowest number
+        // added later, so they aren't the lowest numbers
         Some(3) => Strategy::Casual,
+        Some(4) => Strategy::Amateur,
         _ => Strategy::Static,
     };
     let action = match computer_action(app, game.clone(), strategy).await {
@@ -612,7 +659,8 @@ pub async fn matchmaking(
             Ok(matched) => matched,
             Err(error) => return tracing::error!("matchmaking: {error:?}"),
         };
-        let mut heartbeat = heartbeat();
+        let mut heard = Instant::now();
+        let mut heartbeat = heartbeat(WAITING_HEARTBEAT);
         let game_id = loop {
             tokio::select! {
                 result = &mut matched => match result {
@@ -620,12 +668,18 @@ pub async fn matchmaking(
                     Err(_) => return, // the same user started waiting in another tab
                 },
                 // dropping the receiver takes the player out of the queue
-                message = socket.recv() => if !matches!(message, Some(Ok(_))) {
-                    return;
-                },
-                _ = heartbeat.tick() => if ping(&mut socket).await.is_err() {
-                    return;
-                },
+                message = socket.recv() => {
+                    if !matches!(message, Some(Ok(_))) {
+                        return;
+                    }
+                    heard = Instant::now();
+                }
+                _ = heartbeat.tick() => {
+                    let silent = heard.elapsed() > WAITING_HEARTBEAT * 3;
+                    if silent || ping(&mut socket).await.is_err() {
+                        return;
+                    }
+                }
             }
         };
         if send_json(&mut socket, &GameId { game_id }).await.is_ok() {
@@ -659,6 +713,21 @@ fn enqueue(app: &AppState, user: User) -> Result<oneshot::Receiver<String>, ApiE
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_confirmed_move_counts_as_seen() {
+        let live = Arc::new(Live::new());
+        let mut phone = Presence::new(live.clone(), "g", "u");
+        assert!(live.is_watching("g", "u") && !live.has_seen("g", "u", 1));
+        phone.saw(1);
+        assert!(live.has_seen("g", "u", 1) && !live.has_seen("g", "u", 2));
+        phone.set(false);
+        assert!(!live.is_watching("g", "u") && !live.has_seen("g", "u", 1));
+        phone.saw(2);
+        assert!(live.has_seen("g", "u", 2));
+        drop(phone);
+        assert!(!live.is_watching("g", "u"));
+    }
 
     #[test]
     fn the_computer_exchanges_letters_without_a_word() {

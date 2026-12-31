@@ -1,6 +1,7 @@
 //! Server of Slovosled: accounts, games, the computer opponent and the built frontend.
 
 mod auth;
+mod backup;
 mod db;
 mod error;
 mod game;
@@ -58,6 +59,13 @@ async fn main() -> anyhow::Result<()> {
     let database = path("DATABASE", "slovosled.db");
     let db = Db::open(&database).with_context(|| format!("opening {}", database.display()))?;
 
+    let arguments: Vec<String> = env::args().skip(1).collect();
+    match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => {}
+        ["new-password", email] => return auth::print_new_password(&db, email).await,
+        _ => anyhow::bail!("usage: slovosled [new-password <e-mail>]"),
+    }
+
     let dictionary = path("DICTIONARY", "dictionary/combined.dic");
     tracing::info!("loading {}", dictionary.display());
     let engine =
@@ -76,6 +84,9 @@ async fn main() -> anyhow::Result<()> {
         vapid: Arc::new(vapid),
     };
     tokio::spawn(notify::remind(state.clone()));
+    if let Some(folder) = env::var_os("BACKUPS") {
+        tokio::spawn(backup::keep(state.db.clone(), folder.into()));
+    }
     let app = router(state);
     let address = env::var("ADDRESS").unwrap_or_else(|_| "127.0.0.1:8000".into());
     let listener = tokio::net::TcpListener::bind(&address)
@@ -94,6 +105,9 @@ fn router(state: AppState) -> Router {
         .route("/logout", post(auth::logout))
         .route("/me", get(auth::me).patch(auth::rename))
         .route("/me/password", post(auth::change_password))
+        .route("/password", get(auth::recovery))
+        .route("/password/forgot", post(auth::forgot_password))
+        .route("/password/reset", post(auth::reset_password))
         .route("/games", get(games::list).post(games::create))
         .route("/games/{id}", get(games::get))
         .route("/games/{id}/moves", post(games::make_move))

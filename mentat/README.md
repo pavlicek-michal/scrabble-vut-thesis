@@ -14,11 +14,12 @@ let found = engine.find(&position, Strategy::Deep, effort, None); // the best fi
 | `Strategy` | Used by          | Value of a move                                                  |
 | ---------- | ---------------- | ---------------------------------------------------------------- |
 | `Casual`   | easiest opponent | near a small number of points, at most four letters, no jokers   |
-| `Greedy`   | easy opponent    | points                                                           |
-| `Static`   | medium, analysis | points and what the letters that stay on the rack are worth      |
-| `Deep`     | hard, "důkladně" | simulations; with an empty bag a search till the end of the game |
+| `Amateur`  | easy opponent    | near a middling number of points, at most five letters, no jokers |
+| `Greedy`   | medium opponent  | points                                                           |
+| `Static`   | hard, analysis   | points and what the letters that stay on the rack are worth      |
+| `Deep`     | hardest, checks  | simulations; with an empty bag a search till the end of the game |
 
-- **Exchanges** are compared with words in all strategies but the first two.
+- **Exchanges** are compared with words in all strategies but the first three.
 - **Letters that stay** (`leaves.rs`): every letter and every pair has a weight, separately for one
   to six letters. The `train` program learns them by least squares from games of the engine against
   itself: how much more than usual the next move brings with these letters.

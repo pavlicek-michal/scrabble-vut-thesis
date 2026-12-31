@@ -892,6 +892,7 @@ mod tests {
         // racks without any word can end a game early
         for strategy in [
             Strategy::Casual,
+            Strategy::Amateur,
             Strategy::Greedy,
             Strategy::Static,
             Strategy::Deep,

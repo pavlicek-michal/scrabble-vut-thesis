@@ -11,12 +11,18 @@
 	import { LEVELS, playerName } from '#lib/text.ts';
 	import { showToast } from '#lib/toasts.svelte.ts';
 	import type { Difficulty } from '#lib/types.ts';
+	import { keepFresh } from '#lib/fresh.ts';
+	import { onMount } from 'svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	/** Running games shown before "show all". */
+	onMount(keepFresh);
+
+	/** Running games shown before "show all". Games with people are always there. */
 	const SHOWN = 3;
+	const people = $derived(data.running.filter((game) => game.difficulty === null).length);
+	const shown = $derived(data.running.slice(0, Math.max(SHOWN, people)));
 	let starting = $state(false);
 	const disabled = $derived(starting || !server.reachable);
 
@@ -59,7 +65,7 @@
 			<section>
 				<h2>Pokračovat ve hře</h2>
 				<ul class="running">
-					{#each data.running.slice(0, SHOWN) as game (game.id)}
+					{#each shown as game (game.id)}
 						<li>
 							<a href="/hra/{game.id}">
 								<span class="mini"><MiniBoard moves={game.moves} /></span>
@@ -74,7 +80,7 @@
 						</li>
 					{/each}
 				</ul>
-				{#if data.running.length > SHOWN}
+				{#if data.running.length > shown.length}
 					<a href="/seznam-her">Všechny rozehrané hry ({data.running.length})</a>
 				{/if}
 			</section>

@@ -1,5 +1,6 @@
 //! Accounts. The browser holds a random session token in a cookie, the database only its hash.
 
+use anyhow::Context;
 use argon2::Argon2;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
 use axum::Json;
@@ -8,14 +9,16 @@ use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{AppendHeaders, IntoResponse};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::task::spawn_blocking;
 
 use crate::AppState;
-use crate::db::User;
+use crate::db::{Db, User};
 use crate::error::ApiError;
-use crate::limits::{ACCOUNT_PASSWORDS, Client, NEW_ACCOUNTS, PASSWORDS};
+use crate::limits::{ACCOUNT_PASSWORDS, Client, NEW_ACCOUNTS, PASSWORDS, RESETS};
+use crate::mail::Mailer;
+use crate::notify::public_url;
 
 const COOKIE_NAME: &str = "session";
 const COOKIE_SECONDS: u32 = 60 * 60 * 24 * 400; // the most that browsers allow
@@ -170,6 +173,86 @@ pub async fn change_password(
     let session = session_token(&headers).map(token_hash).unwrap_or_default();
     app.db.change_password(&user.id, &hash, &session)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Serialize)]
+pub struct Recovery {
+    available: bool,
+}
+
+/// Can people who forgot their password get a new one by e-mail?
+pub async fn recovery() -> Json<Recovery> {
+    Json(Recovery {
+        available: Mailer::load().is_some(),
+    })
+}
+
+#[derive(Deserialize)]
+pub struct Forgotten {
+    email: String,
+}
+
+/// Sends a link for a new password. The answer is the same whether the account exists or not.
+pub async fn forgot_password(
+    State(app): State<AppState>,
+    client: Client,
+    Json(form): Json<Forgotten>,
+) -> Result<StatusCode, ApiError> {
+    let mailer = Mailer::load().ok_or(ApiError::Conflict("no_mail"))?;
+    let email = form.email.trim();
+    app.limits.check(PASSWORDS, &client.0)?;
+    app.limits.check(RESETS, email)?;
+    if let Some((user, _)) = app.db.user_by_email(email)? {
+        let token = random_token();
+        app.db.create_reset(&token_hash(&token), &user.id)?;
+        // the address from the account, not the one that was written now
+        let to = user.email.unwrap_or_default();
+        let body = format!(
+            "Ahoj,\n\nnové heslo do hry Slovosled si nastavíš tady:\n{}/zapomenute-heslo#{token}\n\n\
+             Odkaz platí hodinu a jen jednou. Jestli o nové heslo nežádáš, nic nedělej.\n",
+            public_url()
+        );
+        // nobody waits for it, the time would tell that the account exists
+        spawn_blocking(move || {
+            if let Err(error) = mailer.send(&to, "Nové heslo", body) {
+                tracing::warn!("an e-mail failed: {error:?}");
+            }
+        });
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct Reset {
+    token: String,
+    new: String,
+}
+
+/// Sets a new password by the link from the e-mail and signs in.
+pub async fn reset_password(
+    State(app): State<AppState>,
+    client: Client,
+    headers: HeaderMap,
+    Json(form): Json<Reset>,
+) -> Result<impl IntoResponse, ApiError> {
+    app.limits.check(PASSWORDS, &client.0)?;
+    // first, so that a password that is too short doesn't use the link up
+    let hash = hash_password(form.new).await?;
+    let user = app.db.use_reset(&token_hash(&form.token))?;
+    let user = user.ok_or(ApiError::Conflict("old_link"))?;
+    app.db.change_password(&user.id, &hash, &[])?;
+    sign_in(&app, &headers, user)
+}
+
+/// For the owner of the server: gives somebody a new password.
+pub async fn print_new_password(db: &Db, email: &str) -> anyhow::Result<()> {
+    let (user, _) = db.user_by_email(email)?.context("no such account")?;
+    let password = random_token()[..10].to_string();
+    let hash = hash_password(password.clone()).await;
+    let hash = hash.map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    db.change_password(&user.id, &hash, &[])?;
+    println!("New password: {password}");
+    Ok(())
 }
 
 pub async fn logout(

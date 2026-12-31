@@ -33,8 +33,8 @@ const SERVICES: &[&str] = &[
     ".push.services.mozilla.com",
     ".notify.windows.com",
 ];
-/// An undelivered message is thrown away after this time.
-const KEEP_SECONDS: u32 = 2 * 24 * 60 * 60;
+/// An undelivered message is thrown away after this time. Games of friends take weeks.
+const KEEP_SECONDS: u32 = 28 * 24 * 60 * 60;
 const TIMEOUT: Duration = Duration::from_secs(15);
 
 /// A browser that wants notifications, as its `PushSubscription` describes it.

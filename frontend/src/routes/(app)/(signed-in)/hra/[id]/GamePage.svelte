@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { api, ApiError, errorText } from '#lib/api.ts';
+	import { ApiError, errorText } from '#lib/api.ts';
 	import ConfirmDialog from '#lib/components/dialogs/ConfirmDialog.svelte';
 	import ExchangeDialog from '#lib/components/dialogs/ExchangeDialog.svelte';
 	import GameOverDialog from '#lib/components/dialogs/GameOverDialog.svelte';
@@ -16,7 +16,8 @@
 	import { moveTiles } from '#lib/game/motion.ts';
 	import type { RackTile } from '#lib/game/rack.ts';
 	import { key, LETTER_VALUES, wordText } from '#lib/game/rules.ts';
-	import { GameSession } from '#lib/game/session.svelte.ts';
+	import { rematch, rematchLabel } from '#lib/game/rematch.ts';
+	import { GameSession, wasRunning } from '#lib/game/session.svelte.ts';
 	import { BoardZoom } from '#lib/game/zoom.svelte.ts';
 	import { playSound } from '#lib/sound.ts';
 	import { describeMove, playerName, points } from '#lib/text.ts';
@@ -34,8 +35,8 @@
 	let dialog: 'resign' | 'skip' | 'exchange' | null = $state(null);
 	/** Id of the joker that is getting its letter. */
 	let joker: number | null = $state(null);
-	// a game that had been over before the page was opened starts with the board
-	let resultSeen = $state(untrack(() => game.result !== null));
+	// a game that was over the last time too starts with the board
+	let resultSeen = $state(untrack(() => game.result !== null && !wasRunning(game.id)));
 	let wrong = $state(false);
 	let marked: number[] = $state.raw([]);
 
@@ -83,16 +84,9 @@
 		setTimeout(() => (wrong = false), 500);
 	}
 
-	async function rematch() {
-		const { id, difficulty, untimed } = session.game;
+	async function playAgain() {
 		try {
-			await goto(
-				untimed
-					? `/hra/${(await api.rematch(id)).gameId}`
-					: difficulty === null
-						? '/hledani-hry'
-						: `/hra/${(await api.startComputerGame(difficulty)).id}`
-			);
+			await goto(await rematch(session.game));
 		} catch (error) {
 			showToast(errorText(error), 'error');
 		}
@@ -301,8 +295,8 @@
 		</div>
 		{#if session.game.result}
 			<div class="after">
-				<button class="button primary" onclick={rematch}>
-					{online && !session.game.untimed ? 'Najít dalšího soupeře' : 'Hrát znovu'}
+				<button class="button primary" onclick={playAgain}>
+					{rematchLabel(session.game)}
 				</button>
 				<a class="button" href="/analyza-hry/{session.game.id}">Rozebrat hru</a>
 			</div>
@@ -369,7 +363,7 @@
 	<GameOverDialog
 		game={session.game}
 		result={session.game.result}
-		onrematch={rematch}
+		onrematch={playAgain}
 		onclose={() => (resultSeen = true)}
 	/>
 {/if}

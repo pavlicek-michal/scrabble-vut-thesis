@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { api, errorText } from '#lib/api.ts';
+	import { forgetTiles } from '#lib/game/session.svelte.ts';
 	import { notifications } from '#lib/notifications.svelte.ts';
 	import { showToast } from '#lib/toasts.svelte.ts';
 	import { onMount } from 'svelte';
@@ -10,6 +11,7 @@
 		try {
 			await notifications.leave().catch(() => {});
 			await api.logout();
+			forgetTiles();
 		} catch (error) {
 			showToast(errorText(error), 'error');
 		}

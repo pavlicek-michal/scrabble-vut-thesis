@@ -88,9 +88,18 @@ const MIGRATIONS: &[&str] = &[
         value TEXT NOT NULL
     ) STRICT;
 ",
+    "
+    CREATE TABLE password_resets (
+        token_hash BLOB PRIMARY KEY,
+        user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        expires_at INTEGER NOT NULL
+    ) STRICT;
+",
 ];
 
 const DAY: i64 = 60 * 60 * 24;
+/// How long a link for a new password works.
+const RESET_SECONDS: i64 = 60 * 60;
 const SESSION_SECONDS: i64 = 400 * DAY;
 
 #[derive(Clone, Debug, Serialize)]
@@ -276,7 +285,52 @@ impl Db {
             "DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?",
             params![user_id, session],
         )?;
+        tx.execute("DELETE FROM password_resets WHERE user_id = ?", [user_id])?;
         tx.commit()
+    }
+
+    /// Remembers a link for a new password.
+    pub fn create_reset(&self, token_hash: &[u8], user_id: &str) -> Result<()> {
+        let mut connection = self.lock();
+        let tx = connection.transaction()?;
+        tx.execute(
+            "DELETE FROM password_resets WHERE expires_at < unixepoch()",
+            [],
+        )?;
+        tx.execute(
+            "INSERT INTO password_resets (token_hash, user_id, expires_at)
+             VALUES (?, ?, unixepoch() + ?)",
+            params![token_hash, user_id, RESET_SECONDS],
+        )?;
+        tx.commit()
+    }
+
+    /// Whose link it is, if it still works. It works only once.
+    pub fn use_reset(&self, token_hash: &[u8]) -> Result<Option<User>> {
+        let mut connection = self.lock();
+        let tx = connection.transaction()?;
+        let found = tx
+            .query_row(
+                "SELECT u.id, u.nickname, u.email
+                 FROM password_resets r JOIN users u ON u.id = r.user_id
+                 WHERE r.token_hash = ? AND r.expires_at >= unixepoch()",
+                [token_hash],
+                user,
+            )
+            .optional()?;
+        tx.execute(
+            "DELETE FROM password_resets WHERE token_hash = ?",
+            [token_hash],
+        )?;
+        tx.commit()?;
+        Ok(found)
+    }
+
+    /// Writes a copy of the whole database to a new file.
+    pub fn copy_to(&self, file: &Path) -> Result<()> {
+        self.lock()
+            .execute("VACUUM INTO ?", [file.to_string_lossy()])?;
+        Ok(())
     }
 
     /// The user and their password hash.
@@ -963,5 +1017,30 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn a_link_for_a_new_password_works_once() {
+        let db = Db::in_memory();
+        let user = db
+            .register(None, "Jana", "jana@example.com", "old")
+            .unwrap()
+            .unwrap();
+        db.create_session(b"session", &user.id).unwrap();
+        db.create_reset(b"first", &user.id).unwrap();
+        db.create_reset(b"second", &user.id).unwrap();
+        assert!(db.use_reset(b"other").unwrap().is_none());
+        assert_eq!(db.use_reset(b"first").unwrap().unwrap().id, user.id);
+        db.change_password(&user.id, "new", &[]).unwrap();
+        // whoever knew the old password is out and the other links don't work either
+        assert!(db.session_user(b"session").unwrap().is_none());
+        assert!(db.use_reset(b"first").unwrap().is_none());
+        assert!(db.use_reset(b"second").unwrap().is_none());
+
+        db.create_reset(b"late", &user.id).unwrap();
+        db.lock()
+            .execute("UPDATE password_resets SET expires_at = 0", [])
+            .unwrap();
+        assert!(db.use_reset(b"late").unwrap().is_none());
     }
 }

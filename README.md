@@ -81,6 +81,7 @@ forwards WebSockets.
 | `LIVE_ADDRESS`  | address of the page       | where browsers open WebSockets, e.g. `https://…` |
 | `PUBLIC_URL`    | the deployed application  | address of the page for links in e-mails         |
 | `MAIL_CONFIG`   | no e-mails                | file with `HOST=`, `USER=` and `PASSWORD=` lines |
+| `BACKUPS` | folder for a copy of the database from each of the last seven days, none by default |
 | `MAIL_AFTER_SECONDS` | `300`                | when a player on turn gets an e-mail             |
 | `RUST_LOG`      | `error`                   | `info` logs the start and the address            |
 

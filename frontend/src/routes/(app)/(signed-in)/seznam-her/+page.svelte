@@ -1,14 +1,19 @@
 <script lang="ts">
 	import MiniBoard from '#lib/components/MiniBoard.svelte';
 	import { count, plainWord, playerName } from '#lib/text.ts';
+	import { byUrgency } from '#lib/game/order.ts';
+	import { keepFresh } from '#lib/fresh.ts';
+	import { onMount } from 'svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
+	onMount(keepFresh);
+
 	const OUTCOMES = { won: 'Výhra', lost: 'Prohra', draw: 'Remíza' };
 	const date = new Intl.DateTimeFormat('cs', { day: 'numeric', month: 'long', year: 'numeric' });
 
-	const running = $derived(data.games.filter((game) => !game.result));
+	const running = $derived(data.games.filter((game) => !game.result).toSorted(byUrgency));
 	const finished = $derived(data.games.filter((game) => game.result));
 	const won = $derived(finished.filter((game) => game.result?.outcome === 'won').length);
 	const bestMove = $derived(

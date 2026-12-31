@@ -29,6 +29,13 @@ export const pointsOf = (candidate: Candidate) =>
 
 export const percent = (chance: number) => `${Math.round(100 * chance)}\u00a0%`;
 
+/** How the move changed the chance to win. Null if it isn't known. */
+export function chanceLost({ best, played }: Review): string | null {
+	if (best.chance === null || played.chance === null) return null;
+	if (best.chance - played.chance < 0.02) return 'na výsledku to nic nezměnilo';
+	return `výhra ${Math.round(100 * best.chance)} → ${percent(played.chance)}`;
+}
+
 /** What the best move would have brought instead of the played one. */
 export function explain({ best, played, loss }: Review): string {
 	if (best.method === 'exact' || best.method === 'search') {
