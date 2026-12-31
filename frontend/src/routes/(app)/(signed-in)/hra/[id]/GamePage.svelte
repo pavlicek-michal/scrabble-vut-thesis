@@ -5,6 +5,7 @@
 	import ExchangeDialog from '#lib/components/dialogs/ExchangeDialog.svelte';
 	import GameOverDialog from '#lib/components/dialogs/GameOverDialog.svelte';
 	import JokerDialog from '#lib/components/dialogs/JokerDialog.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import DraggableTile from '#lib/components/DraggableTile.svelte';
 	import GameBoard from '#lib/components/GameBoard.svelte';
 	import LetterBag from '#lib/components/LetterBag.svelte';
@@ -17,6 +18,7 @@
 	import type { RackTile } from '#lib/game/rack.ts';
 	import { key, LETTER_VALUES, wordText } from '#lib/game/rules.ts';
 	import { GameSession } from '#lib/game/session.svelte.ts';
+	import { BoardZoom } from '#lib/game/zoom.svelte.ts';
 	import { playSound } from '#lib/sound.ts';
 	import { describeMove, playerName, points } from '#lib/text.ts';
 	import { showToast } from '#lib/toasts.svelte.ts';
@@ -26,6 +28,7 @@
 	let { game }: { game: Game } = $props();
 
 	const session = untrack(() => new GameSession(game, onOpponentMove));
+	const zoom = new BoardZoom();
 	const online = $derived(session.game.difficulty === null);
 	const last = $derived(session.game.moves.at(-1));
 
@@ -38,6 +41,18 @@
 	let marked: number[] = $state.raw([]);
 
 	onMount(() => session.connect());
+
+	// a new move is seen on the whole board, unless the player is just laying a word
+	$effect(() => {
+		void session.game.moves.length;
+		untrack(() => {
+			if (!session.laid.length) zoom.out();
+		});
+	});
+	$effect(() => {
+		const { cursor } = session;
+		if (cursor) untrack(() => zoom.follow(key(cursor.row, cursor.col)));
+	});
 	$effect(() => session.checkWords());
 	$effect(() => session.save());
 
@@ -113,6 +128,10 @@
 	}
 
 	function onsquare(row: number, col: number) {
+		if (!zoom.zoomed && zoom.useful) {
+			zoom.toSquare(key(row, col));
+			if (session.selected !== null) return; // now the square can be chosen precisely
+		}
 		let laid: number | null = null;
 		void moveTiles(() => (laid = session.chooseSquare(row, col)));
 		if (laid !== null && session.tiles.find((tile) => tile.id === laid)?.letter === '*') {
@@ -182,6 +201,8 @@
 					: 'První slovo musí vést přes střed desky.'
 				: `Tohle slovo je za ${points(session.attempt.points)}.`;
 		}
+		if (zoom.zoomed && session.selected !== null) return 'Ťukni na políčko pro písmeno.';
+		if (zoom.zoomed && session.cursor) return 'Ťukej na písmena, šipka ukazuje směr.';
 		if (advice?.moves === moves.length) return advice.text;
 		if (last && !last.mine) return `${name}: ${describeMove(last)}. Jsi na tahu.`;
 		return 'Začínáš. První slovo musí vést přes střed desky.';
@@ -208,6 +229,7 @@
 {#snippet draggable(tile: RackTile)}
 	<DraggableTile
 		{session}
+		{zoom}
 		{tile}
 		wrong={wrong && tile.square !== null}
 		onjoker={(id) => (joker = id)}
@@ -232,30 +254,41 @@
 	{/snippet}
 
 	{#snippet board()}
-		<GameBoard
-			tiles={[...session.board].map(([square, tile]) => ({
-				...tile,
-				kind: session.highlighted.includes(square) ? 'new' : 'placed'
-			}))}
-			hovered={session.hoveredSquare}
-			cursor={session.canLay ? session.cursor : null}
-			{marked}
-			wrong={session.wrongWords.flat().map((tile) => key(tile.row, tile.col))}
-			{badge}
-			{onsquare}
-		>
-			{#snippet empty(row, col)}
-				{#each session.tiles as tile (tile.id)}
-					{#if tile.square && key(tile.square.row, tile.square.col) === key(row, col)}
-						{@render draggable(tile)}
-					{/if}
-				{/each}
-			{/snippet}
-		</GameBoard>
+		<div class={['window', { zoomed: zoom.zoomed }]} {@attach zoom.attach}>
+			<div>
+				<GameBoard
+					tiles={[...session.board].map(([square, tile]) => ({
+						...tile,
+						kind: session.highlighted.includes(square) ? 'new' : 'placed'
+					}))}
+					hovered={session.hoveredSquare}
+					cursor={session.canLay ? session.cursor : null}
+					{marked}
+					wrong={session.wrongWords.flat().map((tile) => key(tile.row, tile.col))}
+					{badge}
+					{onsquare}
+				>
+					{#snippet empty(row, col)}
+						{#each session.tiles as tile (tile.id)}
+							{#if tile.square && key(tile.square.row, tile.square.col) === key(row, col)}
+								{@render draggable(tile)}
+							{/if}
+						{/each}
+					{/snippet}
+				</GameBoard>
+			</div>
+		</div>
 	{/snippet}
 
 	{#snippet controls()}
-		<p class={['status', { error: session.error ?? wrongWords }]} role="status">{status}</p>
+		<div class={['message', { zoomed: zoom.zoomed }]}>
+			<p class={['status', { error: session.error ?? wrongWords }]} role="status">{status}</p>
+			{#if zoom.zoomed}
+				<button class="whole" onclick={() => zoom.out()} aria-label="Ukázat celou desku">
+					<Icon name="whole" />
+				</button>
+			{/if}
+		</div>
 		{#if session.game.result}
 			<div class="after">
 				<button class="button primary" onclick={rematch}>
@@ -332,6 +365,35 @@
 {/if}
 
 <style>
+	.window {
+		touch-action: manipulation; /* two quick taps don't enlarge the page */
+	}
+	.window.zoomed {
+		overscroll-behavior: contain;
+		scrollbar-width: none;
+		border-radius: 6px;
+	}
+	.message {
+		position: relative;
+	}
+	.message.zoomed {
+		padding-inline: 48px;
+	}
+	.whole {
+		position: absolute;
+		right: 0;
+		top: 50%;
+		translate: 0 -50%;
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 36px;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius);
+		background-color: var(--surface);
+		color: var(--link);
+	}
 	.status {
 		min-height: 1.5em;
 		font-weight: 600;

@@ -4,6 +4,7 @@
 	import { api, errorText } from '#lib/api.ts';
 	import DemoBoard from '#lib/components/DemoBoard.svelte';
 	import MiniBoard from '#lib/components/MiniBoard.svelte';
+	import { installation } from '#lib/install.svelte.ts';
 	import { server } from '#lib/connection.svelte.ts';
 	import { LEVELS, playerName } from '#lib/text.ts';
 	import { showToast } from '#lib/toasts.svelte.ts';
@@ -91,6 +92,15 @@
 			<p class="soft">S kamarádem hraješ bez časového limitu, klidně jeden tah denně.</p>
 		</section>
 
+		{#if installation.possible}
+			<button class="button" onclick={() => installation.start()}>
+				Nainstalovat jako aplikaci
+			</button>
+		{:else if installation.byMenu}
+			<p class="soft">
+				Chceš hru jako aplikaci? V Safari ťukni na <b>Sdílet</b> a pak na <b>Přidat na plochu</b>.
+			</p>
+		{/if}
 		{#if server.reachable && !data.user?.email}
 			<p class="soft">
 				Hrát můžeš hned, bez registrace. Když si později <a href="/registrace">založíš účet</a>,

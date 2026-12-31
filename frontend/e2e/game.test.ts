@@ -347,20 +347,15 @@ test('a joker asks for its letter', async ({ browser }) => {
 	await expect(dialog).toBeHidden();
 });
 
-test('tiles can be moved by touch on a phone', async ({ browser }) => {
-	const { page } = await signUp(browser, {
-		viewport: { width: 390, height: 844 },
-		hasTouch: true,
-		isMobile: true
-	});
-	await dealUntil(page, (rack) => !rack.includes('*'));
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+
+/** Drags by a finger. The tile is held above it. */
+async function touchDrag(page: Page, from: Locator, to: Locator, holdFor = 0) {
 	const touch = await page.context().newCDPSession(page);
-	const from = (await rackTiles(page).first().boundingBox())!;
-	const to = (await square(page, 7, 7).boundingBox())!;
+	const [a, b] = [(await from.boundingBox())!, (await to.boundingBox())!];
 	const at = (x: number, y: number) => ({ touchPoints: [{ x, y }] });
-	const [x, y] = [from.x + from.width / 2, from.y + from.height / 2];
-	// the tile is held above the finger
-	const [toX, toY] = [to.x + to.width / 2, to.y + to.height / 2 + 46];
+	const [x, y] = [a.x + a.width / 2, a.y + a.height / 2];
+	const [toX, toY] = [b.x + b.width / 2, b.y + b.height / 2 + 46];
 	await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', ...at(x, y) });
 	for (const part of [0.2, 0.5, 0.8, 1]) {
 		await touch.send('Input.dispatchTouchEvent', {
@@ -368,11 +363,102 @@ test('tiles can be moved by touch on a phone', async ({ browser }) => {
 			...at(x + (toX - x) * part, y + (toY - y) * part)
 		});
 	}
+	await page.waitForTimeout(holdFor);
 	await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-	await expect(square(page, 7, 7).locator('.letter')).toBeVisible();
-	await expect(rackTiles(page)).toHaveCount(6);
-	// the page isn't wider than the screen
-	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+}
+
+const squareWidth = async (page: Page) => (await square(page, 7, 7).boundingBox())!.width;
+const wholeBoard = (page: Page) => page.getByRole('button', { name: 'Ukázat celou desku' });
+
+for (const [name, holdFor] of [
+	['quickly', 0],
+	['with a rest above the board', 600]
+] as const) {
+	test(`a tile is dragged ${name} on a phone`, async ({ browser }) => {
+		const { page } = await signUp(browser, PHONE);
+		await dealUntil(page, (rack) => !rack.includes('*'));
+		await touchDrag(page, rackTiles(page).first(), square(page, 7, 7), holdFor);
+		await expect(square(page, 7, 7).locator('.letter')).toBeVisible();
+		await expect(rackTiles(page)).toHaveCount(6);
+		await expect(page.locator('[data-ghost]')).toHaveCount(0);
+
+		// the enlarged board makes corrections easy
+		await expect(wholeBoard(page)).toBeVisible();
+		await page.waitForTimeout(400);
+		await touchDrag(page, square(page, 7, 7).locator('.draggable'), square(page, 6, 8));
+		await expect(square(page, 6, 8).locator('.letter')).toBeVisible();
+		await page.waitForTimeout(400);
+		await touchDrag(page, square(page, 6, 8).locator('.draggable'), rackTiles(page).first());
+		await expect(rackTiles(page)).toHaveCount(7);
+		// the page isn't wider than the screen
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+			390
+		);
+	});
+}
+
+test('squares get big enough for a finger on a phone', async ({ browser }) => {
+	const { page } = await signUp(browser, PHONE);
+	await dealUntil(page, hasWord);
+	expect(await squareWidth(page)).toBeLessThan(25);
+
+	// a tap enlarges the board around the finger, letters then follow one after another
+	const before = (await square(page, 7, 5).boundingBox())!;
+	await square(page, 7, 5).tap();
+	await page.waitForTimeout(400);
+	expect(await squareWidth(page)).toBeGreaterThan(44);
+	const after = (await square(page, 7, 5).boundingBox())!;
+	const middle = (box: typeof before) => [box.x + box.width / 2, box.y + box.height / 2];
+	for (const i of [0, 1]) expect(Math.abs(middle(after)[i]! - middle(before)[i]!)).toBeLessThan(3);
+	await expect(rackTiles(page).last()).toBeInViewport({ ratio: 1 });
+	for (let i = 0; i < 5; i++) {
+		const next = rackTiles(page).filter({ hasNotText: '*' }).first();
+		if (!(await next.count())) break;
+		await next.tap();
+		await expect(square(page, 7, 5 + i).locator('.letter')).toBeVisible();
+	}
+	await page.waitForTimeout(400);
+	await expect(square(page, 7, 9)).toBeInViewport({ ratio: 1 }); // the board follows the word
+
+	await wholeBoard(page).click();
+	await page.waitForTimeout(400);
+	expect(await squareWidth(page)).toBeLessThan(25);
+
+	// with a chosen letter the first tap only enlarges the board
+	await page.getByRole('button', { name: 'Vrátit písmena' }).click();
+	await page.keyboard.press('Escape');
+	await rackTiles(page).filter({ hasNotText: '*' }).first().tap();
+	await square(page, 3, 3).tap();
+	await expect(laid(page)).toHaveCount(0);
+	await page.waitForTimeout(400);
+	await square(page, 3, 4).tap();
+	await expect(square(page, 3, 4).locator('.letter')).toBeVisible();
+	await page.getByRole('button', { name: 'Vrátit písmena' }).click();
+
+	// after a move the whole board is seen again
+	await page.getByRole('button', { name: 'Poradit slovo' }).click();
+	await page.getByRole('button', { name: /Zahrát za/ }).click();
+	await expect(history(page)).toHaveCount(2);
+	await expect(wholeBoard(page)).toHaveCount(0);
+});
+
+test('the app can be installed', async ({ page, request }) => {
+	await page.goto('/');
+	const link = await page.locator('link[rel=manifest]').getAttribute('href');
+	const manifest = await (await request.get(new URL(link!, page.url()).href)).json();
+	expect(manifest).toMatchObject({ display: 'standalone', start_url: '/' });
+	const icons = [
+		...manifest.icons.map((icon: { src: string }) => icon.src),
+		'/apple-touch-icon.png'
+	];
+	for (const icon of icons) {
+		expect((await request.get(icon)).headers()['content-type']).toBe('image/png');
+	}
+	// the browser finds nothing that would stop it
+	const session = await page.context().newCDPSession(page);
+	const { installabilityErrors } = await session.send('Page.getInstallabilityErrors');
+	const real = installabilityErrors.filter(({ errorId }) => errorId !== 'in-incognito');
+	expect(real).toEqual([]);
 });
 
 for (const [name, viewport] of Object.entries({

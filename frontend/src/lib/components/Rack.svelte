@@ -86,7 +86,6 @@
 		border: 2px solid var(--wood-edge);
 		border-bottom-width: 7px;
 	}
-	.rack:has(:global(.dragged)),
 	.rack:has(:global([data-moving])) {
 		z-index: 5;
 	}

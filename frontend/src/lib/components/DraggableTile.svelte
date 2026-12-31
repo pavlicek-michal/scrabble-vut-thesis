@@ -3,32 +3,41 @@
 	// or just tapped: from the rack to the cursor and from the board back to the rack.
 	import { moveTiles } from '#lib/game/motion.ts';
 	import type { RackTile } from '#lib/game/rack.ts';
-	import { BOARD_SIZE } from '#lib/game/rules.ts';
+	import { BOARD_SIZE, key } from '#lib/game/rules.ts';
 	import type { GameSession } from '#lib/game/session.svelte.ts';
+	import type { BoardZoom } from '#lib/game/zoom.svelte.ts';
 	import Tile from './Tile.svelte';
 
 	type Props = {
 		session: GameSession;
+		zoom: BoardZoom;
 		tile: RackTile;
 		wrong: boolean;
 		/** A joker was laid on the board and needs a letter. */
 		onjoker: (id: number) => void;
 	};
-	let { session, tile, wrong, onjoker }: Props = $props();
+	let { session, zoom, tile, wrong, onjoker }: Props = $props();
 
 	/** A shorter move is a tap. */
 	const MIN_DRAG = 6;
 	/** A finger would cover the square, so the tile is held above it. */
 	const LIFT = 46;
+	/** The board gets bigger under a tile held still for this many milliseconds. */
+	const HOLD = 220;
+	const STILL = 8;
 
 	let start: { x: number; y: number } | null = $state.raw(null);
-	let offset = $state.raw({ x: 0, y: 0 });
+	/** Where the dragged tile is seen. */
+	let ghost = $state.raw({ x: 0, y: 0, size: 0 });
+	let grabbed = { x: 0, y: 0 };
+	let pointer: { clientX: number; clientY: number } | null = null;
+	let held = { x: 0, y: 0, since: 0 };
 	let dragged = $state(false);
 	let touch = $state(false);
 	const lift = $derived(touch ? LIFT : 0);
 
 	/** The square under the tile. The dragged tile itself is transparent for it. */
-	function squareAt(event: PointerEvent): number | null {
+	function squareAt(event: { clientX: number; clientY: number }): number | null {
 		const rack = document.querySelector('[data-slot]')?.getBoundingClientRect();
 		if (rack && event.clientY >= rack.top && event.clientY <= rack.bottom) return null;
 		const element = document.elementFromPoint(event.clientX, event.clientY - lift);
@@ -55,13 +64,23 @@
 		event.currentTarget.setPointerCapture(event.pointerId);
 		start = { x: event.clientX, y: event.clientY };
 		touch = event.pointerType === 'touch';
+		const box = event.currentTarget.getBoundingClientRect();
+		const size = touch ? Math.max(box.width, LIFT) : box.width;
+		// a finger holds the middle of the tile, so that it is clear where it points
+		grabbed = touch
+			? { x: size / 2, y: size / 2 + LIFT }
+			: { x: event.clientX - box.x, y: event.clientY - box.y };
+		ghost = { x: box.x, y: box.y, size };
 	}
 
 	function pointermove(event: PointerEvent) {
 		if (!start) return;
-		offset = { x: event.clientX - start.x, y: event.clientY - start.y };
-		dragged ||= Math.hypot(offset.x, offset.y) >= MIN_DRAG;
+		const { clientX: x, clientY: y } = event;
+		dragged ||= Math.hypot(x - start.x, y - start.y) >= MIN_DRAG;
 		if (!dragged) return;
+		ghost = { ...ghost, x: x - grabbed.x, y: y - grabbed.y };
+		pointer = { clientX: x, clientY: y };
+		if (Math.hypot(x - held.x, y - held.y) > STILL) held = { x, y, since: event.timeStamp };
 		session.hoveredSquare = squareAt(event);
 		const to = session.hoveredSquare === null ? placeAt(event) : null;
 		if (to !== (session.sorting?.to ?? null)) {
@@ -69,23 +88,43 @@
 		}
 	}
 
+	// a finger that rests above the board enlarges it, at the edge it moves it
+	$effect(() => {
+		if (!dragged || !touch) return;
+		let frame = requestAnimationFrame(function step(now) {
+			frame = requestAnimationFrame(step);
+			if (!pointer) return;
+			const [x, y] = [pointer.clientX, pointer.clientY - LIFT];
+			if (zoom.zoomed) zoom.push(x, y);
+			else if (now - held.since < HOLD || session.hoveredSquare === null) return;
+			else zoom.in(x, y);
+			session.hoveredSquare = squareAt(pointer);
+		});
+		return () => cancelAnimationFrame(frame);
+	});
+
 	function stop() {
 		start = null;
 		dragged = false;
-		offset = { x: 0, y: 0 };
+		pointer = null;
 		session.hoveredSquare = null;
 		session.sorting = null;
 	}
 
 	function layAt(row: number, col: number) {
 		session.lay(tile.id, row, col);
+		if (touch) zoom.toSquare(key(row, col));
 		if (tile.letter === '*' && !tile.chosen) onjoker(tile.id);
 	}
 
 	function tap() {
 		if (!session.canLay) return;
-		if (tile.square) session.takeBack(tile.id);
-		else if (session.cursor) layAt(session.cursor.row, session.cursor.col);
+		if (tile.square) {
+			// too small to be sure that this one was meant
+			if (touch && !zoom.zoomed && zoom.useful) {
+				zoom.toSquare(key(tile.square.row, tile.square.col));
+			} else session.takeBack(tile.id);
+		} else if (session.cursor) layAt(session.cursor.row, session.cursor.col);
 		else session.selected = session.selected === tile.id ? null : tile.id;
 	}
 
@@ -113,9 +152,6 @@
 
 <div
 	class={['draggable', { dragged, selected: session.selected === tile.id }]}
-	style:transform={dragged
-		? `translate(${offset.x}px, ${offset.y - lift}px) scale(${touch && tile.square ? 1.6 : 1})`
-		: undefined}
 	data-tile={tile.id}
 	data-rack-tile={tile.square ? undefined : tile.id}
 	role="button"
@@ -127,6 +163,21 @@
 >
 	<Tile letter={tile.chosen ?? tile.letter} joker={tile.letter === '*'} kind="rack" {wrong} />
 </div>
+{#if dragged}
+	<!-- outside of the board, which would cut it off -->
+	<div
+		class="ghost"
+		data-ghost={tile.id}
+		style:translate="{ghost.x}px {ghost.y}px"
+		style:width="{ghost.size}px"
+		{@attach (node) => {
+			document.body.append(node);
+			return () => node.remove();
+		}}
+	>
+		<Tile letter={tile.chosen ?? tile.letter} joker={tile.letter === '*'} kind="rack" />
+	</div>
+{/if}
 
 <style>
 	.draggable {
@@ -148,9 +199,15 @@
 		border-radius: var(--radius);
 	}
 	.dragged {
-		z-index: 1000;
+		opacity: 0;
 		pointer-events: none;
-		cursor: grabbing;
-		transition: none;
+	}
+	.ghost {
+		position: fixed;
+		top: 0;
+		left: 0;
+		z-index: 1000;
+		aspect-ratio: 1;
+		pointer-events: none;
 	}
 </style>

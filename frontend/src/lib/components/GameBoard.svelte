@@ -50,8 +50,8 @@
 
 	function click(event: MouseEvent) {
 		const square = (event.target as Element).closest<HTMLElement>('[data-square]');
-		// tiles have their own reaction to a click
-		if (!square || (event.target as Element).closest('.tile')) return;
+		// the player's tiles have their own reaction to a click
+		if (!square || (event.target as Element).closest('[data-tile]')) return;
 		const index = Number(square.dataset.square);
 		onsquare?.(Math.floor(index / BOARD_SIZE), index % BOARD_SIZE);
 	}
@@ -111,8 +111,7 @@
 		width: 100%;
 		position: relative;
 	}
-	/* a tile dragged out of the board stays above everything */
-	.board:has(:global(.dragged)),
+	/* a tile on its way out of the board stays above everything */
 	.board:has(:global([data-moving])) {
 		z-index: 5;
 	}
