@@ -14,7 +14,12 @@
 <!-- Mounted only while open. -->
 <dialog
 	aria-labelledby={id}
-	{@attach (dialog) => dialog.showModal()}
+	tabindex="-1"
+	{@attach (dialog) => {
+		dialog.showModal();
+		// not the first button, Enter would press it by mistake
+		dialog.focus();
+	}}
 	{onclose}
 	onpointerdown={(event) => {
 		if (event.target === event.currentTarget) event.currentTarget.close();
@@ -37,6 +42,9 @@
 		color: var(--ink);
 		box-shadow: 0 20px 60px rgb(0 0 0 / 0.4);
 		animation: appear 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	dialog:focus {
+		outline: none;
 	}
 	dialog::backdrop {
 		background-color: rgb(6 21 9 / 0.5);

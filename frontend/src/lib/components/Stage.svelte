@@ -112,7 +112,7 @@
 			gap: 10px;
 			height: auto;
 			/* the letters and buttons have to fit below the board */
-			max-width: clamp(300px, var(--screen) - 264px, 620px);
+			max-width: clamp(300px, var(--screen) - 264px, 760px);
 			width: 100%;
 			margin-inline: auto;
 			padding: 0 6px 32px;
@@ -123,7 +123,7 @@
 			background-color: var(--tile);
 		}
 		.score > :global(*) {
-			max-width: 620px;
+			max-width: 760px;
 			margin-inline: auto;
 		}
 		.controls {

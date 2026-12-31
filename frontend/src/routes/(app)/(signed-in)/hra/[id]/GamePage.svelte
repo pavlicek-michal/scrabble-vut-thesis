@@ -249,6 +249,18 @@
 		return 'Začínáš. První slovo musí vést přes střed desky.';
 	});
 
+	/** Marks who is on turn, or who has won, and what the last word brought. */
+	function highlight(mine: boolean) {
+		const { result, yourTurn } = session.game;
+		if (result) {
+			const active = result.outcome === (mine ? 'won' : 'lost');
+			return { active, tag: active ? 'výhra' : '' };
+		}
+		const active = yourTurn === mine;
+		const gain = last?.mine === mine && last.type === 'play' ? last.points : null;
+		return { active, tag: active ? 'na tahu' : '', gain };
+	}
+
 	const badge = $derived.by(() => {
 		const end = session.laid.toSorted((a, b) => a.row - b.row || a.col - b.col).at(-1);
 		if (!end || !session.attempt) return null;
@@ -284,19 +296,9 @@
 <Stage controlsHeight="188px">
 	{#snippet score()}
 		<Scoreboard
-			me={{
-				...session.game.me,
-				active: session.game.yourTurn,
-				tag: session.game.yourTurn ? 'na tahu' : '',
-				gain: last?.mine && last.type === 'play' ? last.points : null
-			}}
-			opponent={{
-				...session.game.opponent,
-				active: !session.game.yourTurn && !session.game.result,
-				tag: !session.game.yourTurn && !session.game.result ? 'na tahu' : '',
-				gain: last && !last.mine && last.type === 'play' ? last.points : null
-			}}
-			thinking={!online}
+			me={{ ...session.game.me, ...highlight(true) }}
+			opponent={{ ...session.game.opponent, ...highlight(false) }}
+			thinking={!online && !session.game.result}
 			back="/"
 		/>
 	{/snippet}

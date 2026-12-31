@@ -1450,3 +1450,16 @@ test('points at the edge of the board do not widen the page', async ({ browser }
 	await page.waitForTimeout(500);
 	expect(await wider()).toBe(0);
 });
+
+test('Enter does not give the game up by mistake', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await startComputerGame(page, 'Střední');
+	await more(page, 'Vzdát hru');
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByRole('button', { name: 'Vzdát hru' })).toBeVisible();
+	await page.keyboard.press('Enter');
+	expect((await state(page)).result).toBeNull();
+	await dialog.getByRole('button', { name: 'Vzdát hru' }).click();
+	await dialog.getByRole('button', { name: 'Prohlédnout desku' }).click();
+	await expect(page.locator('.opponent.active')).toContainText('výhra');
+});
