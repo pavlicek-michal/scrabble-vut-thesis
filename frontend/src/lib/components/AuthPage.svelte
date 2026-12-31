@@ -3,7 +3,6 @@
 	import { errorText } from '#lib/api.ts';
 	import type { Snippet } from 'svelte';
 	import Icon from './Icon.svelte';
-	import TileWord from './TileWord.svelte';
 
 	type Props = {
 		title: string;
@@ -15,8 +14,6 @@
 		/** Fields above the password. */
 		fields: Snippet;
 		footer: Snippet;
-		/** Written with tiles. */
-		word: string;
 	};
 	let {
 		title,
@@ -25,8 +22,7 @@
 		newPassword = false,
 		onsubmit,
 		fields,
-		footer,
-		word
+		footer
 	}: Props = $props();
 
 	let busy = $state(false);
@@ -50,7 +46,6 @@
 <svelte:head><title>{title} – Slovosled</title></svelte:head>
 
 <main>
-	<TileWord {word} size="min(3.4rem, 12vw)" />
 	<h1>{title}</h1>
 	<form onsubmit={send}>
 		{@render fields()}
@@ -85,11 +80,10 @@
 	main {
 		display: grid;
 		gap: 1.4rem;
-		align-content: center;
 		width: min(100%, 25rem);
 		min-height: calc(100svh - var(--topbar));
 		margin-inline: auto;
-		padding: 24px 16px 60px;
+		padding: clamp(28px, 9vh, 110px) 16px 60px;
 	}
 	form {
 		display: grid;

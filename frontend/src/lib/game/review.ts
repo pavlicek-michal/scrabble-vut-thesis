@@ -45,10 +45,10 @@ export function explain({ best, played, loss }: Review): string {
 		return `Do konce hry by to vyneslo ${about}o ${points(loss)} víc${end}.`;
 	}
 	if (best.method === 'simulation') {
-		const chances = [best, played].map((candidate) => percent(candidate.chance ?? 0));
-		return chances[0] === chances[1]
-			? `Šance na výhru je stejná, ${chances[0]}.`
-			: `Šance na výhru by byla ${chances[0]}, takhle je ${chances[1]}.`;
+		const [possible, real] = [best.chance ?? 0, played.chance ?? 0];
+		return possible - real < 0.02
+			? `Šance na výhru je skoro stejná, ${percent(real)}.`
+			: `Šance na výhru by byla ${percent(possible)}, takhle je ${percent(real)}.`;
 	}
 
 	const difference = pointsOf(best) - pointsOf(played);

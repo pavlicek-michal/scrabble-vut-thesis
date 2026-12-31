@@ -78,10 +78,10 @@
 		display: grid;
 		grid-template-columns: minmax(0, 26rem);
 		justify-content: center;
-		align-content: center;
+		align-content: start;
 		gap: 1.1rem;
 		min-height: calc(100svh - var(--topbar));
-		padding: 24px 16px;
+		padding: clamp(28px, 9vh, 110px) 16px 60px;
 	}
 	form {
 		display: grid;

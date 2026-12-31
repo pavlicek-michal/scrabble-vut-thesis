@@ -38,15 +38,11 @@ export function describeMove(move: Move | Candidate): string {
 	}
 }
 
-/** `difficulty` is the number that the backend knows the level by. */
+/** From the weakest. `difficulty` is the number that the backend knows the level by. */
 export const LEVELS = [
-	{ difficulty: 3, name: 'Nejlehčí', description: 'Hraje krátká slova za pár bodů.' },
-	{ difficulty: 4, name: 'Lehký', description: 'Hraje průměrná slova, na body nespěchá.' },
-	{ difficulty: 0, name: 'Střední', description: 'Bere vždycky tah za nejvíc bodů.' },
-	{ difficulty: 1, name: 'Těžký', description: 'Myslí i na písmena, která mu zůstanou.' },
-	{
-		difficulty: 2,
-		name: 'Nejtěžší',
-		description: 'Zkouší dopředu tvoje odpovědi. Na konci hry ví, co ti zbylo.'
-	}
+	{ difficulty: 3, name: 'Nejlehčí' },
+	{ difficulty: 4, name: 'Lehký' },
+	{ difficulty: 0, name: 'Střední' },
+	{ difficulty: 1, name: 'Těžký' },
+	{ difficulty: 2, name: 'Nejtěžší' }
 ] as const;

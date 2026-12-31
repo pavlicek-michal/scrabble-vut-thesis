@@ -6,7 +6,7 @@
 	import type { GameSession } from '#lib/game/session.svelte.ts';
 	import Icon from './Icon.svelte';
 
-	type Dialog = 'skip' | 'exchange';
+	type Dialog = 'more' | 'exchange';
 	type Props = {
 		session: GameSession;
 		tile: Snippet<[RackTile]>;
@@ -38,53 +38,47 @@
 			{/if}
 		</div>
 	{/each}
+</div>
+
+<div class="actions">
 	{#if nothingLaid}
-		<button
-			class="tool"
-			onclick={() => moveTiles(() => session.shuffle())}
-			aria-label="Zamíchat písmena"
-			title="Zamíchat písmena"
-		>
-			<Icon name="shuffle" />
+		<button class="tool" onclick={() => moveTiles(() => session.shuffle())}>
+			<Icon name="shuffle" /> Zamíchat
 		</button>
 	{:else}
 		<button
 			class="tool"
 			onclick={() => moveTiles(() => session.takeBackAll())}
 			aria-label="Vrátit písmena"
-			title="Vrátit písmena (Esc)"
 		>
-			<Icon name="recall" />
+			<Icon name="recall" /> Vrátit
 		</button>
 	{/if}
-</div>
-
-<div class="actions">
-	<button class="button" onclick={() => ondialog('exchange')} disabled={!session.canPlay}>
+	<button class="tool" onclick={() => ondialog('exchange')} disabled={!session.canPlay}>
 		<Icon name="exchange" /> Vyměnit
 	</button>
-	<button class="button" onclick={() => ondialog('skip')} disabled={!session.canPlay}>
-		<Icon name="skip" /> Vynechat
-	</button>
+	<button class="tool" onclick={() => ondialog('more')}><Icon name="more" /> Další</button>
 	<button class="button play" onclick={onplay} disabled={!session.canPlay || !session.playable}>
 		Zahrát{session.attempt && session.playable ? ` za ${session.attempt.points}` : ''}
 	</button>
 </div>
 
 <style>
+	.rack,
+	.actions {
+		width: min(100%, 470px);
+		margin-inline: auto;
+	}
 	.rack {
 		position: relative;
 		z-index: 1;
 		display: grid;
-		grid-template-columns: repeat(8, minmax(0, 1fr));
-		gap: 1.2%;
-		width: min(100%, 540px);
-		margin-inline: auto;
-		padding: 7px 8px;
-		border-radius: var(--radius);
+		grid-template-columns: repeat(7, minmax(0, 1fr));
+		gap: 1.4%;
+		padding: 6px 7px 11px;
+		border-radius: 12px;
 		background-color: var(--wood);
-		border: 2px solid var(--wood-edge);
-		border-bottom-width: 7px;
+		box-shadow: inset 0 -5px 0 var(--wood-edge);
 	}
 	.rack:has(:global([data-moving])) {
 		z-index: 5;
@@ -93,66 +87,55 @@
 		grid-row: 1;
 		aspect-ratio: 1;
 		border-radius: 11%;
-		background-color: rgb(0 0 0 / 0.13);
+		background-color: rgb(0 0 0 / 0.1);
 	}
 	/* by the width of a slot and the gap */
 	.sorting .place {
 		translate: calc(var(--shift) * 110.5%);
 		transition: translate 0.15s ease-out;
 	}
-	.tool {
-		grid-row: 1;
-		grid-column: 8;
-		display: grid;
-		place-items: center;
-		padding: 0;
-		border: 0;
-		border-radius: 11%;
-		background: none;
-		color: light-dark(#4a3310, #ffe9c4);
-	}
-	.tool:hover {
-		background-color: rgb(0 0 0 / 0.15);
-	}
 	.actions {
 		display: grid;
-		grid-template-columns: 1fr 1fr 1.5fr;
-		gap: 8px;
-		width: min(100%, 540px);
-		margin-inline: auto;
+		grid-template-columns: repeat(3, 62px) 1fr;
+		gap: 4px;
 	}
-	.actions .button {
-		padding-inline: 0.3em;
-		white-space: nowrap;
+	.tool {
+		display: grid;
+		place-items: center;
+		align-content: center;
+		gap: 2px;
+		min-height: 54px;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius);
+		background: none;
+		color: var(--ink);
+		font-size: 0.75rem;
+		font-weight: 600;
+		line-height: 1;
 	}
-	.play {
-		--face: var(--play);
-		--edge: var(--play-edge);
-		color: #2b1f00;
+	.tool :global(svg) {
 		font-size: 1.1rem;
-		font-weight: 700;
 	}
-	.play:hover:not(:disabled) {
-		--face: #ffd76a;
+	.tool:hover:not(:disabled) {
+		background-color: var(--soft);
+	}
+	.tool:disabled {
+		opacity: 0.4;
+	}
+	.actions .play {
+		margin-left: 4px;
+		padding-inline: 0.3em;
+		font-size: 1.15rem;
+		font-weight: 700;
+		white-space: nowrap;
 	}
 	/* nothing to play yet: an empty place for the button */
 	.play:disabled {
-		border: 2px dashed var(--line);
-		background: none;
+		padding-bottom: 0.4em;
+		background-color: var(--sunken);
 		box-shadow: none;
 		color: var(--ink-soft);
 		opacity: 1;
-	}
-	@media (max-width: 480px) {
-		.rack {
-			padding-block: 5px;
-			border-bottom-width: 5px;
-		}
-		.actions .button {
-			min-height: 44px;
-		}
-		.actions .button {
-			font-size: 0.9rem;
-		}
 	}
 </style>

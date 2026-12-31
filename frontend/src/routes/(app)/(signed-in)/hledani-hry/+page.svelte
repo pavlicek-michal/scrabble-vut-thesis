@@ -3,7 +3,6 @@
 	import { goto } from '$app/navigation';
 	import { errorText, openSocket } from '#lib/api.ts';
 	import TileWord from '#lib/components/TileWord.svelte';
-	import { notifications } from '#lib/notifications.svelte.ts';
 	import { playSound } from '#lib/sound.ts';
 	import { onMount } from 'svelte';
 
@@ -62,14 +61,9 @@
 		<button class="button primary" onclick={() => attempt++}>Zkusit znovu</button>
 	{:else}
 		<h1>Hledám soupeře</h1>
-		<p>Hra začne, jakmile se připojí někdo další. Čekám {time}.</p>
+		<p>Čekám {time}</p>
 		{#if seconds >= 20}
-			<p>Zrovna tu nikdo jiný není. Pozvi kamaráda, nebo si zatím zahraj s počítačem.</p>
-		{/if}
-		{#if notifications.status === 'off'}
-			<button class="button" onclick={() => notifications.enable().catch(() => {})}>
-				Upozornit mě, až budu na tahu
-			</button>
+			<p>Zrovna tu nikdo jiný není. Zkus pozvat kamaráda.</p>
 		{/if}
 	{/if}
 	<a class="button" href="/">Přestat čekat</a>

@@ -51,7 +51,7 @@ it('explains the searches', () => {
 	expect(text('simulation', [0.62, 0.541])).toBe(
 		'Šance na výhru by byla 62\u00a0%, takhle je 54\u00a0%.'
 	);
-	expect(text('simulation', [0.62, 0.621])).toBe('Šance na výhru je stejná, 62\u00a0%.');
+	expect(text('simulation', [0.62, 0.621])).toBe('Šance na výhru je skoro stejná, 62\u00a0%.');
 });
 
 it('shows the chances of the player', () => {

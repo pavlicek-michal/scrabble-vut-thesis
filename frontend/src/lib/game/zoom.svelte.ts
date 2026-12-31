@@ -1,7 +1,7 @@
 /** Squares smaller than this are hard to hit with a finger. In pixels. */
 const COMFORTABLE = 48;
 /** Squares and the frame across the board. */
-const ACROSS = 16.5;
+const ACROSS = 15.7;
 /** A tile held this close to the edge of the enlarged board moves the board. */
 const EDGE = 34;
 const DURATION = 320;

@@ -122,7 +122,6 @@
 		padding: 0.6cqi 1.6cqi 1.6cqi 0.6cqi;
 		border-radius: 1.4cqi;
 		background-color: var(--board-frame);
-		box-shadow: inset 0 0 0 2px var(--board-edge);
 	}
 	.label {
 		display: grid;
@@ -132,6 +131,16 @@
 		font-size: max(1.7cqi, 8px);
 		font-weight: 600;
 		line-height: 1;
+	}
+	/* there every bit of the width counts */
+	@media (max-width: 480px) {
+		.grid {
+			grid-template-columns: repeat(15, minmax(0, 1fr));
+			padding: 1cqi;
+		}
+		.grid > span {
+			display: none;
+		}
 	}
 	.square {
 		position: relative;

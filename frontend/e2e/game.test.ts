@@ -59,8 +59,14 @@ async function startComputerGame(page: Page, level: string) {
 }
 
 async function pass(page: Page) {
-	await page.getByRole('button', { name: 'Vynechat' }).click();
+	await more(page, 'Vynechat tah');
 	await page.getByRole('dialog').getByRole('button', { name: 'Vynechat tah' }).click();
+}
+
+/** The buttons that aren't needed often. */
+async function more(page: Page, name: string) {
+	await page.getByRole('button', { name: 'Další' }).click();
+	await page.getByRole('dialog').getByRole('button', { name }).click();
 }
 
 test('signing in, out and wrong passwords', async ({ browser }) => {
@@ -88,8 +94,8 @@ test('signing in, out and wrong passwords', async ({ browser }) => {
 test('nobody plays without an account', async ({ browser }) => {
 	const page = await (await browser.newContext()).newPage();
 	await page.goto('/');
-	await page.getByRole('button', { name: 'Lehký' }).click();
-	await page.waitForURL('/registrace?zpet=%2F');
+	await page.getByRole('link', { name: 'Založit účet' }).click();
+	await page.waitForURL('/registrace');
 	await register(page, `novy${process.pid}`);
 	await page.waitForURL('/');
 	await startComputerGame(page, 'Střední');
@@ -207,6 +213,9 @@ test('settings', async ({ browser }) => {
 	await expect(account(page)).toHaveText(`${nickname}b`);
 
 	const change = async (current: string) => {
+		if (!(await page.getByLabel('Současné heslo').isVisible())) {
+			await page.getByText('Změna hesla').click();
+		}
 		await page.getByLabel('Současné heslo').fill(current);
 		await page.getByLabel('Nové heslo').fill('nove-heslo');
 		await page.getByRole('button', { name: 'Změnit heslo' }).click();
@@ -225,7 +234,7 @@ test('the weakest computer plays small words', async ({ browser }) => {
 	const { page } = await signUp(browser);
 	await startComputerGame(page, 'Nejlehčí');
 	for (let turn = 1; turn <= 3; turn++) {
-		await expect(page.getByRole('button', { name: 'Vynechat' })).toBeEnabled();
+		await expect(page.getByRole('button', { name: 'Vyměnit' })).toBeEnabled();
 		await pass(page);
 		await expect(history(page)).toHaveCount(2 * turn);
 	}
@@ -268,7 +277,7 @@ test('a game against the computer', async ({ browser }) => {
 	await expect(history(page)).toHaveCount(2);
 
 	// giving up ends the game and opens the analysis
-	await page.getByRole('button', { name: 'Vzdát hru' }).click();
+	await more(page, 'Vzdát hru');
 	await dialog.getByRole('button', { name: 'Vzdát hru' }).click();
 	await expect(dialog.getByText('Prohra')).toBeVisible();
 	await dialog.getByRole('button', { name: 'Rozebrat hru' }).click();
@@ -287,7 +296,7 @@ test('a game against the computer', async ({ browser }) => {
 	await page.keyboard.press('ArrowRight');
 	await expect(page.locator('#current-move')).toHaveText('Tah 2 z 3');
 	await expect(page.locator('.judgement')).toContainText('nejlepší tah');
-	await page.getByRole('button', { name: 'Na konec' }).click();
+	await page.getByRole('button', { name: 'Přehled hry' }).click();
 	await expect(page.locator('#current-move')).toHaveText('Konec hry');
 
 	await page.goto('/seznam-her');
@@ -494,7 +503,7 @@ test('a move whose answer got lost is played once', async ({ browser }) => {
 	});
 	await pass(page);
 	await expect(history(page)).toHaveCount(2);
-	await expect(page.getByRole('button', { name: 'Vynechat' })).toBeEnabled();
+	await expect(page.getByRole('button', { name: 'Vyměnit' })).toBeEnabled();
 	// the same request again
 	const again = await page.request.post(`/api/games/${gameId(page)}/moves`, {
 		data: { type: 'pass', after: 0 }
@@ -537,7 +546,7 @@ test('a phone shows the judged move next to the board', async ({ browser }) => {
 	const { page } = await signUp(browser, PHONE);
 	await startComputerGame(page, 'Lehký');
 	for (let turn = 1; turn <= 2; turn++) {
-		await expect(page.getByRole('button', { name: 'Vynechat' })).toBeEnabled();
+		await expect(page.getByRole('button', { name: 'Vyměnit' })).toBeEnabled();
 		await pass(page);
 		await expect(history(page)).toHaveCount(2 * turn);
 	}
@@ -552,7 +561,7 @@ test('a phone shows the judged move next to the board', async ({ browser }) => {
 	await expect(square(page, 7, 7)).toBeInViewport({ ratio: 1 });
 	await page.locator('.option.could').tap();
 	await page.screenshot({ path: '../target/analysis.png' });
-	await page.getByRole('button', { name: 'Na konec' }).tap();
+	await page.getByRole('button', { name: 'Přehled hry' }).tap();
 	await page.screenshot({ path: '../target/overview.png', fullPage: true });
 	await page.getByRole('button', { name: 'Hrát znovu' }).tap();
 	await page.waitForURL('/hra/*');
@@ -943,7 +952,7 @@ test('a hint lays a word that can be played', async ({ browser }) => {
 		await dealUntil(page, hasWord);
 		advice = await (await page.request.get(`/api/games/${gameId(page)}/hint`)).json();
 	} while (advice.type !== 'play');
-	await page.getByRole('button', { name: 'Poradit slovo' }).click();
+	await more(page, 'Poradit slovo');
 	await expect(page.locator('.badge.right')).toBeVisible();
 	await page.getByRole('button', { name: /Zahrát za/ }).click();
 	await expect(history(page)).toHaveCount(2);
@@ -979,7 +988,10 @@ test.describe('random opponents', () => {
 		// a hint would be cheating
 		const hint = await first.page.request.get(`/api/games/${gameId(first.page)}/hint`);
 		expect(await hint.json()).toEqual({ error: 'no_hints' });
+		await first.page.getByRole('button', { name: 'Další' }).click();
+		await expect(first.page.getByRole('button', { name: 'Vzdát hru' })).toBeVisible();
 		await expect(first.page.getByRole('button', { name: 'Poradit slovo' })).toHaveCount(0);
+		await first.page.keyboard.press('Escape');
 
 		// a word can be prepared before the turn, but not played
 		await square(second.page, 7, 7).click();
@@ -995,7 +1007,7 @@ test.describe('random opponents', () => {
 
 		// turns alternate live, four passes end the game
 		for (const { page } of [first, second, first, second]) {
-			await expect(page.getByRole('button', { name: 'Vynechat' })).toBeEnabled();
+			await expect(page.getByRole('button', { name: 'Vyměnit' })).toBeEnabled();
 			await pass(page);
 		}
 		for (const { page } of [first, second]) {
@@ -1068,7 +1080,7 @@ test('friends play without a time limit', async ({ browser }) => {
 	await pass(friend);
 
 	// both start the same next game
-	await page.getByRole('button', { name: 'Vzdát hru' }).click();
+	await more(page, 'Vzdát hru');
 	await page.getByRole('dialog').getByRole('button', { name: 'Vzdát hru' }).click();
 	for (const player of [page, friend]) {
 		await player.getByRole('dialog').getByRole('button', { name: 'Hrát znovu' }).click();

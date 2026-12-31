@@ -13,7 +13,7 @@
 	let { data }: PageProps = $props();
 
 	const THEMES: { value: Theme; name: string }[] = [
-		{ value: 'system', name: 'Podle zařízení' },
+		{ value: 'system', name: 'Automaticky' },
 		{ value: 'light', name: 'Světlý' },
 		{ value: 'dark', name: 'Tmavý' }
 	];
@@ -55,7 +55,7 @@
 
 	<section>
 		<h2>Vzhled a zvuky</h2>
-		<fieldset>
+		<fieldset class="segments">
 			<legend class="visually-hidden">Vzhled</legend>
 			{#each THEMES as { value, name } (value)}
 				<label>
@@ -78,7 +78,7 @@
 					playSound('turn');
 				}}
 			/>
-			Zvuky při hře
+			<span>Zvuky při hře</span>
 		</label>
 	</section>
 
@@ -101,110 +101,159 @@
 					type="checkbox"
 					bind:checked={() => notifications.status === 'on', switchNotifications}
 				/>
-				Upozornění na tomhle zařízení
+				<span>Upozornění na tomhle zařízení</span>
 			</label>
 		{/if}
 		{#if data.mail.available}
 			<label class="switch">
 				<input type="checkbox" bind:checked={() => data.mail.enabled, switchMail} />
-				E-mail, když pár minut nehraješ
+				<span>E-mail, když pár minut nehraješ</span>
 			</label>
 		{/if}
 	</section>
 
 	<section>
 		<h2>Účet</h2>
-		<p>{data.user.email}</p>
+		<p class="soft">{data.user.email}</p>
 		<form onsubmit={(e) => save(e, () => api.rename(nickname), 'Přezdívka je změněná.')}>
 			<div class="field">
 				<label for="nickname">Přezdívka</label>
 				<input id="nickname" bind:value={nickname} required minlength="3" maxlength="20" />
 			</div>
-			<button class="button" disabled={nickname.trim() === data.user.nickname}>
-				Změnit přezdívku
-			</button>
+			{#if nickname.trim() !== data.user.nickname}
+				<button class="button primary">Změnit přezdívku</button>
+			{/if}
 		</form>
-		<form
-			onsubmit={(e) =>
-				save(
-					e,
-					async () => {
-						await api.changePassword(current, next);
-						current = next = '';
-					},
-					'Heslo je změněné. Na ostatních zařízeních se přihlas znovu.'
-				)}
-		>
-			<input
-				class="visually-hidden"
-				value={data.user.email}
-				autocomplete="username"
-				readonly
-				tabindex="-1"
-				aria-label="E-mail"
-			/>
-			<div class="field">
-				<label for="current">Současné heslo</label>
+		<details>
+			<summary>Změna hesla</summary>
+			<form
+				onsubmit={(e) =>
+					save(
+						e,
+						async () => {
+							await api.changePassword(current, next);
+							current = next = '';
+						},
+						'Heslo je změněné. Na ostatních zařízeních se přihlas znovu.'
+					)}
+			>
 				<input
-					id="current"
-					type="password"
-					bind:value={current}
-					required
-					autocomplete="current-password"
+					class="visually-hidden"
+					value={data.user.email}
+					autocomplete="username"
+					readonly
+					tabindex="-1"
+					aria-label="E-mail"
 				/>
-			</div>
-			<div class="field">
-				<label for="new">Nové heslo</label>
-				<input
-					id="new"
-					type="password"
-					bind:value={next}
-					required
-					minlength="6"
-					autocomplete="new-password"
-				/>
-			</div>
-			<button class="button">Změnit heslo</button>
-		</form>
+				<div class="field">
+					<label for="current">Současné heslo</label>
+					<input
+						id="current"
+						type="password"
+						bind:value={current}
+						required
+						autocomplete="current-password"
+					/>
+				</div>
+				<div class="field">
+					<label for="new">Nové heslo</label>
+					<input
+						id="new"
+						type="password"
+						bind:value={next}
+						required
+						minlength="6"
+						autocomplete="new-password"
+					/>
+				</div>
+				<button class="button primary">Změnit heslo</button>
+			</form>
+		</details>
 		<a class="button" href="/odhlasit">Odhlásit se</a>
 	</section>
+	<p class="soft">
+		Slovosled je bakalářská práce <a href="https://michal-pavlicek.cz">Michala Pavlíčka</a>, VUT FIT
+		v Brně.
+	</p>
 </main>
 
 <style>
 	main {
 		display: grid;
-		gap: 2rem;
-		max-width: 34rem;
+		gap: 1.2rem;
+		max-width: 32rem;
 		margin-inline: auto;
-		padding: 32px 20px 56px;
+		padding: 28px 16px 56px;
 	}
 	section {
 		display: grid;
-		justify-items: start;
-		gap: 0.9rem;
+		gap: 1rem;
+		padding: 1.1rem 1rem;
+		border-radius: 14px;
+		background-color: var(--surface);
+	}
+	section > :global(.button) {
+		justify-self: start;
 	}
 	fieldset {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem 1.4rem;
 		margin: 0;
-		padding: 0;
 		border: 0;
+	}
+	.soft {
+		color: var(--ink-soft);
+		font-size: 0.95rem;
 	}
 	form {
 		display: grid;
-		justify-items: start;
 		gap: 0.8rem;
-		width: 100%;
-		margin-bottom: 0.8rem;
 	}
-	.field {
-		width: 100%;
+	form .button {
+		justify-self: start;
 	}
-	input[type='radio'],
-	input[type='checkbox'] {
-		width: 1.15em;
-		height: 1.15em;
-		vertical-align: -0.2em;
+	summary {
+		padding-block: 0.3rem;
+		color: var(--link);
+		font-weight: 600;
+		cursor: pointer;
+	}
+	details form {
+		padding-top: 0.6rem;
+	}
+	.switch {
+		display: flex;
+		flex-direction: row-reverse;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		min-height: 32px;
+		cursor: pointer;
+	}
+	.switch input {
+		flex: none;
+		width: 50px;
+		height: 30px;
+		margin: 0;
+		border-radius: 15px;
+		background-color: var(--soft-hover);
+		appearance: none;
+		cursor: pointer;
+		transition: background-color 0.15s;
+	}
+	.switch input::before {
+		content: '';
+		display: block;
+		width: 24px;
+		height: 24px;
+		margin: 3px;
+		border-radius: 50%;
+		background-color: #fff;
+		box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+		transition: translate 0.15s;
+	}
+	.switch input:checked {
+		background-color: var(--tile);
+	}
+	.switch input:checked::before {
+		translate: 20px;
 	}
 </style>

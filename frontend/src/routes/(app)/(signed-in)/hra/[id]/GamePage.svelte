@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { ApiError, errorText } from '#lib/api.ts';
+	import Dialog from '#lib/components/dialogs/Dialog.svelte';
 	import ConfirmDialog from '#lib/components/dialogs/ConfirmDialog.svelte';
 	import ExchangeDialog from '#lib/components/dialogs/ExchangeDialog.svelte';
 	import GameOverDialog from '#lib/components/dialogs/GameOverDialog.svelte';
@@ -32,7 +33,7 @@
 	const online = $derived(session.game.difficulty === null);
 	const last = $derived(session.game.moves.at(-1));
 
-	let dialog: 'resign' | 'skip' | 'exchange' | null = $state(null);
+	let dialog: 'more' | 'resign' | 'skip' | 'exchange' | null = $state(null);
 	/** Id of the joker that is getting its letter. */
 	let joker: number | null = $state(null);
 	// a game that was over the last time too starts with the board
@@ -97,6 +98,7 @@
 	let advice: { text: string; moves: number } | null = $state.raw(null);
 
 	async function hint() {
+		dialog = null;
 		hinting = true;
 		const move = await session.hint();
 		hinting = false;
@@ -220,6 +222,10 @@
 	});
 
 	const closeDialog = () => (dialog = null);
+	/** It closes also when another dialog takes its place. */
+	const closeMore = () => {
+		if (dialog === 'more') dialog = null;
+	};
 </script>
 
 <svelte:window {onkeydown} />
@@ -240,7 +246,7 @@
 	/>
 {/snippet}
 
-<Stage controlsHeight="172px">
+<Stage controlsHeight="188px">
 	{#snippet score()}
 		<Scoreboard
 			me={{
@@ -254,6 +260,7 @@
 				gain: last && !last.mine && last.type === 'play' ? last.points : null
 			}}
 			thinking
+			back="/"
 		/>
 	{/snippet}
 
@@ -314,20 +321,24 @@
 		{/if}
 		<MoveHistory game={session.game} onmark={(squares) => (marked = squares)} />
 		<LetterBag game={session.game} />
-		{#if !session.game.result}
-			<div class="links">
-				{#if !online}
-					<button class="link" onclick={hint} disabled={!session.canPlay || hinting}>
-						Poradit slovo
-					</button>
-				{/if}
-				<button class="link resign" onclick={() => (dialog = 'resign')}>Vzdát hru</button>
-			</div>
-		{/if}
 	{/snippet}
 </Stage>
 
-{#if dialog === 'resign'}
+{#if dialog === 'more'}
+	<Dialog title="Další možnosti" onclose={closeMore}>
+		<div class="buttons">
+			{#if !online}
+				<button class="button" onclick={hint} disabled={!session.canPlay || hinting}>
+					Poradit slovo
+				</button>
+			{/if}
+			<button class="button" onclick={() => (dialog = 'skip')} disabled={!session.canPlay}>
+				Vynechat tah
+			</button>
+			<button class="button resign" onclick={() => (dialog = 'resign')}>Vzdát hru</button>
+		</div>
+	</Dialog>
+{:else if dialog === 'resign'}
 	<ConfirmDialog
 		title="Vzdát hru?"
 		text="Hra skončí tvojí prohrou, i když vedeš."
@@ -422,8 +433,8 @@
 		padding: 0;
 		border: 0;
 		border-radius: var(--radius);
-		background-color: var(--surface);
-		color: var(--link);
+		background-color: var(--soft);
+		color: var(--ink);
 	}
 	.status {
 		min-height: 1.5em;
@@ -442,31 +453,10 @@
 		display: grid;
 		gap: 0.6rem;
 		padding: 0.8rem 0.9rem;
-		border: 2px solid var(--them);
-		border-radius: var(--radius);
+		border-radius: 14px;
 		background-color: var(--surface);
 	}
-	.links {
-		display: flex;
-		justify-content: space-between;
-		margin-top: auto;
-	}
-	.link {
-		padding: 0.3rem 0;
-		border: 0;
-		background: none;
-		color: var(--link);
-		font-size: 0.9rem;
-		font-weight: 600;
-	}
-	.link:disabled {
-		color: var(--ink-soft);
-	}
 	.resign {
-		margin-left: auto;
 		color: var(--error);
-	}
-	.link:hover:not(:disabled) {
-		text-decoration: underline;
 	}
 </style>

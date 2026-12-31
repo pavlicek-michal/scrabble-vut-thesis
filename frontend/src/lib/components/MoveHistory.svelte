@@ -31,48 +31,47 @@
 	}
 </script>
 
-<section>
-	<h2 class="visually-hidden">Tahy</h2>
-	{#if moves.length === 0}
-		<p>Zatím nikdo nehrál.</p>
-	{/if}
-	<ol reversed>
-		{#each moves as { move, number, row } (number)}
-			<li
-				class={['move', { mine: move.mine, latest: number === game.moves.length }]}
-				style:grid-row={row}
-				onpointerenter={() => onmark(squares(move))}
-				onpointerleave={() => onmark([])}
-			>
-				{#if move.type === 'play'}
-					{const word = $derived(plainWord(move.word))}
-					<span class="word">
-						<a
-							href="https://prirucka.ujc.cas.cz/?slovo={encodeURIComponent(word.toLowerCase())}"
-							target="_blank"
-							rel="noopener noreferrer"
-							title="{word} na {coordinates(move)}, otevřít v Internetové jazykové příručce"
-						>
-							{word}
-						</a>
-					</span>
-					<span class="points">+{move.points}</span>
-				{:else}
-					<span class="other">
-						{#if move.type === 'pass'}
-							vynecháno
-						{:else if move.type === 'exchange'}
-							výměna {move.count}
-						{:else}
-							vzdáno
-						{/if}
-					</span>
-				{/if}
-				<span class="visually-hidden">{playerName(move.mine ? game.me : game.opponent)}</span>
-			</li>
-		{/each}
-	</ol>
-</section>
+{#if moves.length}
+	<section>
+		<h2 class="visually-hidden">Tahy</h2>
+		<ol reversed>
+			{#each moves as { move, number, row } (number)}
+				<li
+					class={['move', { mine: move.mine, latest: number === game.moves.length }]}
+					style:grid-row={row}
+					onpointerenter={() => onmark(squares(move))}
+					onpointerleave={() => onmark([])}
+				>
+					{#if move.type === 'play'}
+						{const word = $derived(plainWord(move.word))}
+						<span class="word">
+							<a
+								href="https://prirucka.ujc.cas.cz/?slovo={encodeURIComponent(word.toLowerCase())}"
+								target="_blank"
+								rel="noopener noreferrer"
+								title="{word} na {coordinates(move)}, otevřít v Internetové jazykové příručce"
+							>
+								{word}
+							</a>
+						</span>
+						<span class="points">+{move.points}</span>
+					{:else}
+						<span class="other">
+							{#if move.type === 'pass'}
+								vynecháno
+							{:else if move.type === 'exchange'}
+								výměna {move.count}
+							{:else}
+								vzdáno
+							{/if}
+						</span>
+					{/if}
+					<span class="visually-hidden">{playerName(move.mine ? game.me : game.opponent)}</span>
+				</li>
+			{/each}
+		</ol>
+	</section>
+{/if}
 
 <style>
 	section {
@@ -81,13 +80,8 @@
 		flex-direction: column;
 		min-height: 90px;
 		overflow: hidden;
-		border: 2px solid var(--line);
-		border-radius: var(--radius);
+		border-radius: 14px;
 		background-color: var(--surface);
-	}
-	p {
-		padding: 0.6rem 0.9rem;
-		color: var(--ink-soft);
 	}
 	ol {
 		position: relative;
@@ -110,23 +104,19 @@
 		justify-content: space-between;
 		gap: 0.5rem;
 		min-width: 0;
-		padding: 0.35rem 0.9rem;
-		border-bottom: 1px solid var(--line);
-		border-left: 2px solid var(--line);
+		padding: 0.4rem 0.9rem;
+		border-top: 1px solid var(--line);
 	}
 	.mine {
 		grid-column: 1;
-		border-left: 0;
 	}
 	.move:hover {
 		background-color: color-mix(in oklab, var(--surface), var(--trial) 22%);
 	}
 	.latest {
-		box-shadow: inset 5px 0 0 var(--them);
 		background-color: color-mix(in oklab, var(--surface), var(--them) 16%);
 	}
 	.latest.mine {
-		box-shadow: inset 5px 0 0 var(--me);
 		background-color: color-mix(in oklab, var(--surface), var(--me) 16%);
 	}
 	.word {

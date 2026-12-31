@@ -26,15 +26,9 @@
 		<span class="bag"><b>{game.bagCount}</b> ve vaku</span>
 	</summary>
 	<div class="content">
-		<p>
-			{#if !atOpponent}
-				Tahle písmena zbyla.
-			{:else if inBag}
-				Tahle písmena ještě můžou přijít: {inBag} je ve vaku, {atOpponent} má soupeř.
-			{:else}
-				Vak je prázdný. Tahle písmena má soupeř:
-			{/if}
-		</p>
+		{#if atOpponent}
+			<p>{inBag ? `Ve vaku a u soupeře (${atOpponent}).` : 'Všechna má soupeř.'}</p>
+		{/if}
 		<ul>
 			{#each groups as group (group[0])}
 				<li aria-label="{group[0] === '*' ? 'žolík' : group[0]}, {group.length}×">
@@ -50,8 +44,7 @@
 <style>
 	details {
 		flex: none;
-		border: 2px solid var(--line);
-		border-radius: var(--radius);
+		border-radius: 14px;
 		background-color: var(--surface);
 	}
 	summary {

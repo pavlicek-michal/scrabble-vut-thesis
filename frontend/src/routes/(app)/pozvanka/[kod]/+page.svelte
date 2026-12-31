@@ -7,6 +7,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import InstallGuide from '#lib/components/InstallGuide.svelte';
 	import TileWord from '#lib/components/TileWord.svelte';
+	import { LETTER_VALUES } from '#lib/game/rules.ts';
 	import { installation } from '#lib/install.svelte.ts';
 	import { finishInvitation } from '#lib/invitation.ts';
 	import { notifications } from '#lib/notifications.svelte.ts';
@@ -15,6 +16,13 @@
 	import type { PageProps } from './$types';
 
 	let { data, params }: PageProps = $props();
+
+	/** The name of the friend in tiles, if there are tiles for it. */
+	const spelled = $derived.by(() => {
+		const name = data.invitation.from.toUpperCase();
+		const possible = name.length <= 10 && [...name].every((letter) => letter in LETTER_VALUES);
+		return possible ? name : null;
+	});
 
 	const CHECK_EVERY = 4000;
 	const link = $derived(page.url.origin + page.url.pathname);
@@ -85,14 +93,9 @@
 <svelte:head><title>Pozvánka – Slovosled</title></svelte:head>
 
 <main>
-	<div class="tiles"><TileWord word="POZVÁNKA" size="min(4.2rem, 11vw)" /></div>
 	{#if data.invitation.mine}
 		<h1>Pošli kamarádovi odkaz</h1>
-		<p>
-			Hra začne, až ho otevře. Odkaz mu poradí s aplikací i účtem. Čekat tu nemusíš, hru pak najdeš
-			v
-			<a href="/seznam-her">Moje hry</a>.
-		</p>
+		<p>Hra začne, až ho otevře. Čekat tu nemusíš. Na tah může být třeba týden.</p>
 		{#if canShare}
 			<button class="button primary" onclick={share}>Poslat odkaz</button>
 		{/if}
@@ -107,23 +110,29 @@
 				<Icon name={copied ? 'check' : 'copy'} />{copied ? 'Zkopírováno' : 'Zkopírovat'}
 			</button>
 		</div>
-		<p class="soft">Bez časového limitu: na tah může být třeba týden.</p>
 	{:else if data.invitation.accepted}
 		<h1>Tuhle pozvánku už někdo přijal</h1>
 		<p>Jestli to byla tvoje hra, otevři ji ve stejném prohlížeči nebo se přihlas ke svému účtu.</p>
 		<a class="button" href="/">Hlavní stránka</a>
 	{:else}
-		<h1>{data.invitation.from} tě zve ke hře</h1>
+		<h1>
+			{#if spelled}
+				<TileWord word={spelled} size="min(4.2rem, {80 / spelled.length}vw)" />
+			{:else}
+				{data.invitation.from}
+			{/if}
+			<span>tě zve ke hře</span>
+		</h1>
 		{#if installing}
 			<p>Nejdřív si dej hru do telefonu. Pak ti dá vědět, když jsi na tahu.</p>
 			<InstallGuide />
 			<button class="plain" onclick={() => (inBrowser = true)}>Pokračovat bez aplikace</button>
 		{:else if !data.user?.email}
-			<p>Založ si účet, ať se ke hře vždycky dostaneš. Stačí přezdívka, e-mail a heslo.</p>
+			<p>Založ si účet, ať se ke hře vždycky dostaneš.</p>
 			<a class="button primary" href={registration(page.url.pathname)}>Založit účet</a>
 			<a href={signIn(page.url.pathname)}>Už účet mám</a>
 		{:else}
-			<p>Bez časového limitu: na tah může být třeba týden.</p>
+			<p>Na tah může být třeba týden.</p>
 			{#if notifications.status === 'off'}
 				<button class="button primary" onclick={() => accept(true)} disabled={starting}>
 					Zapnout upozornění a hrát
@@ -154,8 +163,15 @@
 	p {
 		max-width: 34rem;
 	}
-	.tiles {
-		margin-bottom: 1rem;
+	h1 {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 0.6rem 0.3em;
+	}
+	h1:has(:global(.word)) {
+		flex-direction: column;
+		align-items: center;
 	}
 	.link {
 		display: flex;
@@ -165,9 +181,9 @@
 	.link input {
 		flex: 1;
 		min-width: 0;
-		height: 46px;
+		height: 48px;
 		padding-inline: 0.8em;
-		border: 1px solid var(--line);
+		border: 0;
 		border-radius: var(--radius);
 		background-color: var(--surface);
 	}
@@ -179,8 +195,5 @@
 		font: inherit;
 		text-decoration: underline;
 		cursor: pointer;
-	}
-	.soft {
-		color: var(--ink-soft);
 	}
 </style>

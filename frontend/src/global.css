@@ -4,21 +4,26 @@
 :root {
 	color-scheme: light dark;
 
-	--page: light-dark(#e9f1e4, #1c201e);
-	--surface: light-dark(#ffffff, #2b312d);
-	--sunken: light-dark(#dbe8d5, #131614);
-	--line: light-dark(#c4d6bd, #4d5750);
+	/* Quiet, so that the board is the only loud thing. Things lie on the page without frames. */
+	--page: light-dark(#eef3ea, #141a16);
+	--surface: light-dark(#ffffff, #212a24);
+	--sunken: light-dark(#e2ebdc, #0e130f);
+	/* controls that aren't the main thing to press */
+	--soft: light-dark(#dbe7d5, #2f3b33);
+	--soft-hover: light-dark(#cbdcc3, #3a4940);
+	--line: light-dark(#d5e0ce, #36423a);
 	--ink: light-dark(#14291a, #f1f4ef);
-	--ink-soft: light-dark(#4b6350, #b4beb6);
+	--ink-soft: light-dark(#50664f, #a9b6ac);
 
-	/* the letter tiles, also used for buttons */
+	/* the letter tiles, also used for the main buttons */
 	--tile: #167b13;
 	--tile-edge: #0a4f0b;
-	/* the rack and the button that plays the word: neither green like the tiles, nor like the page */
-	--wood: light-dark(#dfbf8b, #6b5234);
-	--wood-edge: light-dark(#b8925a, #453320);
+	--wood: light-dark(#dfbf8b, #5f4a30);
+	--wood-edge: light-dark(#b8925a, #3d2e1d);
+	/* yellow is what waits for the player: the button that plays the word, games on turn */
 	--play: #ffc93c;
-	--play-edge: #b57f00;
+	--play-edge: #c98f0a;
+	--play-ink: #2b1f00;
 
 	/* whose turn, whose word */
 	--me: light-dark(#167b13, #5fc957);
@@ -46,7 +51,7 @@
 	--display: 'Eczar Variable', Georgia, serif;
 	--body: 'Commissioner Variable', system-ui, sans-serif;
 	--topbar: 56px;
-	--radius: 7px;
+	--radius: 10px;
 
 	accent-color: var(--tile);
 }
@@ -82,12 +87,12 @@ h3 {
 	text-wrap: balance;
 }
 h1 {
-	font-size: clamp(2rem, 1.4rem + 2.4vw, 3.25rem);
+	font-size: clamp(1.9rem, 1.5rem + 1.6vw, 2.75rem);
 	font-weight: 800;
 	letter-spacing: -0.01em;
 }
 h2 {
-	font-size: 1.4rem;
+	font-size: 1.3rem;
 }
 p {
 	margin: 0;
@@ -113,39 +118,39 @@ button:disabled {
 	outline-offset: 2px;
 }
 
-/* Buttons are made like the letter tiles: they have an edge and can be pressed. */
+/* Only what the page is about is made like a letter tile, the other buttons are flat. */
 .button {
-	--face: var(--surface);
-	--edge: var(--line);
+	--face: var(--soft);
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	gap: 0.5em;
-	min-height: 46px;
-	padding: 0.4em 1.1em;
-	border: 2px solid var(--edge);
+	min-height: 48px;
+	padding: 0.4em 1.2em;
+	border: 0;
 	border-radius: var(--radius);
 	background-color: var(--face);
-	box-shadow: 0 4px 0 var(--edge);
-	margin-bottom: 4px;
 	color: var(--ink);
 	font-weight: 600;
 	line-height: 1.2;
 	text-align: center;
 	text-decoration: none;
 	transition:
-		translate 0.08s,
-		box-shadow 0.08s;
+		background-color 0.12s,
+		scale 0.08s;
 }
 .button:hover:not(:disabled) {
-	--face: color-mix(in oklab, var(--surface), var(--tile) 9%);
+	--face: var(--soft-hover);
 }
 .button:active:not(:disabled) {
-	translate: 0 3px;
-	box-shadow: 0 1px 0 var(--edge);
+	scale: 0.98;
 }
 .button:disabled {
-	opacity: 0.5;
+	opacity: 0.45;
+}
+.button:is(.primary, .danger, .play) {
+	padding-bottom: calc(0.4em + 4px);
+	box-shadow: inset 0 -4px 0 var(--edge);
 }
 .button.primary {
 	--face: var(--tile);
@@ -160,6 +165,47 @@ button:disabled {
 	--edge: #7d1115;
 	color: #fff;
 }
+.button.play {
+	--face: var(--play);
+	--edge: var(--play-edge);
+	color: var(--play-ink);
+}
+
+/* a choice of one from a few */
+.segments {
+	display: flex;
+	padding: 3px;
+	border-radius: var(--radius);
+	background-color: var(--sunken);
+}
+.segments > * {
+	position: relative;
+	flex: 1;
+	padding: 0.35rem 0.8rem;
+	border: 0;
+	border-radius: 8px;
+	background: none;
+	color: var(--ink-soft);
+	font-weight: 600;
+	text-align: center;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.segments > :is([aria-pressed='true'], :has(:checked)) {
+	background-color: var(--surface);
+	color: var(--ink);
+	box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
+}
+.segments > :has(:focus-visible) {
+	outline: 3px solid var(--trial);
+}
+.segments input {
+	position: absolute;
+	inset: 0;
+	margin: 0;
+	opacity: 0;
+	cursor: pointer;
+}
 
 .field {
 	display: grid;
@@ -170,11 +216,17 @@ button:disabled {
 }
 .field input {
 	width: 100%;
-	min-height: 46px;
+	min-height: 48px;
 	padding: 0.4em 0.8em;
-	border: 2px solid var(--line);
+	border: 2px solid transparent;
 	border-radius: var(--radius);
 	background-color: var(--surface);
+	box-shadow: 0 0 0 1px var(--line);
+}
+.field input:focus {
+	border-color: var(--tile);
+	outline: none;
+	box-shadow: none;
 }
 .field .hint {
 	color: var(--ink-soft);

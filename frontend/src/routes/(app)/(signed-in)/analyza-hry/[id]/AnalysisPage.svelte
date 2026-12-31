@@ -29,11 +29,14 @@
 	let { game }: { game: Game } = $props();
 
 	const CHECKED = 8;
+	/** The player has stopped at a move after this many milliseconds. */
+	const STOP = 500;
 
 	const total = $derived(game.moves.length);
 	/** How many moves are on the board. The next one is being judged. The end is the overview. */
 	let position = $state(untrack(() => game.moves.length));
-	let deep = $state(false);
+	/** The position on the board is being analysed thoroughly. */
+	let refining = $state(false);
 	/** Best moves by the position. */
 	const quick = new SvelteMap<number, Candidate[]>();
 	const thorough = new SvelteMap<number, Candidate[]>();
@@ -44,9 +47,7 @@
 	/** With an empty bag even the quick search computes everything till the end. */
 	const endgame = $derived(100 - boardAfter(played).size <= 14);
 
-	const candidates = $derived(
-		thorough.get(position) ?? (deep && !endgame ? undefined : quick.get(position))
-	);
+	const candidates = $derived(thorough.get(position) ?? quick.get(position));
 	const next = $derived(game.moves[position]);
 	const shown = $derived(chosen ?? (next?.type === 'play' ? next : null));
 	const tiles: BoardTile[] = $derived([
@@ -88,7 +89,6 @@
 			values.length ? number(values.reduce((a, b) => a + b, 0) / values.length) : '–';
 		return {
 			best: `${judged.filter(({ loss }) => grade(loss) === 'best').length} z ${judged.length}`,
-			loss: average(judged.map(({ loss }) => loss)),
 			points: average(plays),
 			top: plays.length ? String(Math.max(...plays)) : '–'
 		};
@@ -98,7 +98,6 @@
 		return (
 			[
 				['best', 'nejlepších tahů'],
-				['loss', 'ztráta na tah'],
 				['points', 'bodů za slovo'],
 				['top', 'nejvíc za slovo']
 			] as const
@@ -182,21 +181,38 @@
 		return () => controller.abort();
 	});
 
-	// the deep one is slow, so only the position on the board
+	// the deep one is slow, so only a position where the player stops
 	$effect(() => {
 		const at = position;
-		if (!deep || endgame || untrack(() => thorough.has(at))) return;
+		if (!ready || checking || at === total || endgame || untrack(() => thorough.has(at))) return;
 		const controller = new AbortController();
-		api.analyse(game.id, at, true, controller.signal).then(
-			(found) => thorough.set(at, found),
-			(error) => {
-				if (controller.signal.aborted) return;
-				deep = false;
-				showToast(errorText(error), 'error');
+		const timer = setTimeout(async () => {
+			refining = true;
+			try {
+				const found = await api.analyse(game.id, at, true, controller.signal);
+				thorough.set(at, found);
+				// the same move stays on the board
+				if (chosen) chosen = found.find((move) => isSame(move, chosen!)) ?? null;
+			} catch {
+				// the quick one is still there
+			} finally {
+				if (!controller.signal.aborted) refining = false;
 			}
-		);
-		return () => controller.abort();
+		}, STOP);
+		return () => {
+			clearTimeout(timer);
+			controller.abort();
+			refining = false;
+		};
 	});
+
+	function isSame(a: Candidate, b: Candidate): boolean {
+		if (a.type === 'play') {
+			const places = [a.row === (b as typeof a).row, a.col === (b as typeof a).col];
+			return b.type === 'play' && a.word === b.word && places.every(Boolean);
+		}
+		return a.type === b.type && a.leave === b.leave;
+	}
 
 	async function playAgain() {
 		try {
@@ -257,7 +273,7 @@
 
 <Stage controlsHeight="60px">
 	{#snippet score()}
-		<Scoreboard {me} {opponent} />
+		<Scoreboard {me} {opponent} back="/seznam-her" />
 	{/snippet}
 
 	{#snippet board()}
@@ -277,11 +293,16 @@
 
 	{#snippet side()}
 		<div class="steps">
-			{@render step(0, 'Na začátek', 'first')}
 			{@render step(position - 1, 'Předchozí tah', 'previous')}
-			<p id="current-move">{position < total ? `Tah ${position + 1} z ${total}` : 'Konec hry'}</p>
+			<p>
+				<span id="current-move">
+					{position < total ? `Tah ${position + 1} z ${total}` : 'Konec hry'}
+				</span>
+				{#if position < total}
+					<button class="overview" onclick={() => go(total)}>Přehled hry</button>
+				{/if}
+			</p>
 			{@render step(position + 1, 'Další tah', 'next')}
-			{@render step(total, 'Na konec', 'last')}
 		</div>
 		<section class={['panel chart', { judging: next }]}>
 			<ScoreChart
@@ -297,7 +318,7 @@
 		</section>
 
 		{#if next}
-			<section class={['panel judgement', { mine: next.mine }]}>
+			<section class="panel judgement">
 				<div class="heading">
 					<h2>{next.mine ? 'Tvůj tah' : `Hraje ${playerName(game.opponent)}`}</h2>
 					{#if current}
@@ -325,16 +346,7 @@
 			<section class="best">
 				<div class="heading">
 					<h2>Co šlo zahrát</h2>
-					{#if !endgame}
-						<label title="Zkouší i odpovědi soupeře. Trvá to několik sekund.">
-							<input
-								type="checkbox"
-								bind:checked={() => deep || thorough.has(position), (checked) => (deep = checked)}
-								disabled={!deep && thorough.has(position)}
-								onchange={() => (chosen = null)}
-							/> důkladně
-						</label>
-					{/if}
+					{#if refining}<small class="loading">Zpřesňuji…</small>{/if}
 				</div>
 				{#if !candidates}
 					<p class="loading">Počítám…</p>
@@ -342,12 +354,12 @@
 					<p>Z těchto písmen nejde složit žádné slovo.</p>
 				{:else}
 					<div class="table panel">
-						<table>
+						<table class={{ simulated }}>
 							<thead>
 								<tr>
 									<th>Slovo</th>
 									<th class="number">Body</th>
-									<th>Zůstane</th>
+									<th class="leave">Zůstane</th>
 									{#if simulated}<th class="number">Výhra</th>{/if}
 									<th class="number" title={METHODS[candidates[0]!.method]}>
 										{endgame ? 'Do konce' : 'Celkem'}
@@ -477,25 +489,37 @@
 	}
 	.steps {
 		display: grid;
-		grid-template-columns: 52px 52px 1fr 52px 52px;
+		grid-template-columns: 64px 1fr 64px;
 		align-items: center;
 		gap: 8px;
 	}
 	.steps .button {
 		padding: 0;
 	}
+	.steps p {
+		display: grid;
+		justify-items: center;
+		line-height: 1.3;
+	}
 	#current-move {
-		font-weight: 600;
-		text-align: center;
+		font-weight: 700;
+	}
+	.overview {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--link);
+		font-size: 0.9rem;
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 	}
 
 	.panel {
-		border: 2px solid var(--line);
-		border-radius: var(--radius);
+		border-radius: 14px;
 		background-color: var(--surface);
 	}
 	.chart {
-		padding: 6px 8px;
+		padding: 10px;
 	}
 	h2 {
 		font-size: 1.2rem;
@@ -506,14 +530,9 @@
 		justify-content: space-between;
 	}
 	.judgement {
-		--player: var(--opponent);
-		border-top: 6px solid var(--player);
 		display: grid;
 		gap: 0.4rem;
 		padding: 0.7rem 0.8rem;
-	}
-	.judgement.mine {
-		--player: var(--tile);
 	}
 	.judgement p {
 		font-size: 0.95rem;
@@ -545,11 +564,10 @@
 		grid-template-columns: 4.6rem minmax(0, 1fr) auto;
 		align-items: baseline;
 		gap: 0.5rem;
-		padding: 0.25rem 0.6rem;
-		border: 2px solid var(--line);
-		border-left: 6px solid var(--color);
-		border-radius: 4px;
-		background: none;
+		padding: 0.4rem 0.7rem;
+		border: 2px solid transparent;
+		border-radius: 8px;
+		background-color: var(--sunken);
 		text-align: left;
 	}
 	.option.could {
@@ -732,6 +750,10 @@
 		font-weight: 600;
 	}
 	@media (max-width: 899px) {
+		/* the chance to win says more */
+		.simulated .leave {
+			display: none;
+		}
 		/* what is being judged is right below the board */
 		.judging {
 			order: 1;

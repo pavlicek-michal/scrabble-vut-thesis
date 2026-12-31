@@ -32,7 +32,6 @@
 <header>
 	<a class="logo" href="/" aria-label="Slovosled, hlavní stránka"><img src={logo} alt="" /></a>
 	<nav>
-		<a class="play" href="/" aria-current={current('/')}>Hrát</a>
 		{#if user?.email}
 			<a href="/seznam-her" aria-current={current('/seznam-her')}>Moje hry</a>
 		{/if}
@@ -48,7 +47,6 @@
 			{#if !server.reachable}<span class="offline">Nepřipojeno k serveru</span>{/if}
 		</span>
 		{#if server.reachable && !user?.email}
-			<a class="join" href="/registrace">Založit účet</a>
 			<a class="join" href="/prihlaseni">Přihlásit se</a>
 		{/if}
 	</div>
@@ -65,6 +63,12 @@
 		padding-inline: 20px;
 		background-color: var(--tile);
 		color: #fff;
+	}
+	/* a game on a phone has its score there, see Stage.svelte */
+	@media (max-width: 899px) and (max-aspect-ratio: 5/4), (max-width: 639px) {
+		:global(body:has(main.stage)) header {
+			display: none;
+		}
 	}
 	a {
 		display: flex;
@@ -141,10 +145,6 @@
 		}
 		.logo {
 			margin-left: 0;
-		}
-		/* the logo leads there too */
-		.play {
-			display: none;
 		}
 		.nickname span {
 			position: absolute;

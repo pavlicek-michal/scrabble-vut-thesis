@@ -33,7 +33,7 @@
 
 <svelte:window {onresize} />
 
-<main style:--controls={controlsHeight} style:--screen="{screen.height}px">
+<main class="stage" style:--controls={controlsHeight} style:--screen="{screen.height}px">
 	<div class="score">{@render score()}</div>
 	<div class="board">{@render board()}</div>
 	<div class="controls">{@render controls()}</div>
@@ -41,6 +41,12 @@
 </main>
 
 <style>
+	/* on a phone the score is the header, see also the header in (app)/+layout.svelte */
+	@media (max-width: 899px) and (max-aspect-ratio: 5/4), (max-width: 639px) {
+		:global(:root:has(main.stage)) {
+			--topbar: 0px;
+		}
+	}
 	main {
 		--free: calc(var(--screen) - var(--topbar) - 32px);
 		display: grid;
@@ -106,10 +112,19 @@
 			gap: 10px;
 			height: auto;
 			/* the letters and buttons have to fit below the board */
-			max-width: clamp(300px, var(--screen) - 280px, 620px);
+			max-width: clamp(300px, var(--screen) - 264px, 620px);
 			width: 100%;
 			margin-inline: auto;
-			padding: 8px 6px 32px;
+			padding: 0 6px 32px;
+		}
+		/* from edge to edge of the screen */
+		.score {
+			margin-inline: calc(50% - 50vw);
+			background-color: var(--tile);
+		}
+		.score > :global(*) {
+			max-width: 620px;
+			margin-inline: auto;
 		}
 		.controls {
 			height: auto;
@@ -123,8 +138,7 @@
 	@media (max-width: 480px) {
 		main {
 			gap: 6px;
-			max-width: clamp(300px, var(--screen) - 240px, 480px);
-			padding-top: 4px;
+			max-width: clamp(300px, var(--screen) - 232px, 480px);
 		}
 		.controls {
 			gap: 6px;

@@ -23,7 +23,7 @@
 	}
 </script>
 
-<AuthPage title="Přihlášení" submit="Přihlásit se" word="ZPĚT" bind:password onsubmit={login}>
+<AuthPage title="Přihlášení" submit="Přihlásit se" bind:password onsubmit={login}>
 	{#snippet fields()}
 		<div class="field">
 			<label for="email">E-mail</label>

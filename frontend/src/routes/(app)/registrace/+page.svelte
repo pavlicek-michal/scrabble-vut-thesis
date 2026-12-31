@@ -15,14 +15,7 @@
 	}
 </script>
 
-<AuthPage
-	title="Nový účet"
-	submit="Založit účet"
-	word="VÍTEJ"
-	newPassword
-	bind:password
-	onsubmit={register}
->
+<AuthPage title="Nový účet" submit="Založit účet" newPassword bind:password onsubmit={register}>
 	{#snippet fields()}
 		<div class="field">
 			<label for="nickname">Přezdívka</label>

@@ -66,18 +66,11 @@
 	</g>
 {/snippet}
 
-<div class="legend">
-	<span class="me"><i></i>{names[0]}</span>
-	<span class="them"><i></i>{names[1]}</span>
-	{#if mistakes.length}<span class="mistake"><i></i>velká ztráta</span>{/if}
-	{#if chances}
-		<div class="switch">
-			<button aria-pressed={!showChances} onclick={() => (showChances = false)}>Body</button>
-			<button aria-pressed={showChances} onclick={() => (showChances = true)}>
-				Šance na výhru
-			</button>
-		</div>
-	{/if}
+<div class="segments">
+	<button aria-pressed={!showChances} onclick={() => (showChances = false)}>Body</button>
+	<button aria-pressed={showChances} disabled={!chances} onclick={() => (showChances = true)}>
+		Šance na výhru
+	</button>
 </div>
 <div class="chart" bind:clientWidth={width}>
 	<!-- moves are also available in the list and by the arrow keys -->
@@ -104,7 +97,14 @@
 			{@render move(hovered, 'hovered')}
 		{/if}
 		{#each labels as height, who (who)}
-			<text x={width - RIGHT + 8} y={height} dominant-baseline="central">{final[who]}{unit}</text>
+			<text
+				class={who ? 'them' : 'me'}
+				x={width - RIGHT + 8}
+				y={height}
+				dominant-baseline="central"
+			>
+				{final[who]}{unit}
+			</text>
 		{/each}
 	</svg>
 	{#if hovered !== null && hovered >= 0 && hovered < total}
@@ -114,6 +114,10 @@
 			<span>{inPercent ? 'šance' : 'stav'} {values[hovered + 1]!.join(' : ')}{unit}</span>
 		</div>
 	{/if}
+</div>
+<div class="legend">
+	<span class="me"><i></i>{names[0]}</span>
+	<span class="them"><i></i>{names[1]}</span>
 </div>
 
 <style>
@@ -130,30 +134,12 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0 1rem;
-		font-size: 0.85rem;
-		font-weight: 600;
-	}
-	.switch {
-		display: flex;
-		margin-left: auto;
-	}
-	.switch button {
-		padding: 0 0.6em;
-		border: 1px solid var(--line);
-		background: none;
 		color: var(--ink-soft);
-		font: inherit;
+		font-size: 0.85rem;
 	}
-	.switch button:first-child {
-		border-radius: 4px 0 0 4px;
-	}
-	.switch button:last-child {
-		border-left: 0;
-		border-radius: 0 4px 4px 0;
-	}
-	.switch [aria-pressed='true'] {
-		background-color: var(--sunken);
-		color: var(--ink);
+	.segments {
+		margin-bottom: 10px;
+		font-size: 0.9rem;
 	}
 	i {
 		display: inline-block;
@@ -163,11 +149,6 @@
 		border-radius: 2px;
 		background-color: var(--color);
 		vertical-align: middle;
-	}
-	.mistake i {
-		width: 9px;
-		height: 9px;
-		border-radius: 50%;
 	}
 	.chart {
 		position: relative;
@@ -200,7 +181,7 @@
 		stroke-dasharray: 3 3;
 	}
 	text {
-		fill: var(--ink);
+		fill: var(--color);
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 	}
@@ -213,9 +194,9 @@
 		max-width: 200px;
 		padding: 0.3rem 0.6rem;
 		translate: -50% 10px;
-		border: 2px solid var(--line);
 		border-radius: var(--radius);
 		background-color: var(--surface);
+		box-shadow: 0 4px 20px rgb(0 0 0 / 0.25);
 		font-size: 0.85rem;
 		line-height: 1.35;
 		pointer-events: none;
