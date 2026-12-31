@@ -221,6 +221,19 @@ test('settings', async ({ browser }) => {
 	expect((await login('nove-heslo')).status()).toBe(200);
 });
 
+test('the weakest computer plays small words', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await startComputerGame(page, 'Nejlehčí');
+	for (let turn = 1; turn <= 3; turn++) {
+		await expect(page.getByRole('button', { name: 'Vynechat' })).toBeEnabled();
+		await pass(page);
+		await expect(history(page)).toHaveCount(2 * turn);
+	}
+	const { moves, opponent } = await state(page);
+	expect(moves.some((move) => !move.mine && move.type === 'play')).toBe(true);
+	expect(opponent.score).toBeLessThan(75);
+});
+
 test('a game against the computer', async ({ browser }) => {
 	const { page } = await signUp(browser);
 	await startComputerGame(page, 'Střední');

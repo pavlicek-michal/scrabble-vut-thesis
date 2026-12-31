@@ -3,7 +3,7 @@
 //!
 //!     cargo run --release -p mentat --bin duel -- dictionary/combined.dic static greedy 1000
 //!
-//! Strategies: greedy, static, deep and win (deep, but chooses by the chance to win). The last two
+//! Strategies: casual, greedy, static, deep and win (deep, but chooses by the chance to win). The last two
 //! can have a number of tries, like deep:200.
 
 use std::path::Path;
@@ -42,6 +42,7 @@ struct Record {
 fn parse(text: &str) -> Option<Player> {
     let (name, tries) = text.split_once(':').unwrap_or((text, "300"));
     let strategy = match name {
+        "casual" => Strategy::Casual,
         "greedy" => Strategy::Greedy,
         "static" => Strategy::Static,
         "deep" | "win" => Strategy::Deep,
@@ -152,7 +153,7 @@ fn main() -> std::io::Result<()> {
     let (Some(first), Some(second), Ok(games)) =
         (parse(first), parse(second), games.parse::<u64>())
     else {
-        eprintln!("strategies: greedy, static, deep, win, deep:TRIES, win:TRIES");
+        eprintln!("strategies: casual, greedy, static, deep, win, deep:TRIES, win:TRIES");
         std::process::exit(2);
     };
     let engine = Engine::load(Path::new(dictionary))?;

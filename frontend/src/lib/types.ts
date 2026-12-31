@@ -44,7 +44,7 @@ export type GameResult = {
 export type Game = {
 	id: string;
 	/** Strength of the computer, null in a game of two people. */
-	difficulty: 0 | 1 | 2 | null;
+	difficulty: Difficulty | null;
 	/** A game of friends without a time limit. */
 	untimed: boolean;
 	createdAt: number;
@@ -101,3 +101,6 @@ export type Candidate = (
 
 /** `available` says whether the server can send e-mails at all. */
 export type MailSettings = { available: boolean; enabled: boolean };
+
+/** From the weakest: 3, 0, 1, 2. */
+export type Difficulty = 0 | 1 | 2 | 3;

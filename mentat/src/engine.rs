@@ -1,6 +1,7 @@
 //! Entry point of the engine: loads the dictionary and finds the best moves in a position.
 
 use std::io;
+use std::ops::Range;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -12,6 +13,7 @@ use crate::lexicon::Lexicon;
 use crate::moves::{self, Move};
 use crate::outlook::Outlook;
 use crate::rack::{RACK_SIZE, Rack};
+use crate::rng::Rng;
 use crate::simulate::Simulation;
 use crate::state::{self, Action};
 
@@ -20,10 +22,16 @@ const SIMULATED_WORDS: usize = 24;
 const SIMULATED_EXCHANGES: usize = 4;
 /// In the endgame values of moves worse than this are only estimated.
 const ENDGAME_MARGIN: i32 = 12;
+/// A casual player is content with a word for this many points, different every turn.
+const CASUAL_POINTS: Range<usize> = 5..18;
+/// Letters that a casual player lays at most, if there is such a word.
+const CASUAL_LETTERS: u8 = 4;
 
 /// How much effort the engine puts into choosing a move.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Strategy {
+    /// A short word for a few points, like somebody who plays now and then.
+    Casual,
     /// The highest scoring move.
     Greedy,
     /// Points and the value of the letters left on the rack.
@@ -187,22 +195,36 @@ impl Engine {
             &leaves,
             &mut plays,
         );
-        if strategy == Strategy::Greedy {
-            plays
-                .iter_mut()
-                .for_each(|play| play.equity = f32::from(play.score));
+        match strategy {
+            Strategy::Casual => {
+                let target = casual_target(position);
+                for play in &mut plays {
+                    let joker = play.placed().any(|(_, tile)| tile & JOKER_FLAG != 0);
+                    let unlikely = u8::from(play.placed > CASUAL_LETTERS) + u8::from(joker);
+                    let distance = (f32::from(play.score) - target).abs();
+                    play.equity = -distance - 1000.0 * f32::from(unlikely);
+                }
+            }
+            Strategy::Greedy => {
+                for play in &mut plays {
+                    play.equity = f32::from(play.score);
+                }
+            }
+            Strategy::Static | Strategy::Deep => {}
         }
+        // the weaker ones only look for words
+        let words_only = matches!(strategy, Strategy::Casual | Strategy::Greedy);
         let mut found: Vec<(Action, f32)> = plays
             .into_iter()
             .map(|play| (Action::Play(play), play.equity))
             .collect();
-        if strategy != Strategy::Greedy {
+        if !words_only {
             found.extend(
                 state::exchanges(&table.rack, &leaves, table.bag)
                     .map(|(letters, value)| (Action::Exchange(letters), value)),
             );
         }
-        if table.bag == 0 && strategy != Strategy::Greedy {
+        if table.bag == 0 && !words_only {
             found.push((Action::Pass, -8.0 - 2.0 * table.rack.points() as f32));
         } else if found.is_empty() || matches!(played, Some(Choice::Pass)) {
             // giving up a turn can't be better than getting new letters
@@ -218,7 +240,7 @@ impl Engine {
                 .iter()
                 .map(|(action, value)| Candidate {
                     value: f64::from(*value),
-                    chance: (strategy != Strategy::Greedy)
+                    chance: (!words_only)
                         .then(|| self.chance_after(&table, action, position.lead, *value)),
                     ..candidate(&table, action, Method::Static)
                 })
@@ -387,6 +409,16 @@ fn choice(action: &Action) -> Choice {
     }
 }
 
+/// The same position always gives the same number.
+fn casual_target(position: &Position) -> f32 {
+    let letters = position.rack.chars().chain(position.unseen.chars());
+    let seed = letters.fold(0_u64, |seed, letter| {
+        seed.wrapping_mul(31).wrapping_add(u64::from(letter))
+    });
+    let Range { start, end } = CASUAL_POINTS;
+    (start + Rng::new(seed).below(end - start)) as f32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -420,6 +452,19 @@ mod tests {
     }
 
     const REST: &str = "AAAEEEIIOOUKLMNPRSTVDZČŘŽJBCHÍÁÉ";
+
+    #[test]
+    fn a_casual_player_is_modest() {
+        let position = position("PROST*K", REST, &[(7, 5, "KOLO")]);
+        let engine = engine();
+        let casual = &engine.find(&position, Strategy::Casual, EFFORT, None)[0];
+        let greedy = &engine.find(&position, Strategy::Greedy, EFFORT, None)[0];
+        assert!(casual.score < 20 && casual.score < greedy.score);
+        let Choice::Play(tiles) = &casual.choice else {
+            panic!("{casual:?}");
+        };
+        assert!(tiles.len() <= 4 && tiles.iter().all(|tile| !tile.joker));
+    }
 
     #[test]
     fn exchanges_hopeless_letters() {

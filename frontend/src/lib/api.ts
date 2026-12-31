@@ -1,5 +1,13 @@
 import { server } from './connection.svelte.ts';
-import type { Action, Candidate, Game, Invitation, MailSettings, User } from './types.ts';
+import type {
+	Action,
+	Candidate,
+	Difficulty,
+	Game,
+	Invitation,
+	MailSettings,
+	User
+} from './types.ts';
 
 type Fetch = typeof fetch;
 
@@ -123,7 +131,7 @@ export const api = {
 
 	games: (fetcher: Fetch) => request<Game[]>('/games', {}, fetcher),
 	game: (id: string, fetcher: Fetch) => request<Game>(`/games/${id}`, {}, fetcher),
-	startComputerGame: (difficulty: 0 | 1 | 2) => post<Game>('/games', { difficulty }),
+	startComputerGame: (difficulty: Difficulty) => post<Game>('/games', { difficulty }),
 	move: (id: string, action: Action) => post<Game>(`/games/${id}/moves`, action),
 	/** Which of the words aren't in the dictionary. */
 	unknownWords: (words: string[]) => post<string[]>('/words', { words }),

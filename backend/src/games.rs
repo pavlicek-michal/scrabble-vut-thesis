@@ -101,7 +101,7 @@ pub async fn create(
     user: User,
     Json(new): Json<NewGame>,
 ) -> Result<Json<GameView>, ApiError> {
-    if new.difficulty > 2 {
+    if new.difficulty > 3 {
         return Err(ApiError::BadRequest("bad_difficulty"));
     }
     let game = Game::new(
@@ -386,6 +386,8 @@ async fn play_computer(app: &AppState, id: &str) -> Result<(), ApiError> {
     let strategy = match game.difficulty {
         Some(0) => Strategy::Greedy,
         Some(2) => Strategy::Deep,
+        // added later, so it isn't the lowest number
+        Some(3) => Strategy::Casual,
         _ => Strategy::Static,
     };
     let action = match computer_action(app, game.clone(), strategy).await {

@@ -890,9 +890,14 @@ mod tests {
         };
         let mut compared = 0;
         // racks without any word can end a game early
-        for strategy in [Strategy::Greedy, Strategy::Static, Strategy::Deep]
-            .iter()
-            .cycle()
+        for strategy in [
+            Strategy::Casual,
+            Strategy::Greedy,
+            Strategy::Static,
+            Strategy::Deep,
+        ]
+        .iter()
+        .cycle()
         {
             let mut game = Game::new("g".into(), [None, None], Some(0));
             while game.end.is_none() {

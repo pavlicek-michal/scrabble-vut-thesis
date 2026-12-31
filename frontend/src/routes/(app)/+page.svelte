@@ -10,6 +10,7 @@
 	import { server } from '#lib/connection.svelte.ts';
 	import { LEVELS, playerName } from '#lib/text.ts';
 	import { showToast } from '#lib/toasts.svelte.ts';
+	import type { Difficulty } from '#lib/types.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -39,8 +40,8 @@
 		}
 	}
 
-	const playComputer = (difficulty: number) =>
-		start(async () => `/hra/${(await api.startComputerGame(difficulty as 0 | 1 | 2)).id}`);
+	const playComputer = (difficulty: Difficulty) =>
+		start(async () => `/hra/${(await api.startComputerGame(difficulty)).id}`);
 	const invite = () => start(async () => `/pozvanka/${(await api.invite()).code}`);
 </script>
 
@@ -82,8 +83,8 @@
 		<section>
 			<h2>Proti počítači</h2>
 			<div class="levels">
-				{#each LEVELS as level, difficulty (level.name)}
-					<button class="button level" {disabled} onclick={() => playComputer(difficulty)}>
+				{#each LEVELS as level (level.difficulty)}
+					<button class="button level" {disabled} onclick={() => playComputer(level.difficulty)}>
 						<b>{level.name}</b>
 						<span>{level.description}</span>
 					</button>
