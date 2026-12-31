@@ -98,6 +98,7 @@
 <style>
 	main {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr); /* never wider than the screen */
 		justify-items: center;
 		align-content: center;
 		gap: 1.1rem;

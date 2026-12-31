@@ -534,6 +534,38 @@ test('squares get big enough for a finger on a phone', async ({ browser }) => {
 	await expect(wholeBoard(page)).toHaveCount(0);
 });
 
+for (const width of [320, 375]) {
+	test(`no page scrolls sideways on a phone ${width} wide`, async ({ browser }) => {
+		const context = await browser.newContext({ ...PHONE, viewport: { width, height: 616 } });
+		const page = await context.newPage();
+		const check = async () => {
+			await expect(page.locator('main')).toBeVisible();
+			const real = await page.evaluate(() => document.documentElement.scrollWidth);
+			expect(real, page.url()).toBeLessThanOrEqual(width);
+		};
+		for (const path of ['/', '/registrace', '/prihlaseni']) {
+			await page.goto(path);
+			await check();
+		}
+		await page.goto('/');
+		await page.getByRole('button', { name: 'Pozvat kamaráda' }).tap();
+		await page.waitForURL('/pozvanka/*');
+		await check();
+		const link = page.url();
+		for (const path of ['/', '/nastaveni', '/seznam-her']) {
+			await page.goto(path);
+			await check();
+		}
+		const friend = await (await browser.newContext({ ...PHONE })).newPage();
+		await friend.setViewportSize({ width, height: 616 });
+		await friend.goto(link);
+		await expect(friend.getByRole('button', { name: 'Začít hru' })).toBeVisible();
+		expect(await friend.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+			width
+		);
+	});
+}
+
 test('the app can be installed', async ({ page, request }) => {
 	await page.goto('/');
 	const link = await page.locator('link[rel=manifest]').getAttribute('href');

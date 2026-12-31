@@ -151,4 +151,19 @@
 			height: 20px;
 		}
 	}
+	@media (max-width: 350px) {
+		header {
+			padding-inline: 4px;
+		}
+		a {
+			padding-inline: 0.35rem;
+			font-size: 0.84rem;
+		}
+		.logo {
+			padding-inline: 0.3rem;
+		}
+		.logo img {
+			height: 17px;
+		}
+	}
 </style>
