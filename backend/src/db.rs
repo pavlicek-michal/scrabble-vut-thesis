@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use mentat::engine::VERSION;
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use serde::Serialize;
@@ -95,11 +96,29 @@ const MIGRATIONS: &[&str] = &[
         expires_at INTEGER NOT NULL
     ) STRICT;
 ",
+    "
+    -- who still has to be told what happened, NULL once they were
+    ALTER TABLE games ADD COLUMN untold TEXT REFERENCES users (id) ON DELETE SET NULL;
+    ALTER TABLE games ADD COLUMN tellings INTEGER NOT NULL DEFAULT 0; -- failed attempts
+    ALTER TABLE games ADD COLUMN nudged INTEGER; -- number of moves at the reminder of a long wait
+    CREATE INDEX games_untold ON games (untold);
+
+    CREATE TABLE analyses (
+        game_id  TEXT NOT NULL REFERENCES games (id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        deep     INTEGER NOT NULL,
+        version  INTEGER NOT NULL, -- of the engine
+        moves    TEXT NOT NULL, -- JSON
+        PRIMARY KEY (game_id, position, deep)
+    ) STRICT, WITHOUT ROWID;
+",
 ];
 
 const DAY: i64 = 60 * 60 * 24;
 /// How long a link for a new password works.
 const RESET_SECONDS: i64 = 60 * 60;
+/// Attempts to deliver a notification, one in a minute.
+const TELLINGS: i64 = 30;
 const SESSION_SECONDS: i64 = 400 * DAY;
 
 #[derive(Clone, Debug, Serialize)]
@@ -653,6 +672,101 @@ impl Db {
         Ok(())
     }
 
+    /// Notes that the user should learn what happened in the game.
+    pub fn must_tell(&self, game_id: &str, user_id: &str) -> Result<()> {
+        self.lock().execute(
+            "UPDATE games SET untold = ?, tellings = 0 WHERE id = ?",
+            [user_id, game_id],
+        )?;
+        Ok(())
+    }
+
+    /// The user knows about the game, or another attempt to tell them failed.
+    pub fn told(&self, game_id: &str, user_id: &str, success: bool) -> Result<()> {
+        self.lock().execute(
+            "UPDATE games SET tellings = tellings + 1, untold = iif(?3, NULL, untold)
+             WHERE id = ?1 AND untold = ?2",
+            params![game_id, user_id, success],
+        )?;
+        Ok(())
+    }
+
+    /// Games and users who weren't told about the last change. The first attempt takes a while.
+    pub fn untold(&self, after: i64) -> Result<Vec<(String, String)>> {
+        self.lock()
+            .prepare(
+                "SELECT id, untold FROM games
+                 WHERE untold IS NOT NULL AND tellings < ? AND moved_at <= unixepoch() - ?",
+            )?
+            .query_map([TELLINGS, after], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect()
+    }
+
+    /// Friends who haven't played for so many seconds. Everybody is here once in a turn.
+    pub fn nudges(&self, after: i64) -> Result<Vec<(String, String)>> {
+        let mut connection = self.lock();
+        let tx = connection.transaction()?;
+        let found: Vec<(String, String, usize)> = tx
+            .prepare(
+                "SELECT id, iif(count % 2 = 0, player1_id, player2_id), count
+                 FROM (
+                     SELECT *, (SELECT count(*) FROM moves WHERE game_id = games.id) AS count
+                     FROM games
+                     WHERE end IS NULL AND untimed AND moved_at <= unixepoch() - ?
+                 )
+                 WHERE nudged IS NOT count",
+            )?
+            .query_map([after], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .collect::<Result<_>>()?;
+        for (id, _, count) in &found {
+            tx.execute(
+                "UPDATE games SET nudged = ? WHERE id = ?",
+                params![count, id],
+            )?;
+        }
+        tx.commit()?;
+        Ok(found.into_iter().map(|(id, user, _)| (id, user)).collect())
+    }
+
+    /// The number of games with other people where the user is on turn.
+    pub fn waiting_for(&self, user_id: &str) -> Result<usize> {
+        self.lock().query_row(
+            "SELECT count(*) FROM games
+             WHERE end IS NULL AND player2_id IS NOT NULL
+               AND ?1 = iif((SELECT count(*) FROM moves WHERE game_id = games.id) % 2 = 0,
+                            player1_id, player2_id)",
+            [user_id],
+            |row| row.get(0),
+        )
+    }
+
+    /// The saved analysis of a position as JSON, if it was made by this version of the engine.
+    pub fn analysis(&self, game_id: &str, position: usize, deep: bool) -> Result<Option<String>> {
+        self.lock()
+            .query_row(
+                "SELECT moves FROM analyses
+                 WHERE game_id = ? AND position = ? AND deep = ? AND version = ?",
+                params![game_id, position, deep, VERSION],
+                |row| row.get(0),
+            )
+            .optional()
+    }
+
+    pub fn save_analysis(
+        &self,
+        game_id: &str,
+        position: usize,
+        deep: bool,
+        moves: &str,
+    ) -> Result<()> {
+        self.lock().execute(
+            "INSERT OR REPLACE INTO analyses (game_id, position, deep, version, moves)
+             VALUES (?, ?, ?, ?, ?)",
+            params![game_id, position, deep, VERSION, moves],
+        )?;
+        Ok(())
+    }
+
     /// The game against a random opponent that the user hasn't finished yet.
     pub fn running_online_game(&self, user_id: &str) -> Result<Option<String>> {
         self.lock()
@@ -984,6 +1098,57 @@ mod tests {
         assert!(emails(0).is_empty());
         db.set_mail(&other.id, true).unwrap();
         assert_eq!(emails(0).len(), 1);
+    }
+
+    #[test]
+    fn lost_notifications_are_sent_again_and_long_waits_reminded_once() {
+        let (db, user) = db_with_user();
+        let friend = db.create_guest().unwrap();
+        let players = [user.id.clone(), friend.id.clone()];
+        let (game, _) = db.game_of_friends(players).unwrap();
+        let of_user = vec![(game.clone(), user.id.clone())];
+        assert!(db.untold(0).unwrap().is_empty());
+        db.must_tell(&game, &user.id).unwrap();
+        assert!(db.untold(60).unwrap().is_empty()); // the first attempt is still running
+        assert_eq!(db.untold(0).unwrap(), of_user);
+        db.told(&game, &user.id, false).unwrap();
+        assert_eq!(db.untold(0).unwrap(), of_user);
+        db.told(&game, &friend.id, true).unwrap(); // about an older move
+        assert_eq!(db.untold(0).unwrap(), of_user);
+        db.told(&game, &user.id, true).unwrap();
+        assert!(db.untold(0).unwrap().is_empty());
+        db.must_tell(&game, &user.id).unwrap();
+        for _ in 0..TELLINGS {
+            db.told(&game, &user.id, false).unwrap();
+        }
+        assert!(db.untold(0).unwrap().is_empty()); // it is hopeless
+
+        assert!(db.nudges(60).unwrap().is_empty());
+        assert_eq!(db.nudges(0).unwrap(), of_user);
+        assert!(db.nudges(0).unwrap().is_empty());
+        let waiting = |user: &User| db.waiting_for(&user.id).unwrap();
+        assert_eq!([waiting(&user), waiting(&friend)], [1, 0]);
+        db.update_game(&game, |g| g.apply(0, Action::Pass, |_| true))
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!([waiting(&user), waiting(&friend)], [0, 1]);
+        assert_eq!(db.nudges(0).unwrap(), [(game, friend.id)]);
+    }
+
+    #[test]
+    fn analyses_of_an_older_engine_are_forgotten() {
+        let (db, user) = db_with_user();
+        let game = Game::new("g".into(), [Some(user.id), None], Some(0));
+        db.insert_game(&game).unwrap();
+        db.save_analysis("g", 3, false, "[1]").unwrap();
+        assert_eq!(db.analysis("g", 3, true).unwrap(), None);
+        assert_eq!(db.analysis("g", 3, false).unwrap().unwrap(), "[1]");
+        let age = "UPDATE analyses SET version = version - 1";
+        db.lock().execute(age, []).unwrap();
+        assert_eq!(db.analysis("g", 3, false).unwrap(), None);
+        db.save_analysis("g", 3, false, "[2]").unwrap();
+        assert_eq!(db.analysis("g", 3, false).unwrap().unwrap(), "[2]");
     }
 
     #[test]

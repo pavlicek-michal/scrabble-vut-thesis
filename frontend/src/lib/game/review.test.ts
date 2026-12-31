@@ -1,17 +1,33 @@
 import { expect, it } from 'vitest';
 import type { Candidate, Game, Move } from '../types.ts';
-import { chances, explain, grade, review, scores } from './review.ts';
+import {
+	byHarm,
+	chanceLost,
+	chances,
+	explain,
+	grade,
+	review,
+	scores,
+	type Review
+} from './review.ts';
 
 function candidate(points: number, value: number, more: Partial<Candidate> = {}): Candidate {
 	const place = { word: 'AŽ', row: 7, col: 7, direction: 'horizontal', tiles: [] } as const;
-	const judged = { value, chance: null, method: 'static', leave: '', played: false } as const;
+	const judged = {
+		value,
+		chance: null,
+		error: 0,
+		method: 'static',
+		leave: '',
+		played: false
+	} as const;
 	return { type: 'play', ...place, tiles: [], points, ...judged, ...more } as Candidate;
 }
 
 it('compares the played move with the best one', () => {
 	const best = candidate(20, 30);
 	const played = candidate(20, 22.5, { played: true });
-	expect(review([best, played])).toEqual({ best, played, loss: 7.5 });
+	expect(review([best, played])).toEqual({ best, played, loss: 7.5, risk: 0 });
 	expect(review([played, best])?.loss).toBe(0);
 	const exchange = candidate(0, 3, { type: 'exchange', count: 2, letters: 'ČŘ', played: true });
 	expect(review([best, exchange])?.loss).toBe(27);
@@ -19,8 +35,39 @@ it('compares the played move with the best one', () => {
 	expect(review([])).toBeNull();
 });
 
+const judged = (loss: number, chances?: [number, number], method = 'simulation') => {
+	const [best, played] = chances ?? [null, null];
+	const more = { method, error: 0.5 } as Partial<Candidate>;
+	return review([
+		candidate(20, 20, { ...more, chance: best }),
+		candidate(20, 20 - loss, { ...more, chance: played, played: true })
+	])!;
+};
+
+it('does not take luck for a mistake', () => {
+	expect(judged(0.9).loss).toBe(0); // two standard errors
+	expect(judged(1.1).loss).toBeCloseTo(1.1);
+	expect(judged(0.9, [1, 1], 'static').loss).toBe(0);
+	expect(judged(0.9, [1, 1], 'exact').loss).toBeCloseTo(0.9);
+});
+
 it('grades the loss', () => {
-	expect([0, 3, 10, 40].map(grade)).toEqual(['best', 'good', 'weak', 'bad']);
+	expect([0, 3, 10, 40].map((loss) => grade(judged(loss)))).toEqual([
+		'best',
+		'good',
+		'weak',
+		'bad'
+	]);
+	// a few points that lost the game, and many that changed nothing
+	const lost = judged(3, [1, 0], 'exact');
+	const harmless = judged(30, [1, 1], 'exact');
+	expect([lost, harmless].map(grade)).toEqual(['bad', 'weak']);
+	expect([harmless, judged(10, [0.5, 0.4]), lost].toSorted(byHarm)[0]).toBe(lost);
+	expect([lost, harmless].map(chanceLost)).toEqual([
+		'výhra 100 → 0\u00a0%',
+		'na výsledku to nic nezměnilo'
+	]);
+	expect(chanceLost(judged(3, [1, 0], 'search') as Review)).toBe('výhra asi 100 → 0\u00a0%');
 });
 
 it('explains the difference', () => {

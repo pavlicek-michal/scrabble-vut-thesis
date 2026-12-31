@@ -20,8 +20,10 @@
 
 	/** Running games shown before "show all". Games with people are always there. */
 	const SHOWN = 3;
+	const games = $derived([...data.ended, ...data.running]);
 	const people = $derived(data.running.filter((game) => game.difficulty === null).length);
-	const shown = $derived(data.running.slice(0, Math.max(SHOWN, people)));
+	const shown = $derived(games.slice(0, data.ended.length + Math.max(SHOWN, people)));
+	const OUTCOMES = { won: 'Výhra', lost: 'Prohra', draw: 'Remíza' };
 	let starting = $state(false);
 	const signedIn = $derived(Boolean(data.user?.email));
 	const disabled = $derived(starting || !server.reachable);
@@ -50,7 +52,7 @@
 	const invite = () => start(async () => `/pozvanka/${(await api.invite()).code}`);
 </script>
 
-<main class={{ landing: !signedIn, busy: data.running.length }}>
+<main class={{ landing: !signedIn, busy: games.length }}>
 	{#if !server.reachable}
 		<p class="outage">Server teď není dostupný. Až se vrátí, tlačítka se sama zapnou.</p>
 	{/if}
@@ -62,7 +64,9 @@
 				Hraj s&nbsp;kamarády klidně jeden tah denně, nebo proti počítači. Po hře uvidíš, co šlo
 				zahrát líp.
 			</p>
-			<a class="button primary" href="/registrace">Založit účet</a>
+			{#if server.reachable}
+				<a class="button primary" href="/registrace">Založit účet</a>
+			{/if}
 			{#if data.user}
 				<p class="soft">Hry, které máš v tomhle prohlížeči rozehrané bez účtu, ti zůstanou.</p>
 			{/if}
@@ -72,7 +76,7 @@
 			Bakalářská práce <a href="https://michal-pavlicek.cz">Michala Pavlíčka</a>, VUT FIT v Brně.
 		</p>
 	{:else}
-		{#if data.running.length}
+		{#if games.length}
 			<section>
 				<h2>Rozehrané hry</h2>
 				<ul class="running">
@@ -84,14 +88,18 @@
 									<b>{playerName(game.opponent)}</b>
 									<span>{game.me.score} : {game.opponent.score}</span>
 								</span>
-								<span class={['turn', { mine: game.yourTurn }]}>
-									{game.yourTurn ? 'Jsi na tahu' : 'Hraje soupeř'}
-								</span>
+								{#if game.result}
+									<b class={game.result.outcome}>{OUTCOMES[game.result.outcome]}</b>
+								{:else}
+									<span class={['turn', { mine: game.yourTurn }]}>
+										{game.yourTurn ? 'Jsi na tahu' : 'Hraje soupeř'}
+									</span>
+								{/if}
 							</a>
 						</li>
 					{/each}
 				</ul>
-				{#if data.running.length > shown.length}
+				{#if games.length > shown.length}
 					<a href="/seznam-her">Všechny rozehrané ({data.running.length})</a>
 				{/if}
 			</section>
@@ -220,6 +228,12 @@
 	.turn {
 		color: var(--ink-soft);
 		font-size: 0.9rem;
+	}
+	.won {
+		color: var(--me);
+	}
+	.lost {
+		color: var(--bad);
 	}
 	.mine {
 		padding: 0.25rem 0.7rem;

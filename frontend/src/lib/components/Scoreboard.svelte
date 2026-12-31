@@ -5,15 +5,15 @@
 	import Icon from './Icon.svelte';
 
 	type Player = Side & { active: boolean; gain?: number | null; tag?: string };
+	/** `tag` says why a player is highlighted. */
 	type Props = {
 		me: Player;
 		opponent: Player;
-		/** Animates the second player while they are on turn. */
+		/** Animates the computer while it is on turn. */
 		thinking?: boolean;
 		/** Where the arrow on a phone leads. */
 		back?: string;
 	};
-	/** `tag` says why a player is highlighted. */
 	let { me, opponent, thinking = false, back }: Props = $props();
 </script>
 
@@ -23,8 +23,6 @@
 		<span class="note">
 			{#if side.active && thinking && id === 'opponent'}
 				<span class="dots" role="img" aria-label="přemýšlí"><i></i><i></i><i></i></span>
-			{:else if side.active && thinking}
-				na tahu
 			{:else}
 				{side.tag}
 				{side.gain ? `+${side.gain}` : ''}

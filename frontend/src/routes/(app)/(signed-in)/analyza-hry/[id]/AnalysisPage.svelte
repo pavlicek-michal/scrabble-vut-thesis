@@ -8,10 +8,12 @@
 	import Stage from '#lib/components/Stage.svelte';
 	import TileWord from '#lib/components/TileWord.svelte';
 	import {
+		byHarm,
 		chanceLost,
 		chances,
 		explain,
 		grade,
+		lossOf,
 		percent,
 		pointsOf,
 		review,
@@ -19,6 +21,8 @@
 		type Review
 	} from '#lib/game/review.ts';
 	import { rematch, rematchLabel } from '#lib/game/rematch.ts';
+	import { endSeen } from '#lib/game/session.svelte.ts';
+	import { isOffline } from '#lib/load.ts';
 	import { boardAfter, coordinates } from '#lib/game/rules.ts';
 	import { count, describeMove, moveName, playerName, points } from '#lib/text.ts';
 	import { showToast } from '#lib/toasts.svelte.ts';
@@ -31,6 +35,7 @@
 	const CHECKED = 8;
 	/** The player has stopped at a move after this many milliseconds. */
 	const STOP = 500;
+	const RETRY = 4000;
 
 	const total = $derived(game.moves.length);
 	/** How many moves are on the board. The next one is being judged. The end is the overview. */
@@ -57,7 +62,7 @@
 		)
 	]);
 	const startedByMe = $derived(game.moves[0]?.mine ?? true);
-	const myTurn = $derived((position % 2 === 0) === startedByMe);
+	const myTurn = $derived(next?.mine ?? (position % 2 === 0) === startedByMe);
 
 	const reviews: (Review | null)[] = $derived(
 		game.moves.map((_, index) => review(thorough.get(index) ?? quick.get(index) ?? []))
@@ -66,13 +71,15 @@
 	const current = $derived(next && candidates ? review(candidates) : null);
 	const ready = $derived(quick.size >= total);
 
-	/** The biggest losses of the player. */
+	/** The biggest mistakes of the player, the most harmful first. */
 	const losses = $derived(
 		reviews
 			.flatMap((review, index) =>
-				review && game.moves[index]!.mine && review.loss >= 6 ? [{ index, review }] : []
+				review && game.moves[index]!.mine && ['weak', 'bad'].includes(grade(review))
+					? [{ index, review }]
+					: []
 			)
-			.toSorted((a, b) => b.review.loss - a.review.loss)
+			.toSorted((a, b) => byHarm(a.review, b.review))
 	);
 	const moments = $derived(losses.slice(0, 4));
 	/** The quick analysis is sometimes wrong, so the moves that look worst are checked thoroughly. */
@@ -88,7 +95,7 @@
 		const average = (values: number[]) =>
 			values.length ? number(values.reduce((a, b) => a + b, 0) / values.length) : '–';
 		return {
-			best: `${judged.filter(({ loss }) => grade(loss) === 'best').length} z ${judged.length}`,
+			best: `${judged.filter((review) => grade(review) === 'best').length} z ${judged.length}`,
 			points: average(plays),
 			top: plays.length ? String(Math.max(...plays)) : '–'
 		};
@@ -110,7 +117,7 @@
 		ready
 			? chances(
 					game,
-					game.moves.map((_, index) => quick.get(index))
+					game.moves.map((_, index) => thorough.get(index) ?? quick.get(index))
 				)
 			: null
 	);
@@ -148,6 +155,19 @@
 	const me = $derived(side(true));
 	const opponent = $derived(side(false));
 
+	/** Waits as long as the server is away, for example while the phone is locked. */
+	async function analyse(at: number, deep: boolean, signal: AbortSignal): Promise<Candidate[]> {
+		for (;;) {
+			try {
+				return await api.analyse(game.id, at, deep, signal);
+			} catch (error) {
+				if (signal.aborted || !isOffline(error)) throw error;
+				await new Promise((resolve) => setTimeout(resolve, RETRY));
+				if (signal.aborted) throw error;
+			}
+		}
+	}
+
 	function go(to: number) {
 		position = Math.max(0, Math.min(total, to));
 		chosen = null;
@@ -160,18 +180,19 @@
 	}
 
 	// the quick analysis of the whole game, one position after another
+	onMount(() => endSeen(game.id));
 	onMount(() => {
 		const controller = new AbortController();
 		(async () => {
 			for (let i = 0; i < total; i++) {
-				if (!quick.has(i)) quick.set(i, await api.analyse(game.id, i, false, controller.signal));
+				if (!quick.has(i)) quick.set(i, await analyse(i, false, controller.signal));
 			}
 			checking = true;
 			const suspicious = losses.slice(0, CHECKED).map(({ index }) => index);
 			for (const i of suspicious) {
 				const exact = ['exact', 'search'].includes(quick.get(i)?.[0]?.method ?? '');
 				if (exact || thorough.has(i)) continue;
-				thorough.set(i, await api.analyse(game.id, i, true, controller.signal));
+				thorough.set(i, await analyse(i, true, controller.signal));
 			}
 			checking = false;
 		})().catch((error) => {
@@ -214,11 +235,16 @@
 		return a.type === b.type && a.leave === b.leave;
 	}
 
+	let starting = $state(false);
 	async function playAgain() {
+		if (starting) return;
+		starting = true;
 		try {
 			await goto(await rematch(game));
 		} catch (error) {
 			showToast(errorText(error), 'error');
+		} finally {
+			starting = false;
 		}
 	}
 
@@ -230,12 +256,6 @@
 	}
 
 	const GRADES = { best: 'nejlepší tah', good: 'dobrý tah', weak: 'slabší tah', bad: 'chyba' };
-	const METHODS = {
-		static: 'Body a cena písmen, která zůstanou',
-		simulation: 'Průměr mnoha náhodných pokračování',
-		exact: 'O kolik bodů víc než soupeř získá do konce hry, když oba zahrají nejlépe',
-		search: 'O kolik bodů víc než soupeř asi získá do konce hry'
-	};
 </script>
 
 <svelte:window {onkeydown} />
@@ -322,7 +342,7 @@
 				<div class="heading">
 					<h2>{next.mine ? 'Tvůj tah' : `Hraje ${playerName(game.opponent)}`}</h2>
 					{#if current}
-						<span class={['grade', grade(current.loss)]}>{GRADES[grade(current.loss)]}</span>
+						<span class={['grade', grade(current)]}>{GRADES[grade(current)]}</span>
 					{/if}
 				</div>
 				{@render option(
@@ -332,7 +352,7 @@
 					chosen === null,
 					() => (chosen = null)
 				)}
-				{#if current && grade(current.loss) !== 'best'}
+				{#if current && grade(current) !== 'best'}
 					{const { best } = $derived(current)}
 					{@render option('nejlepší', moveName(best), pointsOf(best), chosen === best, () => {
 						chosen = best;
@@ -361,13 +381,12 @@
 									<th class="number">Body</th>
 									<th class="leave">Zůstane</th>
 									{#if simulated}<th class="number">Výhra</th>{/if}
-									<th class="number" title={METHODS[candidates[0]!.method]}>
-										{endgame ? 'Do konce' : 'Celkem'}
-									</th>
+									<th class="number">Ztráta</th>
 								</tr>
 							</thead>
 							<tbody>
 								{#each candidates as move, index (index)}
+									{const loss = $derived(lossOf(candidates[0]!, move))}
 									<tr
 										class={{ chosen: chosen === move, played: move.played }}
 										onclick={() => (chosen = chosen === move ? null : move)}
@@ -385,7 +404,7 @@
 										<td class="number">{pointsOf(move)}</td>
 										<td class="leave">{move.leave.replaceAll('*', '★')}</td>
 										{#if simulated}<td class="number">{percent(move.chance ?? 0)}</td>{/if}
-										<td class="number">{endgame ? move.value : number(move.value)}</td>
+										<td class="number">{loss && (endgame ? loss : number(loss))}</td>
 									</tr>
 								{/each}
 							</tbody>
@@ -427,7 +446,7 @@
 									{moveName(review.best)}
 									{#if effect}<small class="effect">{effect}</small>{/if}
 								</span>
-								<span class={['loss', grade(review.loss)]}>
+								<span class={['loss', grade(review)]}>
 									<small>ztráta</small>
 									{number(review.loss)}
 								</span>
@@ -439,7 +458,7 @@
 
 			<div class="after">
 				<button class="button primary" onclick={() => go(0)}>Projít hru</button>
-				<button class="button" onclick={playAgain}>{rematchLabel(game)}</button>
+				<button class="button" onclick={playAgain} disabled={starting}>{rematchLabel(game)}</button>
 			</div>
 
 			<details class="panel">
@@ -452,9 +471,9 @@
 							{moveName(move)}
 						</span>
 						<span class="number">{move.type === 'play' ? move.points : ''}</span>
-						<span class={['loss', reviewed && grade(reviewed.loss)]}>
+						<span class={['loss', reviewed && grade(reviewed)]}>
 							{#if reviewed}
-								{#if grade(reviewed.loss) === 'best'}
+								{#if grade(reviewed) === 'best'}
 									<Icon name="check" /><span class="visually-hidden">nejlepší tah</span>
 								{:else}
 									<span><small>ztráta</small> {number(reviewed.loss)}</span>

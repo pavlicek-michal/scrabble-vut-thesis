@@ -110,6 +110,7 @@ fn router(state: AppState) -> Router {
         .route("/password/reset", post(auth::reset_password))
         .route("/games", get(games::list).post(games::create))
         .route("/games/{id}", get(games::get))
+        .route("/waiting", get(games::waiting))
         .route("/games/{id}/moves", post(games::make_move))
         .route("/games/{id}/hint", get(games::hint))
         .route("/games/{id}/rematch", post(games::rematch))

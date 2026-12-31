@@ -47,6 +47,8 @@ pub struct Outcome {
     pub points: f64,
     /// Chance to win from 0 to 1.
     pub chance: f64,
+    /// Standard error of the difference in points from the best candidate.
+    pub error: f64,
     pub tries: usize,
 }
 
@@ -188,6 +190,7 @@ fn outcome(results: &[(f32, f32)], best: &[(f32, f32)]) -> Outcome {
     Outcome {
         points: whole.0 - (shared.0 - own.0),
         chance: (whole.1 - (shared.1 - own.1)).clamp(0.0, 1.0),
+        error: difference(results, best).1,
         tries: results.len(),
     }
 }
@@ -197,13 +200,18 @@ fn mean(values: impl ExactSizeIterator<Item = f32>) -> f64 {
     values.map(f64::from).sum::<f64>() / count
 }
 
-/// Compares results of the same tries.
-fn is_worse(results: &[(f32, f32)], best: &[(f32, f32)]) -> bool {
-    let count = results.len() as f64;
+/// By how many points is the best one better in the same tries, and the standard error of that.
+fn difference(results: &[(f32, f32)], best: &[(f32, f32)]) -> (f64, f64) {
+    let count = results.len().min(best.len()).max(1) as f64;
     let differences = || best.iter().zip(results).map(|(a, b)| f64::from(a.0 - b.0));
     let mean = differences().sum::<f64>() / count;
     let variance = differences().map(|d| (d - mean).powi(2)).sum::<f64>() / (count - 1.0).max(1.0);
-    mean > CERTAINTY * (variance / count).sqrt()
+    (mean, (variance / count).sqrt())
+}
+
+fn is_worse(results: &[(f32, f32)], best: &[(f32, f32)]) -> bool {
+    let (mean, error) = difference(results, best);
+    mean > CERTAINTY * error
 }
 
 #[cfg(test)]
@@ -218,5 +226,16 @@ mod tests {
         assert!((left_out.points - 15.0).abs() < 1e-4);
         assert!((left_out.chance - 0.5).abs() < 1e-4);
         assert!((outcome(&best, &best).points - 25.0).abs() < 1e-4);
+        assert!(outcome(&best, &best).error < 1e-9);
+    }
+
+    #[test]
+    fn knows_how_sure_the_difference_is() {
+        let best = [(10.0, 0.5), (20.0, 0.5), (10.0, 0.5), (20.0, 0.5)];
+        let steady = best.map(|(points, chance)| (points - 3.0, chance));
+        assert!(outcome(&steady, &best).error < 1e-6);
+        let wild = [(20.0, 0.5), (10.0, 0.5), (4.0, 0.5), (14.0, 0.5)];
+        let (mean, error) = difference(&wild, &best);
+        assert!((mean - 3.0).abs() < 1e-6 && error > 4.0);
     }
 }

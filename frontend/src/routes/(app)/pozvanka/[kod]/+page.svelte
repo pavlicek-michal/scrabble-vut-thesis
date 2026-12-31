@@ -112,8 +112,13 @@
 		</div>
 	{:else if data.invitation.accepted}
 		<h1>Tuhle pozvánku už někdo přijal</h1>
-		<p>Jestli to byla tvoje hra, otevři ji ve stejném prohlížeči nebo se přihlas ke svému účtu.</p>
-		<a class="button" href="/">Hlavní stránka</a>
+		{#if data.user?.email}
+			<p>Popros o novou, jedna je vždycky jen pro jednoho.</p>
+			<a class="button" href="/">Hlavní stránka</a>
+		{:else}
+			<p>Hraješ ji ty? Přihlas se a hra se otevře.</p>
+			<a class="button primary" href={signIn(page.url.pathname)}>Přihlásit se</a>
+		{/if}
 	{:else}
 		<h1>
 			{#if spelled}

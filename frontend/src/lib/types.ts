@@ -88,6 +88,8 @@ export type Candidate = (
 	value: number;
 	/** Chance to win from 0 to 1. */
 	chance: number | null;
+	/** Standard error of the difference from the best value, in points. */
+	error: number;
 	/**
 	 * How the value was found: points and the price of the letters that stay, random continuations,
 	 * the best play till the end of the game, or the same without enough time to finish.

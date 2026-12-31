@@ -30,6 +30,28 @@ async function subscribe() {
 	status = 'on';
 }
 
+/** Shows on the icon of the installed app how many people wait for the player. */
+export async function refreshBadge() {
+	if (!('setAppBadge' in navigator)) return;
+	try {
+		await navigator.setAppBadge((await api.waiting()).count);
+	} catch {
+		// it isn't allowed or the server is away
+	}
+}
+
+/** Removes notifications about a game that the player is looking at. */
+export async function closeNotifications(gameId: string) {
+	if (!supported()) return;
+	try {
+		const registration = await navigator.serviceWorker.getRegistration();
+		const shown = await registration?.getNotifications({ tag: gameId });
+		shown?.forEach((notification) => notification.close());
+	} catch {
+		// they can stay
+	}
+}
+
 /** Notifications about turns when the app isn't open. */
 export const notifications = {
 	get status(): Status {
@@ -60,6 +82,7 @@ export const notifications = {
 
 	/** The next user of this browser must not get them. */
 	async leave() {
+		if ('clearAppBadge' in navigator) await navigator.clearAppBadge().catch(() => {});
 		if (supported()) {
 			const registration = await navigator.serviceWorker.getRegistration();
 			const subscription = await registration?.pushManager.getSubscription();

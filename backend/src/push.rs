@@ -58,6 +58,8 @@ pub struct Notification {
     pub url: String,
     /// A newer notification replaces the older one with the same tag.
     pub tag: String,
+    /// The number on the icon of the app: games where others wait for this player.
+    pub waiting: usize,
 }
 
 /// The identity of this server.

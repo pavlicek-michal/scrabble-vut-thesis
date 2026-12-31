@@ -17,6 +17,10 @@ use crate::rng::Rng;
 use crate::simulate::Simulation;
 use crate::state::{self, Action};
 
+/// Raise it whenever the engine or the dictionary starts giving other results: analyses that were
+/// saved with an older version are computed again.
+pub const VERSION: u32 = 1;
+
 /// Words and exchanges that are simulated.
 const SIMULATED_WORDS: usize = 24;
 const SIMULATED_EXCHANGES: usize = 4;
@@ -136,6 +140,8 @@ pub struct Candidate {
     pub value: f64,
     /// Chance to win from 0 to 1.
     pub chance: Option<f64>,
+    /// Standard error of the difference from the best value, zero if luck plays no part.
+    pub error: f64,
     pub method: Method,
     /// Letters that stay on the rack.
     pub leave: String,
@@ -347,6 +353,7 @@ impl Engine {
             .map(|(action, outcome)| Candidate {
                 value: outcome.points,
                 chance: Some(outcome.chance),
+                error: outcome.error,
                 ..candidate(&table, action, Method::Simulation)
             })
             .collect();
@@ -400,6 +407,7 @@ fn candidate(table: &Table, action: &Action, method: Method) -> Candidate {
         score,
         value: 0.0,
         chance: None,
+        error: 0.0,
         method,
         leave: leave.to_string(),
     }

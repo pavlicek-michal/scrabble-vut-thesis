@@ -332,7 +332,8 @@ impl Game {
     /// can know: letters of the opponent are mixed with those in the bag.
     pub fn position_after(&self, moves: usize) -> Position {
         let before = &self.moves[..moves];
-        let player = moves % 2;
+        // giving up is possible also on the opponent's turn
+        let player = self.moves.get(moves).map_or(moves % 2, |mv| mv.player);
         let board = self.board_after(moves);
         let rack = match self.moves.get(moves) {
             Some(mv) => mv.rack.clone(),

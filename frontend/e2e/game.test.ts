@@ -1063,6 +1063,13 @@ test('friends play without a time limit', async ({ browser }) => {
 	const stranger = await (await browser.newContext()).newPage();
 	await stranger.goto(link);
 	await expect(stranger.getByRole('heading')).toHaveText('Tuhle pozvánku už někdo přijal');
+	// the friend in another browser signs in and is back in the game
+	await stranger.getByRole('main').getByRole('link', { name: 'Přihlásit se' }).click();
+	await stranger.getByLabel('E-mail').fill(`${nickname}pritel@example.com`);
+	await stranger.getByLabel('Heslo').fill('test-heslo');
+	await stranger.getByRole('button', { name: 'Přihlásit se' }).click();
+	await stranger.waitForURL(`/hra/${game}`);
+	await stranger.close();
 
 	// waiting doesn't win
 	expect((await state(friend)).claimIn).toBeNull();
@@ -1088,6 +1095,114 @@ test('friends play without a time limit', async ({ browser }) => {
 		await expect(rackTiles(player)).toHaveCount(7);
 	}
 	expect(gameId(page)).toBe(gameId(friend));
+});
+
+/** Two friends in a game without a time limit. */
+async function friends(browser: Browser): Promise<[Page, Page]> {
+	const [{ page: first }, { page: second }] = [await signUp(browser), await signUp(browser)];
+	const { code } = await (await first.request.post('/api/invitations', { data: {} })).json();
+	const accepted = await second.request.post(`/api/invitations/${code}`, { data: {} });
+	const { gameId: id } = await accepted.json();
+	for (const player of [first, second]) {
+		await player.goto(`/hra/${id}`);
+		await expect(rackTiles(player)).toHaveCount(7);
+	}
+	return [first, second];
+}
+
+test('a game that ended without the player waits on the main page', async ({ browser }) => {
+	const [first, second] = await friends(browser);
+	const path = new URL(first.url()).pathname;
+	await second.goto('/');
+	await expect(second.locator('.running .turn')).toHaveText('Hraje soupeř');
+	await more(first, 'Vzdát hru');
+	await first.getByRole('dialog').getByRole('button', { name: 'Vzdát hru' }).click();
+	await expect(first.getByRole('dialog')).toContainText('Prohra');
+	await second.reload();
+	await second.locator('.running a', { hasText: 'Výhra' }).click();
+	await second.waitForURL(path);
+	const dialog = second.getByRole('dialog');
+	await expect(dialog).toContainText('Výhra!');
+
+	// a rematch that can't start says so where it can be seen, and can be tried again
+	await second.route('**/rematch', (route) => route.abort());
+	await dialog.getByRole('button', { name: 'Hrát znovu' }).click();
+	await expect(dialog.getByRole('alert')).toContainText('Nelze se připojit');
+	await second.unroute('**/rematch');
+	await expect(dialog.getByRole('button', { name: 'Hrát znovu' })).toBeEnabled();
+	await second.goto('/');
+	await expect(second.locator('.levels')).toBeVisible();
+	await expect(second.locator('.running')).toHaveCount(0);
+});
+
+test('a prepared word does not hide the move of the opponent', async ({ browser }) => {
+	const [first, second] = await friends(browser);
+	await expect(first.locator('.opponent .note')).toHaveText('');
+	await expect(second.locator('.opponent .note')).toHaveText('na tahu'); // no dots for people
+	await square(second, 0, 0).click();
+	await drag(second, rackTiles(second).first(), square(second, 0, 0));
+	if (await second.getByRole('dialog').isVisible()) {
+		await second.getByRole('dialog').getByRole('button', { name: 'A', exact: true }).click();
+	}
+	await expect(rackTiles(second)).toHaveCount(6);
+	await pass(first);
+	const status = second.locator('.status');
+	await expect(status).toContainText('Jsi na tahu.');
+	await second.reload();
+	await expect(rackTiles(second)).toHaveCount(6);
+	await expect(status).toContainText('Jsi na tahu.');
+	await second.keyboard.press('Escape');
+	await drag(second, rackTiles(second).nth(1), square(second, 0, 0));
+	await expect(status).not.toContainText('Jsi na tahu.');
+});
+
+test('without the server the app remembers who is playing', async ({ browser }) => {
+	const [first] = await friends(browser);
+	await first.goto('/');
+	await expect(first.locator('.running a')).toHaveCount(1);
+	await first.route('**/api/**', (route) => route.abort());
+	await first.reload();
+	await expect(first.getByText('Server teď není dostupný')).toBeVisible();
+	await expect(first.locator('.running a')).toHaveCount(1);
+	await expect(first.getByRole('link', { name: 'Založit účet' })).toHaveCount(0);
+	await first.getByRole('link', { name: 'Moje hry' }).click();
+	await expect(first.getByRole('button', { name: 'Zkusit znovu' })).toBeVisible();
+	await first.unroute('**/api/**');
+	await expect(first.getByRole('heading', { name: 'Moje hry' })).toBeVisible({ timeout: 15_000 });
+});
+
+test('a game of somebody who got signed out leads to signing in', async ({ browser }) => {
+	const [first] = await friends(browser);
+	const path = new URL(first.url()).pathname;
+	await first.context().clearCookies();
+	await first.evaluate(() => window.dispatchEvent(new Event('online')));
+	await first.waitForURL(`/prihlaseni?zpet=${encodeURIComponent(path)}`);
+});
+
+test('a finished analysis is ready at the next visit', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await startComputerGame(page, 'Nejlehčí');
+	await pass(page);
+	await expect(history(page)).toHaveCount(2);
+	const id = gameId(page);
+	await page.request.post(`/api/games/${id}/moves`, { data: { type: 'resign' } });
+	const analyse = async () => {
+		const start = Date.now();
+		const data = { moves: 0, deep: true };
+		const answer = await page.request.post(`/api/games/${id}/analysis`, { data });
+		return { text: await answer.text(), time: Date.now() - start };
+	};
+	const first = await analyse();
+	const second = await analyse();
+	expect(JSON.parse(first.text).length).toBeGreaterThan(0);
+	expect(second.text).toBe(first.text);
+	expect(second.time).toBeLessThan(300);
+	// a lost connection doesn't stop it
+	let lost = 0;
+	await page.route('**/analysis', (route) => (lost++ < 2 ? route.abort() : route.continue()));
+	await page.goto(`/analyza-hry/${id}`);
+	await expect(page.locator('.statistics')).not.toContainText('…', { timeout: 40_000 });
+	expect(lost).toBeGreaterThan(2);
 });
 
 test('an invitation opens the game for those who wait', async ({ browser }) => {

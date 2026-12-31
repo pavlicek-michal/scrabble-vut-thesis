@@ -7,21 +7,50 @@ export type Review = {
 	played: Candidate;
 	/** In the points of the evaluation. */
 	loss: number;
+	/** The part of the chance to win that the move lost, zero if it isn't known. */
+	risk: number;
 };
+
+/** The value of the letters that stay is only an estimate, less than this says nothing. */
+const ESTIMATE = 1;
+/** So many standard errors can be only luck in the simulation. */
+const LUCK = 2;
+
+/** By how many points is the move worse than the best one. Zero if the difference may be chance. */
+export function lossOf(best: Candidate, move: Candidate): number {
+	const loss = best.value - move.value;
+	const noise = { static: ESTIMATE, simulation: LUCK * move.error, exact: 0, search: 0 };
+	return loss <= noise[move.method] ? 0 : loss;
+}
 
 /** Null for moves that can't be compared: giving up, or an exchange of unknown letters. */
 export function review(candidates: Candidate[]): Review | null {
 	const best = candidates[0];
 	const played = candidates.find((candidate) => candidate.played);
-	return best && played ? { best, played, loss: Math.max(0, best.value - played.value) } : null;
+	if (!best || !played) return null;
+	const loss = lossOf(best, played);
+	const risk = loss && Math.max(0, (best.chance ?? 0) - (played.chance ?? 0));
+	return { best, played, loss, risk };
 }
 
 export type Grade = 'best' | 'good' | 'weak' | 'bad';
 
-export function grade(loss: number): Grade {
-	if (loss < 0.05) return 'best';
-	if (loss < 6) return 'good';
-	return loss < 15 ? 'weak' : 'bad';
+/** A smaller change of the chance to win doesn't matter. */
+const NOTHING = 0.02;
+
+/** What a move did to the result matters more than points. */
+export function grade({ loss, risk, played }: Review): Grade {
+	if (loss === 0) return 'best';
+	if (risk >= 0.15) return 'bad';
+	const harmless = played.chance !== null && risk < NOTHING;
+	if (loss >= 15 && !harmless) return 'bad';
+	return risk >= 0.05 || loss >= 6 ? 'weak' : 'good';
+}
+
+/** Orders moves from the most harmful one. */
+export function byHarm(a: Review, b: Review): number {
+	const harm = ({ loss, risk }: Review) => 100 * risk + loss / 10;
+	return harm(b) - harm(a);
 }
 
 export const pointsOf = (candidate: Candidate) =>
@@ -30,14 +59,15 @@ export const pointsOf = (candidate: Candidate) =>
 export const percent = (chance: number) => `${Math.round(100 * chance)}\u00a0%`;
 
 /** How the move changed the chance to win. Null if it isn't known. */
-export function chanceLost({ best, played }: Review): string | null {
+export function chanceLost({ best, played, risk }: Review): string | null {
 	if (best.chance === null || played.chance === null) return null;
-	if (best.chance - played.chance < 0.02) return 'na výsledku to nic nezměnilo';
-	return `výhra ${Math.round(100 * best.chance)} → ${percent(played.chance)}`;
+	if (risk < NOTHING) return 'na výsledku to nic nezměnilo';
+	const about = best.method === 'search' ? 'asi ' : '';
+	return `výhra ${about}${Math.round(100 * best.chance)} → ${percent(played.chance)}`;
 }
 
 /** What the best move would have brought instead of the played one. */
-export function explain({ best, played, loss }: Review): string {
+export function explain({ best, played, loss }: Omit<Review, 'risk'>): string {
 	if (best.method === 'exact' || best.method === 'search') {
 		const wins = (best.chance ?? 0) > (played.chance ?? 0);
 		const end = wins && best.chance === 1 ? ' a stačilo by to k výhře' : '';
@@ -46,7 +76,7 @@ export function explain({ best, played, loss }: Review): string {
 	}
 	if (best.method === 'simulation') {
 		const [possible, real] = [best.chance ?? 0, played.chance ?? 0];
-		return possible - real < 0.02
+		return possible - real < NOTHING
 			? `Šance na výhru je skoro stejná, ${percent(real)}.`
 			: `Šance na výhru by byla ${percent(possible)}, takhle je ${percent(real)}.`;
 	}

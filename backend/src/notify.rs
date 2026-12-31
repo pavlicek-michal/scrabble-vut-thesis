@@ -8,7 +8,7 @@ use tokio::task::spawn_blocking;
 
 use crate::AppState;
 use crate::db::{GameRecord, Reminder};
-use crate::game::{MoveKind, Player};
+use crate::game::{EndReason, MoveKind, Player};
 use crate::limits::MAILS;
 use crate::mail::Mailer;
 use crate::push::{Notification, PushError};
@@ -19,6 +19,10 @@ const ROUND: Duration = Duration::from_secs(60);
 /// A browser that has the game open confirms a new move at once. If it doesn't in this time, the
 /// phone is asleep or without a signal and only seems to be connected.
 const CONFIRMATION: Duration = Duration::from_secs(8);
+/// Seconds that belong to the first attempt to deliver a notification.
+const FIRST_ATTEMPT: i64 = 45;
+/// Seconds without a move of a friend before one reminder.
+const LONG_WAIT: i64 = 2 * 24 * 60 * 60;
 
 /// The address of the app for links and as a contact.
 pub fn public_url() -> String {
@@ -60,12 +64,15 @@ fn describe(record: &GameRecord, to: Player) -> Notification {
             Some(_) => "Prohra",
             None => "Remíza",
         };
+        let abandoned = matches!(&record.game.end, Some(end) if end.reason == EndReason::Abandoned);
         let resigned = matches!(
             record.game.moves.last().map(|last| &last.kind),
             Some(MoveKind::Resign)
         );
         let body = if resigned {
             format!("{opponent} vzdává hru.")
+        } else if abandoned {
+            format!("Dlouho nepřišel tah. Soupeř: {opponent}")
         } else {
             format!("Soupeř: {opponent}")
         };
@@ -85,6 +92,7 @@ fn describe(record: &GameRecord, to: Player) -> Notification {
         body,
         url: format!("/hra/{}", record.game.id),
         tag: record.game.id.clone(),
+        waiting: 0,
     }
 }
 
@@ -92,51 +100,109 @@ fn describe(record: &GameRecord, to: Player) -> Notification {
 pub fn announce(app: &AppState, game_id: &str, by: &str) {
     let (app, game_id, by) = (app.clone(), game_id.to_string(), by.to_string());
     spawn_blocking(move || {
-        if let Err(error) = push(&app, &game_id, &by) {
+        if let Err(error) = tell_opponent(&app, &game_id, &by) {
             tracing::error!("notification about {game_id}: {error:?}");
         }
     });
 }
 
-fn push(app: &AppState, game_id: &str, by: &str) -> anyhow::Result<()> {
+fn tell_opponent(app: &AppState, game_id: &str, by: &str) -> anyhow::Result<()> {
     let Some(record) = app.db.game(game_id)? else {
         return Ok(());
     };
     let Some(from) = record.game.player_of(by) else {
         return Ok(());
     };
-    let to = 1 - from;
-    let Some(user_id) = &record.game.players[to] else {
-        return Ok(()); // the computer
+    // there is nobody to tell when the opponent is the computer
+    if let Some(user_id) = &record.game.players[1 - from] {
+        // saved first, so that a restart or a lost connection only delays it
+        app.db.must_tell(game_id, user_id)?;
+        tell(app, &record, user_id)?;
+    }
+    Ok(())
+}
+
+/// Tells the user what happened in the game, unless they are looking at it.
+fn tell(app: &AppState, record: &GameRecord, user_id: &str) -> anyhow::Result<()> {
+    let game_id = &record.game.id;
+    let Some(player) = record.game.player_of(user_id) else {
+        return Ok(());
     };
     let moves = record.game.moves.len();
     let since = Instant::now();
     while app.live.is_watching(game_id, user_id) && since.elapsed() < CONFIRMATION {
         if app.live.has_seen(game_id, user_id, moves) {
-            return Ok(());
+            return Ok(app.db.told(game_id, user_id, true)?);
         }
         std::thread::sleep(Duration::from_millis(250));
     }
-    let message = describe(&record, to);
+    let delivered = send(app, user_id, describe(record, player))?;
+    Ok(app.db.told(game_id, user_id, delivered)?)
+}
+
+/// Returns false if it makes sense to try it again later.
+fn send(app: &AppState, user_id: &str, mut message: Notification) -> anyhow::Result<bool> {
+    message.waiting = app.db.waiting_for(user_id)?;
+    let (mut delivered, mut failed) = (false, false);
     for subscription in app.db.subscriptions(user_id)? {
         match app.vapid.send(&subscription, &message) {
-            Ok(()) => {}
+            Ok(()) => delivered = true,
             Err(PushError::Gone) => app.db.unsubscribe(&subscription.endpoint)?,
-            Err(PushError::Failed(error)) => tracing::warn!("a notification failed: {error:?}"),
+            Err(PushError::Failed(error)) => {
+                failed = true;
+                tracing::warn!("a notification failed: {error:?}");
+            }
+        }
+    }
+    Ok(delivered || !failed)
+}
+
+/// Notifications that couldn't be delivered.
+fn send_lost(app: &AppState) -> anyhow::Result<()> {
+    for (game_id, user_id) in app.db.untold(FIRST_ATTEMPT)? {
+        if let Some(record) = app.db.game(&game_id)? {
+            tell(app, &record, &user_id)?;
         }
     }
     Ok(())
 }
 
-/// Sends e-mails for as long as the server runs.
+/// Reminds friends of a game that has been waiting for them for a long time.
+fn nudge(app: &AppState) -> anyhow::Result<()> {
+    for (game_id, user_id) in app.db.nudges(LONG_WAIT)? {
+        let Some(record) = app.db.game(&game_id)? else {
+            continue;
+        };
+        let me = record.game.turn();
+        if record.game.end.is_some() || record.game.players[me].as_ref() != Some(&user_id) {
+            continue; // they have just played
+        }
+        let opponent = nickname(&record, 1 - me);
+        let message = Notification {
+            body: format!("{opponent} čeká na tvůj tah."),
+            ..describe(&record, me)
+        };
+        send(app, &user_id, message)?;
+    }
+    Ok(())
+}
+
+/// Sends reminders and what couldn't be delivered, for as long as the server runs.
 pub async fn remind(app: AppState) {
     let round = ROUND.min(Duration::from_secs(mail_after().unsigned_abs().max(1)));
     loop {
         tokio::time::sleep(round).await;
         let app = app.clone();
-        match spawn_blocking(move || send_mails(&app)).await {
-            Ok(Ok(())) => {}
-            Ok(Err(error)) => tracing::error!("reminders: {error:?}"),
+        match spawn_blocking(move || {
+            for task in [send_lost, nudge, send_mails] {
+                if let Err(error) = task(&app) {
+                    tracing::error!("reminders: {error:?}");
+                }
+            }
+        })
+        .await
+        {
+            Ok(()) => {}
             Err(error) => tracing::error!("reminders: {error}"),
         }
     }

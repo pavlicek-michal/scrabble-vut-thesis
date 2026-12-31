@@ -4,7 +4,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { api } from '#lib/api.ts';
 	import logo from '#lib/images/logo.svg';
-	import { notifications } from '#lib/notifications.svelte.ts';
+	import { notifications, refreshBadge } from '#lib/notifications.svelte.ts';
 	import { server } from '#lib/connection.svelte.ts';
 
 	let { children } = $props();
@@ -12,6 +12,15 @@
 	const signedIn = $derived(Boolean(page.data.user?.email));
 	$effect(() => {
 		if (signedIn) void notifications.refresh();
+	});
+
+	// the number on the icon of the app
+	$effect(() => {
+		if (!signedIn) return;
+		const refresh = () => void (document.hidden || refreshBadge());
+		refresh();
+		document.addEventListener('visibilitychange', refresh);
+		return () => document.removeEventListener('visibilitychange', refresh);
 	});
 
 	const user = $derived(page.data.user);
@@ -22,8 +31,8 @@
 		if (server.reachable) return;
 		const timer = setInterval(async () => {
 			await api.me(fetch).catch(() => null);
-			// a visitor who came during the outage may be signed in
-			if (server.reachable && !page.data.user) await refreshAll();
+			// the page was opened during the outage
+			if (server.reachable && page.data.stale) await refreshAll();
 		}, RETRY);
 		return () => clearInterval(timer);
 	});

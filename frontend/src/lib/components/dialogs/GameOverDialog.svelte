@@ -6,8 +6,16 @@
 	import Scoreboard from '../Scoreboard.svelte';
 	import Dialog from './Dialog.svelte';
 
-	type Props = { game: Game; result: GameResult; onrematch: () => void; onclose: () => void };
-	let { game, result, onrematch, onclose }: Props = $props();
+	type Props = {
+		game: Game;
+		result: GameResult;
+		/** Another game is being started. */
+		starting: boolean;
+		error: string | null;
+		onrematch: () => void;
+		onclose: () => void;
+	};
+	let { game, result, starting, error, onrematch, onclose }: Props = $props();
 
 	const TITLES = { won: 'Výhra!', lost: 'Prohra', draw: 'Remíza' };
 	const reason = $derived.by(() => {
@@ -39,11 +47,18 @@
 	{#if best}
 		<p>Tvoje nejlepší slovo: <b>{plainWord(best.word)}</b> za {points(best.points)}.</p>
 	{/if}
+	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	<div class="buttons">
-		<button class="button primary" onclick={onrematch}>
+		<button class="button primary" onclick={onrematch} disabled={starting}>
 			{rematchLabel(game)}
 		</button>
 		<button class="button" onclick={() => goto(`/analyza-hry/${game.id}`)}>Rozebrat hru</button>
 		<button class="button" onclick={onclose}>Prohlédnout desku</button>
 	</div>
 </Dialog>
+
+<style>
+	.error {
+		color: var(--error);
+	}
+</style>

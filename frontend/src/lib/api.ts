@@ -145,6 +145,8 @@ export const api = {
 
 	games: (fetcher: Fetch) => request<Game[]>('/games', {}, fetcher),
 	game: (id: string, fetcher: Fetch) => request<Game>(`/games/${id}`, {}, fetcher),
+	/** The number of games where other people wait for the user. */
+	waiting: () => request<{ count: number }>('/waiting'),
 	startComputerGame: (difficulty: Difficulty) => post<Game>('/games', { difficulty }),
 	/** `after` is the number of moves so far, so that a move sent twice is played once. */
 	move: (id: string, action: Action, after: number) =>

@@ -8,7 +8,8 @@ use axum::Json;
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
-use axum::response::Response;
+use axum::http::header::CONTENT_TYPE;
+use axum::response::{IntoResponse, Response};
 use mentat::engine::{self, Choice, Effort, Engine, Strategy};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Semaphore, broadcast, oneshot};
@@ -26,7 +27,7 @@ use crate::notify;
 use crate::tickets::Holder;
 use crate::view::GameView;
 
-const ANALYSIS_MOVES: usize = 100;
+const ANALYSIS_MOVES: usize = 30;
 /// Positions computed at the same time. They share the processor.
 const MAX_SEARCHES: usize = 2;
 /// The hard opponent and the thorough analysis answer in this time.
@@ -50,7 +51,7 @@ pub struct Live {
     /// Games where the computer is choosing its move.
     thinking: Mutex<HashSet<String>>,
     /// The player waiting for any opponent.
-    waiting: Mutex<Option<Waiting>>,
+    waiting: Mutex<Option<InQueue>>,
     searches: Arc<Semaphore>,
 }
 
@@ -63,7 +64,7 @@ struct Looking {
 }
 
 /// Gets the id of the game.
-type Waiting = (User, oneshot::Sender<String>);
+type InQueue = (User, oneshot::Sender<String>);
 
 impl Live {
     pub fn new() -> Self {
@@ -241,7 +242,19 @@ pub async fn claim(
         })?
         .ok_or(ApiError::NotFound)??;
     app.live.notify(&id);
+    notify::announce(&app, &id, &user.id);
     Ok(Json(view(&app, &user, &id)?))
+}
+
+#[derive(Serialize)]
+pub struct Waiting {
+    count: usize,
+}
+
+/// In how many games other people wait for the user, for the icon of the app.
+pub async fn waiting(State(app): State<AppState>, user: User) -> Result<Json<Waiting>, ApiError> {
+    let count = app.db.waiting_for(&user.id)?;
+    Ok(Json(Waiting { count }))
 }
 
 /// Starts another game of the same friends. Both of them get the same one.
@@ -527,6 +540,8 @@ pub struct Candidate {
     value: f64,
     /// Chance to win from 0 to 1, `None` when it wasn't computed.
     chance: Option<f64>,
+    /// Standard error of the difference from the best value.
+    error: f64,
     /// Which search produced `value`.
     method: Method,
     /// Letters that stay on the rack.
@@ -544,13 +559,15 @@ enum Method {
     Search,
 }
 
-/// The best moves in a position of a finished game.
+/// The best moves in a position of a finished game. They are saved: the next visit, also of the
+/// other player, gets them at once.
 pub async fn analyse(
     State(app): State<AppState>,
     user: User,
     Path(id): Path<String>,
     Json(request): Json<AnalysisRequest>,
-) -> Result<Json<Vec<Candidate>>, ApiError> {
+) -> Result<impl IntoResponse, ApiError> {
+    let as_json = |json: String| ([(CONTENT_TYPE, "application/json")], json);
     let (GameRecord { game, .. }, _) = find(&app, &user, &id)?;
     if game.end.is_none() {
         return Err(ApiError::Conflict("game_running")); // it would be cheating
@@ -558,9 +575,12 @@ pub async fn analyse(
     if request.moves > game.moves.len() {
         return Err(ApiError::BadRequest("no_such_move"));
     }
+    if let Some(saved) = app.db.analysis(&id, request.moves, request.deep)? {
+        return Ok(as_json(saved));
+    }
     let position = game.position_after(request.moves);
     if position.rack.is_empty() {
-        return Ok(Json(vec![]));
+        return Ok(as_json("[]".into()));
     }
     // with an empty bag the exact result is known right away
     let strategy = if request.deep || position.unseen.chars().count() <= RACK_SIZE {
@@ -583,10 +603,13 @@ pub async fn analyse(
                 .then(|| candidate(engine, &board, found, played))
                 .flatten()
         });
-        candidates.collect()
+        candidates.collect::<Vec<_>>()
     })
     .await?;
-    Ok(Json(found))
+    let json = serde_json::to_string(&found).map_err(|error| ApiError::Internal(error.into()))?;
+    app.db
+        .save_analysis(&id, request.moves, request.deep, &json)?;
+    Ok(as_json(json))
 }
 
 /// `None` for resigning and for exchanges where nobody knows the letters.
@@ -631,6 +654,7 @@ fn candidate(
         choice,
         value: found.value,
         chance: found.chance,
+        error: found.error,
         method: match found.method {
             engine::Method::Static => Method::Static,
             engine::Method::Simulation => Method::Simulation,

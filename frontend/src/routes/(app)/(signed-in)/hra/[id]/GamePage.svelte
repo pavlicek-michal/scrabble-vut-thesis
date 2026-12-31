@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import { ApiError, errorText } from '#lib/api.ts';
 	import Dialog from '#lib/components/dialogs/Dialog.svelte';
 	import ConfirmDialog from '#lib/components/dialogs/ConfirmDialog.svelte';
@@ -20,6 +20,7 @@
 	import { rematch, rematchLabel } from '#lib/game/rematch.ts';
 	import { GameSession, wasRunning } from '#lib/game/session.svelte.ts';
 	import { BoardZoom } from '#lib/game/zoom.svelte.ts';
+	import { closeNotifications, refreshBadge } from '#lib/notifications.svelte.ts';
 	import { playSound } from '#lib/sound.ts';
 	import { describeMove, playerName, points } from '#lib/text.ts';
 	import { showToast } from '#lib/toasts.svelte.ts';
@@ -56,6 +57,28 @@
 		const { cursor } = session;
 		if (cursor) untrack(() => zoom.follow(key(cursor.row, cursor.col)));
 	});
+	// what the notification said is on the screen now
+	$effect(() => {
+		void moveCount;
+		const close = () => void (document.hidden || closeNotifications(game.id));
+		close();
+		document.addEventListener('visibilitychange', close);
+		return () => document.removeEventListener('visibilitychange', close);
+	});
+	const waiting = $derived(online && session.game.yourTurn);
+	$effect(() => {
+		void waiting;
+		void refreshBadge();
+	});
+	$effect(() => {
+		if (!session.displaced) return;
+		session.displaced = false;
+		showToast('Soupeř položil slovo přes tvoje připravené políčko.');
+	});
+	// leads to the page for signing in and back
+	$effect(() => {
+		if (session.signedOut) void refreshAll();
+	});
 	$effect(() => session.checkWords());
 	$effect(() => session.save());
 
@@ -85,11 +108,20 @@
 		setTimeout(() => (wrong = false), 500);
 	}
 
+	let starting = $state(false);
+	/** Why another game couldn't start. */
+	let refused: string | null = $state(null);
 	async function playAgain() {
+		if (starting) return;
+		starting = true;
+		refused = null;
 		try {
 			await goto(await rematch(session.game));
 		} catch (error) {
-			showToast(errorText(error), 'error');
+			refused = errorText(error);
+			if (resultSeen) showToast(refused, 'error'); // the dialog is closed
+		} finally {
+			starting = false;
 		}
 	}
 
@@ -193,7 +225,10 @@
 			return { won: 'Výhra!', lost: 'Prohra.', draw: 'Remíza.' }[result.outcome];
 		}
 		if (!session.connected) return 'Spojení se přerušilo, obnovuji ho…';
-		if (session.sending) return 'Ověřuji slovo…';
+		if (session.sending) return session.sending === 'play' ? 'Ověřuji slovo…' : 'Odesílám…';
+		const news = last && !last.mine ? `${name}: ${describeMove(last)}. Jsi na tahu.` : null;
+		// a word prepared in advance mustn't hide what the opponent did
+		if (yourTurn && session.unread && session.laid.length && news) return news;
 		if (!yourTurn && session.laid.length && (wrongWords || session.attempt)) {
 			return wrongWords ?? `Připraveno za ${points(session.attempt!.points)}. Teď hraje ${name}.`;
 		}
@@ -210,7 +245,7 @@
 		if (zoom.zoomed && session.selected !== null) return 'Ťukni na políčko pro písmeno.';
 		if (zoom.zoomed && session.cursor) return 'Teď ťukej na písmena.';
 		if (advice?.moves === moves.length) return advice.text;
-		if (last && !last.mine) return `${name}: ${describeMove(last)}. Jsi na tahu.`;
+		if (news) return news;
 		return 'Začínáš. První slovo musí vést přes střed desky.';
 	});
 
@@ -252,14 +287,16 @@
 			me={{
 				...session.game.me,
 				active: session.game.yourTurn,
+				tag: session.game.yourTurn ? 'na tahu' : '',
 				gain: last?.mine && last.type === 'play' ? last.points : null
 			}}
 			opponent={{
 				...session.game.opponent,
 				active: !session.game.yourTurn && !session.game.result,
+				tag: !session.game.yourTurn && !session.game.result ? 'na tahu' : '',
 				gain: last && !last.mine && last.type === 'play' ? last.points : null
 			}}
-			thinking
+			thinking={!online}
 			back="/"
 		/>
 	{/snippet}
@@ -302,7 +339,7 @@
 		</div>
 		{#if session.game.result}
 			<div class="after">
-				<button class="button primary" onclick={playAgain}>
+				<button class="button primary" onclick={playAgain} disabled={starting}>
 					{rematchLabel(session.game)}
 				</button>
 				<a class="button" href="/analyza-hry/{session.game.id}">Rozebrat hru</a>
@@ -374,6 +411,8 @@
 	<GameOverDialog
 		game={session.game}
 		result={session.game.result}
+		{starting}
+		error={refused}
 		onrematch={playAgain}
 		onclose={() => (resultSeen = true)}
 	/>

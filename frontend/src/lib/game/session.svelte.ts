@@ -33,6 +33,15 @@ export function forgetTiles() {
 	}
 }
 
+/** The player knows how the game ended. */
+export function endSeen(gameId: string) {
+	try {
+		localStorage.removeItem(TILES + gameId);
+	} catch {
+		// nothing could be saved either
+	}
+}
+
 /** Was the game still running when it was last open on this device? */
 export function wasRunning(gameId: string): boolean {
 	try {
@@ -48,8 +57,14 @@ export type Cursor = { row: number; col: number; direction: Direction };
 export class GameSession {
 	game: Game = $state.raw(undefined!);
 	tiles: RackTile[] = $state.raw([]);
-	/** A move was sent and the server hasn't answered yet. */
-	sending = $state(false);
+	/** What was sent to the server, until it answers. */
+	sending: Action['type'] | 'claim' | null = $state(null);
+	/** The opponent's move that the player hasn't reacted to yet. */
+	unread = $state(false);
+	/** The opponent used a square where a letter was being tried out. */
+	displaced = $state(false);
+	/** The account was signed out, for example by a new password. */
+	signedOut = $state(false);
 	connected = $state(true);
 	/** Key of the board square under the dragged tile. */
 	hoveredSquare: number | null = $state(null);
@@ -105,6 +120,7 @@ export class GameSession {
 	constructor(game: Game, onmove: (move: Move) => void) {
 		this.game = game;
 		this.tiles = this.#restore() ?? [...game.rack].map(createTile);
+		this.unread = game.moves.at(-1)?.mine === false;
 		this.#onmove = onmove;
 	}
 
@@ -115,7 +131,7 @@ export class GameSession {
 	/** Remembers the order of the letters and what is laid, for when the app is opened again. */
 	save() {
 		try {
-			if (this.game.result) return localStorage.removeItem(this.#storageKey);
+			if (this.game.result) return endSeen(this.game.id);
 			const tiles = this.tiles.map(({ letter, chosen, square }) => ({ letter, chosen, square }));
 			localStorage.setItem(this.#storageKey, JSON.stringify(tiles));
 		} catch {
@@ -132,11 +148,9 @@ export class GameSession {
 			const letters = (text: Iterable<string>) => [...text].toSorted().join('');
 			if (letters(saved.map((tile) => tile.letter)) !== letters(this.game.rack)) return null;
 			return saved.map(({ letter, chosen, square }) => {
-				const fits =
-					square &&
-					!this.game.result &&
-					!this.board.has(key(square.row, square.col)) &&
-					(letter !== '*' || chosen);
+				const taken = square && this.board.has(key(square.row, square.col));
+				if (taken && !this.game.result) this.displaced = true;
+				const fits = square && !taken && !this.game.result && (letter !== '*' || chosen);
 				return { ...createTile(letter), ...(fits && { chosen, square }) };
 			});
 		} catch {
@@ -230,8 +244,10 @@ export class GameSession {
 		let socket: WebSocket;
 		try {
 			socket = await openSocket(`/games/${this.game.id}/live`);
-		} catch {
-			if (attempt === this.#latest) this.#reconnect();
+		} catch (error) {
+			if (attempt !== this.#latest) return;
+			if (error instanceof ApiError && error.status === 401) this.signedOut = true;
+			else this.#reconnect();
 			return;
 		}
 		if (!this.#watching || attempt !== this.#latest) return socket.close();
@@ -273,7 +289,7 @@ export class GameSession {
 		if (game.moves.length < known) return; // the answers came out of order
 		const news = game.moves.slice(known);
 		// the answer to a move can get lost, but here the move is
-		if (news.some((move) => move.mine)) this.sending = false;
+		if (news.some((move) => move.mine)) this.sending = null;
 
 		let tiles = this.tiles;
 		if (news.some((move) => move.mine && move.type === 'play')) {
@@ -282,29 +298,30 @@ export class GameSession {
 		this.game = game;
 		if (news.length) this.error = null;
 		if (game.result) this.cursor = this.selected = null;
+		if (news.length) this.unread = !news.at(-1)!.mine;
 		// the opponent may have used a square where a tile was being tried out
-		this.tiles = updateRack(tiles, game.rack).map((tile) =>
-			tile.square && (game.result || this.board.has(key(tile.square.row, tile.square.col)))
-				? { ...tile, square: null, chosen: null }
-				: tile
-		);
+		this.tiles = updateRack(tiles, game.rack).map((tile) => {
+			const taken = tile.square && this.board.has(key(tile.square.row, tile.square.col));
+			if (taken && !game.result) this.displaced = true;
+			return tile.square && (game.result || taken) ? { ...tile, square: null, chosen: null } : tile;
+		});
 		if (this.cursor && !this.isFree(this.cursor.row, this.cursor.col)) this.cursor = null;
 		news.filter((move) => !move.mine).forEach(this.#onmove);
 	}
 
 	/** Returns whether the server accepted the move. */
 	send(action: Action): Promise<boolean> {
-		return this.#request(() => api.move(this.game.id, action, this.game.moves.length));
+		return this.#request(action.type, () => api.move(this.game.id, action, this.game.moves.length));
 	}
 
 	/** Wins a game that the opponent left. */
 	claim(): Promise<boolean> {
-		return this.#request(() => api.claim(this.game.id));
+		return this.#request('claim', () => api.claim(this.game.id));
 	}
 
-	async #request(change: () => Promise<Game>): Promise<boolean> {
+	async #request(what: Action['type'] | 'claim', change: () => Promise<Game>): Promise<boolean> {
 		const known = this.game.moves.length;
-		this.sending = true;
+		this.sending = what;
 		this.error = null;
 		try {
 			this.#receive(await change());
@@ -319,7 +336,7 @@ export class GameSession {
 			playSound('wrong');
 			return false;
 		} finally {
-			this.sending = false;
+			this.sending = null;
 		}
 	}
 
@@ -368,6 +385,7 @@ export class GameSession {
 
 	takeBackAll() {
 		this.error = null;
+		this.unread = false;
 		this.tiles = this.tiles.map((tile) => ({ ...tile, square: null, chosen: null }));
 	}
 
@@ -466,6 +484,7 @@ export class GameSession {
 
 	#change(id: number, change: Partial<RackTile>) {
 		this.error = null;
+		this.unread = false;
 		this.tiles = this.tiles.map((tile) => (tile.id === id ? { ...tile, ...change } : tile));
 	}
 }
