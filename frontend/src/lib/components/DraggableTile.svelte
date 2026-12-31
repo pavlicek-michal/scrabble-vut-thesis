@@ -91,6 +91,7 @@
 	// a finger that rests above the board enlarges it, at the edge it moves it
 	$effect(() => {
 		if (!dragged || !touch) return;
+		zoom.locked = true;
 		let frame = requestAnimationFrame(function step(now) {
 			frame = requestAnimationFrame(step);
 			if (!pointer) return;
@@ -100,7 +101,15 @@
 			else zoom.in(x, y);
 			session.hoveredSquare = squareAt(pointer);
 		});
-		return () => cancelAnimationFrame(frame);
+		return () => {
+			zoom.locked = false;
+			cancelAnimationFrame(frame);
+		};
+	});
+
+	// the finger was the first of two that change the size of the board
+	$effect(() => {
+		if (zoom.pinching) stop();
 	});
 
 	function stop() {

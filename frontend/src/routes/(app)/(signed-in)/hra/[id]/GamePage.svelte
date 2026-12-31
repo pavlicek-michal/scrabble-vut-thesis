@@ -27,7 +27,7 @@
 	let { game }: { game: Game } = $props();
 
 	const session = untrack(() => new GameSession(game, onOpponentMove));
-	const zoom = new BoardZoom();
+	const zoom = new BoardZoom(removeCursor);
 	const online = $derived(session.game.difficulty === null);
 	const last = $derived(session.game.moves.at(-1));
 
@@ -130,6 +130,10 @@
 	/** The player has finished laying letters, so the cursor goes away too. */
 	function showWholeBoard() {
 		zoom.out();
+		removeCursor();
+	}
+
+	function removeCursor() {
 		session.cursor = session.selected = null;
 	}
 
@@ -381,7 +385,7 @@
 		}
 	}
 	.window {
-		touch-action: manipulation; /* two quick taps don't enlarge the page */
+		touch-action: pan-x pan-y; /* two fingers enlarge the board, not the page */
 	}
 	.window.zoomed {
 		overscroll-behavior: contain;

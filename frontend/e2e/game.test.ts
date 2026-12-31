@@ -524,6 +524,67 @@ test('the cursor can be removed on a phone', async ({ browser }) => {
 	await expect(cursor).toHaveCount(0);
 });
 
+/** Moves two fingers, which are on a horizontal line, from one distance to another. */
+async function pinch(page: Page, x: number, y: number, from: number, to: number) {
+	const touch = await page.context().newCDPSession(page);
+	const send = (type: string, distance: number) =>
+		touch.send('Input.dispatchTouchEvent', {
+			type: type as 'touchStart',
+			touchPoints: [
+				{ x: x - distance / 2, y, id: 0 },
+				{ x: x + distance / 2, y, id: 1 }
+			]
+		});
+	await touch.send('Input.dispatchTouchEvent', {
+		type: 'touchStart',
+		touchPoints: [{ x: x - from / 2, y, id: 0 }]
+	});
+	await send('touchStart', from);
+	for (let i = 1; i <= 8; i++) await send('touchMove', from + ((to - from) * i) / 8);
+	const during = (await square(page, 7, 5).boundingBox())!;
+	await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	return during;
+}
+
+test('two fingers change the size of the board on a phone', async ({ browser }) => {
+	const { page } = await signUp(browser, PHONE);
+	await dealUntil(page, (rack) => !rack.includes('*'));
+	const small = (await square(page, 7, 5).boundingBox())!;
+	const [x, y] = [small.x + small.width / 2, small.y + small.height / 2];
+	const during = await pinch(page, x, y, 60, 108);
+	const after = (await square(page, 7, 5).boundingBox())!;
+	expect(after.width / small.width).toBeCloseTo(1.8, 1);
+	// it stays between the fingers and nothing jumps when they are lifted
+	expect(Math.abs(after.x + after.width / 2 - x)).toBeLessThan(2);
+	expect(Math.abs(after.y + after.height / 2 - y)).toBeLessThan(2);
+	expect(Math.abs(after.x - during.x)).toBeLessThan(1.5);
+	expect(Math.abs(after.y - during.y)).toBeLessThan(1.5);
+	await expect(page.locator('.cursor')).toHaveCount(0); // it wasn't a tap
+	expect(await page.evaluate(() => visualViewport!.scale)).toBe(1);
+
+	// from there further, but not without end
+	await pinch(page, x, y, 40, 300);
+	const biggest = (await square(page, 7, 5).boundingBox())!.width;
+	expect(biggest).toBeGreaterThan(60);
+	expect(biggest).toBeLessThan(80);
+
+	// a finger on a laid letter doesn't take it back nor move it
+	await square(page, 7, 5).tap();
+	await rackTiles(page).first().tap();
+	await expect(square(page, 7, 5).locator('.letter')).toBeVisible();
+	await page.waitForTimeout(600);
+	const laid = (await square(page, 7, 5).boundingBox())!;
+	await pinch(page, laid.x + laid.width / 2 + 30, laid.y + laid.height / 2, 60, 40);
+	await expect(square(page, 7, 5).locator('.letter')).toBeVisible();
+	await expect(rackTiles(page)).toHaveCount(6);
+
+	await pinch(page, x, y, 250, 40);
+	await expect(wholeBoard(page)).toHaveCount(0);
+	await page.waitForTimeout(500);
+	expect((await square(page, 7, 5).boundingBox())!).toEqual(small);
+	await expect(page.locator('.cursor')).toHaveCount(0);
+});
+
 test('hiding the bars of a phone browser changes nothing', async ({ browser }) => {
 	const { page } = await signUp(browser, { ...PHONE, viewport: { width: 390, height: 600 } });
 	await startComputerGame(page, 'Lehký');
