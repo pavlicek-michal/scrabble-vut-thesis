@@ -506,6 +506,24 @@ for (const [name, holdFor] of [
 	});
 }
 
+test('the cursor can be removed on a phone', async ({ browser }) => {
+	const { page } = await signUp(browser, PHONE);
+	await startComputerGame(page, 'Lehký');
+	const cursor = page.locator('.cursor');
+	await square(page, 7, 7).tap();
+	await expect(page.locator('.cursor.horizontal')).toBeVisible();
+	await page.waitForTimeout(500);
+	await square(page, 7, 7).tap();
+	await expect(page.locator('.cursor.vertical')).toBeVisible();
+	await square(page, 7, 7).tap();
+	await expect(cursor).toHaveCount(0);
+	// or by returning to the whole board
+	await square(page, 7, 7).tap();
+	await expect(cursor).toBeVisible();
+	await wholeBoard(page).tap();
+	await expect(cursor).toHaveCount(0);
+});
+
 test('hiding the bars of a phone browser changes nothing', async ({ browser }) => {
 	const { page } = await signUp(browser, { ...PHONE, viewport: { width: 390, height: 600 } });
 	await startComputerGame(page, 'Lehký');

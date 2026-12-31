@@ -291,7 +291,10 @@ export class GameSession {
 		this.tiles = shuffle(this.tiles);
 	}
 
-	/** A free square was chosen: a selected tile goes there, otherwise typing starts there. */
+	/**
+	 * A free square was chosen: a selected tile goes there, otherwise typing starts there. Choosing
+	 * the same square again turns the cursor down and then removes it.
+	 */
 	chooseSquare(row: number, col: number): number | null {
 		if (!this.canLay || !this.isFree(row, col)) return null;
 		const { selected, cursor } = this;
@@ -299,8 +302,10 @@ export class GameSession {
 			this.lay(selected, row, col);
 			return selected;
 		}
-		if (cursor?.row === row && cursor.col === col) this.turnCursor();
-		else this.cursor = { row, col, direction: cursor?.direction ?? 'horizontal' };
+		if (cursor?.row === row && cursor.col === col) {
+			if (cursor.direction === 'horizontal') this.turnCursor();
+			else this.cursor = null;
+		} else this.cursor = { row, col, direction: cursor?.direction ?? 'horizontal' };
 		return null;
 	}
 

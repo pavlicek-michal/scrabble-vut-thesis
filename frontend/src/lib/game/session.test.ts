@@ -67,3 +67,13 @@ it('the cursor stays on the board', () => {
 	s.erase();
 	expect(s.cursor).toMatchObject({ row: 0, col: 14 });
 });
+
+it('choosing the same square turns the cursor and then removes it', () => {
+	const s = session('ABCDEFG');
+	s.chooseSquare(7, 7);
+	expect(s.cursor?.direction).toBe('horizontal');
+	s.chooseSquare(7, 7);
+	expect(s.cursor?.direction).toBe('vertical');
+	s.chooseSquare(7, 7);
+	expect(s.cursor).toBeNull();
+});

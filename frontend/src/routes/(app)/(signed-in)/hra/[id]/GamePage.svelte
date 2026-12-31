@@ -47,7 +47,7 @@
 	$effect(() => {
 		void moveCount;
 		untrack(() => {
-			if (!session.laid.length) zoom.out();
+			if (!session.laid.length && zoom.zoomed) showWholeBoard();
 		});
 	});
 	$effect(() => {
@@ -125,6 +125,12 @@
 		if (letter) session.chooseLetter(joker, letter);
 		else session.takeBack(joker);
 		joker = null;
+	}
+
+	/** The player has finished laying letters, so the cursor goes away too. */
+	function showWholeBoard() {
+		zoom.out();
+		session.cursor = session.selected = null;
 	}
 
 	function onsquare(row: number, col: number) {
@@ -284,7 +290,7 @@
 		<div class={['message', { zoomed: zoom.zoomed }]}>
 			<p class={['status', { error: session.error ?? wrongWords }]} role="status">{status}</p>
 			{#if zoom.zoomed}
-				<button class="whole" onclick={() => zoom.out()} aria-label="Ukázat celou desku">
+				<button class="whole" onclick={showWholeBoard} aria-label="Ukázat celou desku">
 					<Icon name="whole" />
 				</button>
 			{/if}
