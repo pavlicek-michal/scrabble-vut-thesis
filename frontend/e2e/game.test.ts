@@ -597,7 +597,7 @@ async function touchDrag(page: Page, from: Locator, to: Locator, holdFor = 0) {
 	const [a, b] = [(await from.boundingBox())!, (await to.boundingBox())!];
 	const at = (x: number, y: number) => ({ touchPoints: [{ x, y }] });
 	const [x, y] = [a.x + a.width / 2, a.y + a.height / 2];
-	const [toX, toY] = [b.x + b.width / 2, b.y + b.height / 2 + 46];
+	const [toX, toY] = [b.x + b.width / 2, b.y + b.height / 2 + 60];
 	await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', ...at(x, y) });
 	for (const part of [0.2, 0.5, 0.8, 1]) {
 		await touch.send('Input.dispatchTouchEvent', {
@@ -638,6 +638,73 @@ for (const [name, holdFor] of [
 		);
 	});
 }
+
+test('a tile above the board is seen on its square, not under the finger', async ({ browser }) => {
+	const { page } = await signUp(browser, PHONE);
+	await dealUntil(page, (rack) => !rack.includes('*'));
+	const touch = await page.context().newCDPSession(page);
+	const send = (type: 'touchStart' | 'touchMove', x: number, y: number) =>
+		touch.send('Input.dispatchTouchEvent', { type, touchPoints: [{ x, y }] });
+	const from = (await rackTiles(page).first().boundingBox())!;
+	const ghost = page.locator('[data-ghost]');
+	await send('touchStart', from.x + 20, from.y + 20);
+	// also in the last row, where the finger is close to the rack
+	for (const [row, col] of [
+		[14, 3],
+		[7, 7]
+	] as const) {
+		const box = (await square(page, row, col).boundingBox())!;
+		const finger = box.y + box.height / 2 + 60;
+		await send('touchMove', box.x + box.width / 2 - 3, finger);
+		await send('touchMove', box.x + box.width / 2 + 3, finger);
+		const seen = (await ghost.boundingBox())!;
+		expect(Math.abs(seen.x - box.x)).toBeLessThan(1);
+		expect(Math.abs(seen.y - box.y)).toBeLessThan(1);
+		expect(finger - seen.y - seen.height).toBeGreaterThan(30);
+	}
+	// and when the board gets bigger under it
+	await expect(wholeBoard(page)).toBeVisible();
+	await page.waitForTimeout(500);
+	const seen = (await ghost.boundingBox())!;
+	expect(seen.width).toBeGreaterThan(40);
+	await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	const laid = page.locator('[data-square]:has(.draggable)');
+	const box = (await laid.boundingBox())!;
+	expect(Math.abs(seen.x - box.x) + Math.abs(seen.y - box.y)).toBeLessThan(2);
+});
+
+test('a finger slides over the chart of a game', async ({ browser }) => {
+	const { page } = await signUp(browser, PHONE);
+	await startComputerGame(page, 'Nejlehčí');
+	await pass(page);
+	await expect(history(page)).toHaveCount(2);
+	await page.request.post(`/api/games/${gameId(page)}/moves`, { data: { type: 'resign' } });
+	await page.goto(`/analyza-hry/${gameId(page)}`);
+	const chart = page.locator('.chart svg');
+	await chart.scrollIntoViewIfNeeded();
+	const box = (await chart.boundingBox())!;
+	const touch = await page.context().newCDPSession(page);
+	const send = (type: 'touchStart' | 'touchMove', part: number) =>
+		touch.send('Input.dispatchTouchEvent', {
+			type,
+			touchPoints: [{ x: box.x + box.width * part, y: box.y + box.height / 2 }]
+		});
+	const tip = page.locator('.tip');
+	await send('touchStart', 0.1);
+	for (const part of [0.2, 0.35, 0.5]) await send('touchMove', part);
+	// above the finger
+	const seen = (await tip.boundingBox())!;
+	expect(seen.y + seen.height).toBeLessThanOrEqual(box.y);
+	expect(seen.x).toBeGreaterThanOrEqual(0);
+	expect(seen.x + seen.width).toBeLessThanOrEqual(390);
+	await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	// it stays there to be read, nothing else moves
+	await expect(tip).toBeVisible();
+	expect((await chart.boundingBox())!).toEqual(box);
+	await tip.getByRole('button', { name: 'Zobrazit tah' }).tap();
+	await expect(page.locator('#current-move')).toHaveText('Tah 2 z 3');
+	await expect(tip).toHaveCount(0);
+});
 
 test('the cursor can be removed on a phone', async ({ browser }) => {
 	const { page } = await signUp(browser, PHONE);

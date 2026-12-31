@@ -50,6 +50,32 @@
 		return [me + up + shift, them - up + shift];
 	});
 
+	/** A finger slides over the chart. Unlike a mouse it makes no click after that. */
+	let sliding = false;
+	/** The finger was lifted, the tooltip stays to be read. */
+	let kept = $state(false);
+	let chart: HTMLElement | undefined;
+	const TIP = 240;
+
+	function pointermove(event: PointerEvent) {
+		if (!total) return;
+		if (event.type === 'pointerdown') leave();
+		const move = moveAt(event);
+		sliding ||= event.pointerType !== 'mouse' && hovered !== null && move !== hovered;
+		hovered = move;
+	}
+
+	function pointerup(event: PointerEvent) {
+		if (event.pointerType === 'mouse') return;
+		if (sliding) kept = true;
+		else leave();
+	}
+
+	function leave() {
+		hovered = null;
+		sliding = kept = false;
+	}
+
 	/** The move whose result is the closest to the pointer. */
 	function moveAt(event: PointerEvent | MouseEvent): number {
 		const box = (event.currentTarget as Element).getBoundingClientRect();
@@ -57,6 +83,12 @@
 		return Math.min(total - 1, Math.max(0, Math.round(part * total) - 1));
 	}
 </script>
+
+<svelte:window
+	onpointerdown={(event) => {
+		if (!chart?.contains(event.target as Node)) leave();
+	}}
+/>
 
 {#snippet move(index: number, kind: string)}
 	{const who = $derived(mine[index] ? 0 : 1)}
@@ -72,7 +104,7 @@
 		Šance na výhru
 	</button>
 </div>
-<div class="chart" bind:clientWidth={width}>
+<div class="chart" bind:this={chart} bind:clientWidth={width}>
 	<!-- moves are also available in the list and by the arrow keys -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<svg
@@ -82,8 +114,11 @@
 		aria-label="{inPercent
 			? 'Šance na výhru'
 			: 'Body'} během hry, na konci {names[0]} {final[0]}{unit}, {names[1]} {final[1]}{unit}"
-		onpointermove={(event) => (hovered = moveAt(event))}
-		onpointerleave={() => (hovered = null)}
+		onpointerdown={pointermove}
+		onpointermove={pointermove}
+		onpointerup={pointerup}
+		onpointercancel={leave}
+		onpointerleave={(event) => event.pointerType === 'mouse' && leave()}
 		onclick={(event) => total && onselect(moveAt(event))}
 	>
 		{#if inPercent}<line class="half" x1={LEFT} x2={width - RIGHT} y1={y(50)} y2={y(50)} />{/if}
@@ -108,10 +143,25 @@
 		{/each}
 	</svg>
 	{#if hovered !== null && hovered >= 0 && hovered < total}
-		<div class="tip" style:left="{Math.min(Math.max(x(hovered + 1), 100), width - 100)}px">
+		<div
+			class="tip"
+			style:left="{Math.min(Math.max(x(hovered + 1), TIP / 2), width - TIP / 2)}px"
+			style:max-width="{TIP}px"
+		>
 			<span class={mine[hovered] ? 'me' : 'them'}><i></i>{names[mine[hovered] ? 0 : 1]}</span>
 			<b>{describe(hovered)}</b>
 			<span>{inPercent ? 'šance' : 'stav'} {values[hovered + 1]!.join(' : ')}{unit}</span>
+			{#if kept}
+				<button
+					onclick={() => {
+						const move = hovered!;
+						leave();
+						onselect(move);
+					}}
+				>
+					Zobrazit tah
+				</button>
+			{/if}
 		</div>
 	{/if}
 </div>
@@ -187,18 +237,26 @@
 	}
 	.tip {
 		position: absolute;
-		top: 100%;
+		bottom: 100%; /* below it would be under the finger */
 		z-index: 3;
 		display: grid;
 		width: max-content;
-		max-width: 200px;
-		padding: 0.3rem 0.6rem;
-		translate: -50% 10px;
+		padding: 0.4rem 0.75rem;
+		translate: -50% -6px;
 		border-radius: var(--radius);
 		background-color: var(--surface);
 		box-shadow: 0 4px 20px rgb(0 0 0 / 0.25);
-		font-size: 0.85rem;
+		font-size: 0.95rem;
 		line-height: 1.35;
 		pointer-events: none;
+	}
+	.tip button {
+		min-height: 40px;
+		margin-top: 0.3rem;
+		border: 0;
+		border-radius: var(--radius);
+		background-color: var(--soft);
+		font-weight: 600;
+		pointer-events: auto;
 	}
 </style>

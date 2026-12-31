@@ -20,8 +20,11 @@
 
 	/** A shorter move is a tap. */
 	const MIN_DRAG = 6;
-	/** A finger would cover the square, so the tile is held above it. */
-	const LIFT = 46;
+	/** A finger would cover the square, so the tile is held above it. More than this and the finger
+	 *  would be on the rack when the tile is on the last row. */
+	const LIFT = 60;
+	/** A tile held by a finger is at least this big. */
+	const HELD = 46;
 	/** The board gets bigger under a tile held still for this many milliseconds. */
 	const HOLD = 220;
 	const STILL = 8;
@@ -35,6 +38,21 @@
 	let dragged = $state(false);
 	let touch = $state(false);
 	const lift = $derived(touch ? LIFT : 0);
+	/** Where the tile would be laid. Under a finger it is seen right there, not just around. */
+	let target: { x: number; y: number; size: number } | null = $state.raw(null);
+	const seen = $derived(target ?? ghost);
+
+	function findTarget() {
+		const square = session.hoveredSquare;
+		target = null;
+		if (!touch || square === null || !session.canLay) return;
+		const row = Math.floor(square / BOARD_SIZE);
+		const col = square % BOARD_SIZE;
+		const own = tile.square?.row === row && tile.square.col === col;
+		if (!own && !session.isFree(row, col)) return;
+		const box = document.querySelector(`[data-square="${square}"]`)?.getBoundingClientRect();
+		if (box) target = { x: box.x, y: box.y, size: box.width };
+	}
 
 	/** The square under the tile. The dragged tile itself is transparent for it. */
 	function squareAt(event: { clientX: number; clientY: number }): number | null {
@@ -65,7 +83,7 @@
 		start = { x: event.clientX, y: event.clientY };
 		touch = event.pointerType === 'touch';
 		const box = event.currentTarget.getBoundingClientRect();
-		const size = touch ? Math.max(box.width, LIFT) : box.width;
+		const size = touch ? Math.max(box.width, HELD) : box.width;
 		// a finger holds the middle of the tile, so that it is clear where it points
 		grabbed = touch
 			? { x: size / 2, y: size / 2 + LIFT }
@@ -82,6 +100,7 @@
 		pointer = { clientX: x, clientY: y };
 		if (Math.hypot(x - held.x, y - held.y) > STILL) held = { x, y, since: event.timeStamp };
 		session.hoveredSquare = squareAt(event);
+		findTarget();
 		const to = session.hoveredSquare === null ? placeAt(event) : null;
 		if (to !== (session.sorting?.to ?? null)) {
 			session.sorting = to === null ? null : { id: tile.id, to };
@@ -100,6 +119,7 @@
 			else if (now - held.since < HOLD || session.hoveredSquare === null) return;
 			else zoom.in(x, y);
 			session.hoveredSquare = squareAt(pointer);
+			findTarget();
 		});
 		return () => {
 			zoom.locked = false;
@@ -116,6 +136,7 @@
 		start = null;
 		dragged = false;
 		pointer = null;
+		target = null;
 		session.hoveredSquare = null;
 		session.sorting = null;
 	}
@@ -180,10 +201,10 @@
 {#if dragged}
 	<!-- outside of the board, which would cut it off -->
 	<div
-		class="ghost"
+		class={['ghost', { aimed: target }]}
 		data-ghost={tile.id}
-		style:translate="{ghost.x}px {ghost.y}px"
-		style:width="{ghost.size}px"
+		style:translate="{seen.x}px {seen.y}px"
+		style:width="{seen.size}px"
 		{@attach (node) => {
 			document.body.append(node);
 			return () => node.remove();
@@ -223,5 +244,11 @@
 		z-index: 1000;
 		aspect-ratio: 1;
 		pointer-events: none;
+	}
+	.aimed {
+		border-radius: 11%;
+		box-shadow:
+			0 0 0 2px #fff,
+			0 0 0 5px var(--trial);
 	}
 </style>
