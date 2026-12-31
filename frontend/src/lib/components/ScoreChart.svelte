@@ -54,12 +54,17 @@
 	let sliding = false;
 	/** The finger was lifted, the tooltip stays to be read. */
 	let kept = $state(false);
+	/** The move whose tooltip stayed there before the finger came. */
+	let read: number | null = null;
 	let chart: HTMLElement | undefined;
 	const TIP = 240;
 
 	function pointermove(event: PointerEvent) {
 		if (!total) return;
-		if (event.type === 'pointerdown') leave();
+		if (event.type === 'pointerdown') {
+			read = kept ? hovered : null;
+			leave();
+		}
 		const move = moveAt(event);
 		sliding ||= event.pointerType !== 'mouse' && hovered !== null && move !== hovered;
 		hovered = move;
@@ -69,6 +74,31 @@
 		if (event.pointerType === 'mouse') return;
 		if (sliding) kept = true;
 		else leave();
+		// the page was only scrolled, which doesn't close the tooltip
+		if (event.type === 'pointercancel' && !kept && read !== null) {
+			hovered = read;
+			kept = true;
+		}
+	}
+
+	/** A finger that set off sideways doesn't scroll the page any more, wherever it goes. */
+	function holdPage(svg: SVGSVGElement) {
+		let start = { x: 0, y: 0 };
+		const listeners = new AbortController();
+		const options = { passive: false, signal: listeners.signal };
+		const place = ({ touches }: TouchEvent) => ({ x: touches[0]!.clientX, y: touches[0]!.clientY });
+		svg.addEventListener('touchstart', (event) => (start = place(event)), options);
+		svg.addEventListener(
+			'touchmove',
+			(event) => {
+				const { x, y } = place(event);
+				const [across, down] = [Math.abs(x - start.x), Math.abs(y - start.y)];
+				if (hovered !== null && across > 5 && across > down) sliding = true;
+				if (sliding && event.cancelable) event.preventDefault();
+			},
+			options
+		);
+		return () => listeners.abort();
 	}
 
 	function leave() {
@@ -84,8 +114,9 @@
 	}
 </script>
 
+<!-- a tap elsewhere, scrolling doesn't get to pointerup -->
 <svelte:window
-	onpointerdown={(event) => {
+	onpointerup={(event) => {
 		if (!chart?.contains(event.target as Node)) leave();
 	}}
 />
@@ -114,10 +145,11 @@
 		aria-label="{inPercent
 			? 'Šance na výhru'
 			: 'Body'} během hry, na konci {names[0]} {final[0]}{unit}, {names[1]} {final[1]}{unit}"
+		{@attach holdPage}
 		onpointerdown={pointermove}
 		onpointermove={pointermove}
 		onpointerup={pointerup}
-		onpointercancel={leave}
+		onpointercancel={pointerup}
 		onpointerleave={(event) => event.pointerType === 'mouse' && leave()}
 		onclick={(event) => total && onselect(moveAt(event))}
 	>

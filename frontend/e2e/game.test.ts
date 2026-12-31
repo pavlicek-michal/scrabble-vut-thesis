@@ -684,14 +684,22 @@ test('a finger slides over the chart of a game', async ({ browser }) => {
 	await chart.scrollIntoViewIfNeeded();
 	const box = (await chart.boundingBox())!;
 	const touch = await page.context().newCDPSession(page);
-	const send = (type: 'touchStart' | 'touchMove', part: number) =>
+	const send = (type: 'touchStart' | 'touchMove', part: number, down = 0) =>
 		touch.send('Input.dispatchTouchEvent', {
 			type,
-			touchPoints: [{ x: box.x + box.width * part, y: box.y + box.height / 2 }]
+			touchPoints: [{ x: box.x + box.width * part, y: box.y + box.height / 2 + down }]
 		});
 	const tip = page.locator('.tip');
 	await send('touchStart', 0.1);
 	for (const part of [0.2, 0.35, 0.5]) await send('touchMove', part);
+	// the finger may stray up and down, the page stays
+	const scrolled = () => page.evaluate(() => scrollY);
+	const before = await scrolled();
+	for (const down of [-30, -90, -150, -60]) {
+		await send('touchMove', 0.5, down);
+		await expect(tip).toBeVisible();
+	}
+	expect(await scrolled()).toBe(before);
 	// above the finger
 	const seen = (await tip.boundingBox())!;
 	expect(seen.y + seen.height).toBeLessThanOrEqual(box.y);
@@ -701,8 +709,34 @@ test('a finger slides over the chart of a game', async ({ browser }) => {
 	// it stays there to be read, nothing else moves
 	await expect(tip).toBeVisible();
 	expect((await chart.boundingBox())!).toEqual(box);
+	// also while the page is scrolled, by a finger on the chart or elsewhere
+	const swipe = async (x: number, y: number) => {
+		await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+		for (const up of [0, 20, 60, 100, 140]) {
+			await touch.send('Input.dispatchTouchEvent', {
+				type: up ? 'touchMove' : 'touchStart',
+				touchPoints: [{ x, y: y - up }]
+			});
+		}
+		await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		await expect.poll(scrolled).toBeGreaterThan(50);
+		await page.waitForTimeout(300);
+	};
+	const text = await tip.innerText();
+	await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+	const now = (await chart.boundingBox())!;
+	await swipe(now.x + 60, Math.min(now.y + 60, 800));
+	expect(await tip.innerText()).toBe(text);
+	await swipe(200, 300);
+	expect(await tip.innerText()).toBe(text);
 	await tip.getByRole('button', { name: 'Zobrazit tah' }).tap();
 	await expect(page.locator('#current-move')).toHaveText('Tah 2 z 3');
+	await expect(tip).toHaveCount(0);
+	// without a tooltip it only scrolls
+	await page.waitForTimeout(600);
+	await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+	const later = (await chart.boundingBox())!;
+	await swipe(later.x + 60, Math.min(later.y + 60, 800));
 	await expect(tip).toHaveCount(0);
 });
 
