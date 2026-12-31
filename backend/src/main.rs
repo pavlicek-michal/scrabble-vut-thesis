@@ -5,6 +5,7 @@ mod db;
 mod error;
 mod game;
 mod games;
+mod invitations;
 mod limits;
 mod tickets;
 mod view;
@@ -86,6 +87,12 @@ fn router(state: AppState) -> Router {
         .route("/games/{id}", get(games::get))
         .route("/games/{id}/moves", post(games::make_move))
         .route("/games/{id}/hint", get(games::hint))
+        .route("/games/{id}/rematch", post(games::rematch))
+        .route("/invitations", post(invitations::create))
+        .route(
+            "/invitations/{code}",
+            get(invitations::get).post(invitations::accept),
+        )
         .route("/games/{id}/claim", post(games::claim))
         .route("/games/{id}/analysis", post(games::analyse))
         .route("/games/{id}/live", get(games::live))

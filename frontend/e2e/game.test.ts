@@ -417,88 +417,139 @@ test('a hint lays a word that can be played', async ({ browser }) => {
 	await expect(history(page)).toHaveCount(2);
 });
 
-test('two people play each other', async ({ browser }) => {
-	let [first, second] = [await signUp(browser), await signUp(browser)];
-	for (const { page } of [first, second]) {
-		await page.getByRole('button', { name: 'Najít soupeře' }).click();
-	}
-	await Promise.all([first, second].map(({ page }) => page.waitForURL('/hra/*')));
-	expect(gameId(first.page)).toBe(gameId(second.page));
-	// whoever got to the server first starts
-	if ((await state(second.page)).yourTurn) [first, second] = [second, first];
-	await expect(second.page.locator('.player').nth(1)).toContainText(first.nickname);
+// anybody can be matched with anybody, so these can't run at the same time
+test.describe('random opponents', () => {
+	test.describe.configure({ mode: 'default' });
 
-	// the letters of the opponent stay secret
-	const view = await state(second.page);
-	expect(view).toMatchObject({ yourTurn: false, opponentRack: null });
-	const analysis = await second.page.request.post(`/api/games/${gameId(second.page)}/analysis`, {
-		data: { moves: 0, deep: false }
+	test('two people play each other', async ({ browser }) => {
+		let [first, second] = [await signUp(browser), await signUp(browser)];
+		for (const { page } of [first, second]) {
+			await page.getByRole('button', { name: 'Najít soupeře' }).click();
+		}
+		await Promise.all([first, second].map(({ page }) => page.waitForURL('/hra/*')));
+		expect(gameId(first.page)).toBe(gameId(second.page));
+		// whoever got to the server first starts
+		if ((await state(second.page)).yourTurn) [first, second] = [second, first];
+		await expect(second.page.locator('.player').nth(1)).toContainText(first.nickname);
+
+		// the letters of the opponent stay secret
+		const view = await state(second.page);
+		expect(view).toMatchObject({ yourTurn: false, opponentRack: null });
+		const analysis = await second.page.request.post(`/api/games/${gameId(second.page)}/analysis`, {
+			data: { moves: 0, deep: false }
+		});
+		expect(analysis.status()).toBe(409);
+		const early = await second.page.request.post(`/api/games/${gameId(second.page)}/moves`, {
+			data: { type: 'pass' }
+		});
+		expect(await early.json()).toEqual({ error: 'not_your_turn' });
+
+		// a hint would be cheating
+		const hint = await first.page.request.get(`/api/games/${gameId(first.page)}/hint`);
+		expect(await hint.json()).toEqual({ error: 'no_hints' });
+		await expect(first.page.getByRole('button', { name: 'Poradit slovo' })).toHaveCount(0);
+
+		// a word can be prepared before the turn, but not played
+		await square(second.page, 7, 7).click();
+		await rackTiles(second.page).filter({ hasNotText: '*' }).first().click();
+		await expect(laid(second.page)).toHaveCount(1);
+		await expect(second.page.getByRole('button', { name: 'Zahrát' })).toBeDisabled();
+		await second.page.keyboard.press('Escape');
+
+		// a stranger can't see the game at all
+		const stranger = await signUp(browser);
+		const url = `/api/games/${gameId(first.page)}`;
+		expect((await stranger.page.request.get(url)).status()).toBe(404);
+
+		// turns alternate live, four passes end the game
+		for (const { page } of [first, second, first, second]) {
+			await expect(page.getByRole('button', { name: 'Vynechat' })).toBeEnabled();
+			await pass(page);
+		}
+		for (const { page } of [first, second]) {
+			await expect(page.getByText('Čtyři tahy po sobě')).toBeVisible();
+		}
+		const [a, b] = [await state(first.page), await state(second.page)];
+		expect(a.me.score).toBe(b.opponent.score);
+		expect(a.opponentRack).toBe(b.rack);
 	});
-	expect(analysis.status()).toBe(409);
-	const early = await second.page.request.post(`/api/games/${gameId(second.page)}/moves`, {
-		data: { type: 'pass' }
+
+	test('a game left by the opponent can be won', async ({ browser }) => {
+		let [first, second] = [await signUp(browser), await signUp(browser)];
+		for (const { page } of [first, second]) await page.goto('/hledani-hry');
+		await Promise.all([first, second].map(({ page }) => page.waitForURL('/hra/*')));
+		if ((await state(second.page)).yourTurn) [first, second] = [second, first];
+		const claim = (page: Page) => page.getByRole('button', { name: 'Ukončit výhrou' });
+		const early = await second.page.request.post(`/api/games/${gameId(second.page)}/claim`);
+		expect(await early.json()).toEqual({ error: 'too_early' });
+
+		await claim(second.page).click();
+		await expect(second.page.getByText('Soupeř přestal hrát.')).toBeVisible();
+		await expect(first.page.getByText('Prohra', { exact: true })).toBeVisible();
+		await expect(claim(first.page)).toHaveCount(0);
 	});
-	expect(await early.json()).toEqual({ error: 'not_your_turn' });
-
-	// a hint would be cheating
-	const hint = await first.page.request.get(`/api/games/${gameId(first.page)}/hint`);
-	expect(await hint.json()).toEqual({ error: 'no_hints' });
-	await expect(first.page.getByRole('button', { name: 'Poradit slovo' })).toHaveCount(0);
-
-	// a word can be prepared before the turn, but not played
-	await square(second.page, 7, 7).click();
-	await rackTiles(second.page).filter({ hasNotText: '*' }).first().click();
-	await expect(laid(second.page)).toHaveCount(1);
-	await expect(second.page.getByRole('button', { name: 'Zahrát' })).toBeDisabled();
-	await second.page.keyboard.press('Escape');
-
-	// a stranger can't see the game at all
-	const stranger = await signUp(browser);
-	const url = `/api/games/${gameId(first.page)}`;
-	expect((await stranger.page.request.get(url)).status()).toBe(404);
-
-	// turns alternate live, four passes end the game
-	for (const { page } of [first, second, first, second]) {
-		await expect(page.getByRole('button', { name: 'Vynechat' })).toBeEnabled();
-		await pass(page);
-	}
-	for (const { page } of [first, second]) {
-		await expect(page.getByText('Čtyři tahy po sobě')).toBeVisible();
-	}
-	const [a, b] = [await state(first.page), await state(second.page)];
-	expect(a.me.score).toBe(b.opponent.score);
-	expect(a.opponentRack).toBe(b.rack);
 });
 
-test('a game left by the opponent can be won', async ({ browser }) => {
-	const [first, second] = [await signUp(browser), await signUp(browser)];
-	await first.page.goto('/hledani-hry?kod=opusteno');
-	await second.page.goto('/hledani-hry?kod=opusteno');
-	await Promise.all([first, second].map(({ page }) => page.waitForURL('/hra/*')));
-	const claim = (page: Page) => page.getByRole('button', { name: 'Ukončit výhrou' });
-	const early = await second.page.request.post(`/api/games/${gameId(second.page)}/claim`);
-	expect(await early.json()).toEqual({ error: 'too_early' });
+test('friends play without a time limit', async ({ browser }) => {
+	const { page, nickname } = await signUp(browser);
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Pozvat kamaráda' }).click();
+	const link = await page.getByLabel('Odkaz na hru').inputValue();
+	await page.goto('/'); // the invitation doesn't need its page
+	await page.getByRole('button', { name: 'Pozvat kamaráda' }).click();
+	await expect(page.getByLabel('Odkaz na hru')).toHaveValue(link);
+	await page.goto('/');
 
-	await claim(second.page).click();
-	await expect(second.page.getByText('Soupeř přestal hrát.')).toBeVisible();
-	await expect(first.page.getByText('Prohra', { exact: true })).toBeVisible();
-	await expect(claim(first.page)).toHaveCount(0);
+	const friend = await (await browser.newContext()).newPage();
+	await friend.goto(link);
+	await expect(friend.getByRole('heading')).toHaveText(`${nickname} tě zve ke hře`);
+	await friend.getByRole('button', { name: 'Začít hru' }).click();
+	await friend.waitForURL('/hra/*');
+
+	// both get back to the game by the link, nobody else does
+	const game = gameId(friend);
+	for (const player of [page, friend]) {
+		await player.goto(link);
+		await player.waitForURL(`/hra/${game}`);
+	}
+	const stranger = await (await browser.newContext()).newPage();
+	await stranger.goto(link);
+	await expect(stranger.getByRole('heading')).toHaveText('Tuhle pozvánku už někdo přijal');
+
+	// waiting doesn't win
+	expect((await state(friend)).claimIn).toBeNull();
+	await friend.waitForTimeout(4500);
+	await expect(friend.getByRole('button', { name: 'Ukončit výhrou' })).toHaveCount(0);
+	const claim = await friend.request.post(`/api/games/${game}/claim`);
+	expect(await claim.json()).toEqual({ error: 'too_early' });
+
+	// a move made while the other one is away waits for them
+	await friend.goto('about:blank');
+	await pass(page);
+	await friend.goto('/');
+	await expect(friend.locator('.running .turn')).toHaveText('Jsi na tahu');
+	await friend.locator('.running a').click();
+	await pass(friend);
+
+	// both start the same next game
+	await page.getByRole('button', { name: 'Vzdát hru' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Vzdát hru' }).click();
+	for (const player of [page, friend]) {
+		await player.getByRole('dialog').getByRole('button', { name: 'Hrát znovu' }).click();
+		await player.waitForURL((url) => !url.pathname.endsWith(game));
+		await expect(rackTiles(player)).toHaveCount(7);
+	}
+	expect(gameId(page)).toBe(gameId(friend));
 });
 
-test('a friend without an account joins by a link', async ({ browser }) => {
+test('an invitation opens the game for those who wait', async ({ browser }) => {
 	const { page } = await signUp(browser);
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Pozvat kamaráda' }).click();
 	const link = await page.getByLabel('Odkaz na hru').inputValue();
-	expect(link).toContain('kod=');
-
-	// somebody who only looks for any opponent doesn't get in
-	const other = await signUp(browser);
-	await other.page.goto('/hledani-hry');
-
 	const friend = await (await browser.newContext()).newPage();
 	await friend.goto(link);
+	await friend.getByRole('button', { name: 'Začít hru' }).click();
 	await Promise.all([page.waitForURL('/hra/*'), friend.waitForURL('/hra/*')]);
 	expect(gameId(friend)).toBe(gameId(page));
-	expect(other.page.url()).toContain('/hledani-hry');
 });

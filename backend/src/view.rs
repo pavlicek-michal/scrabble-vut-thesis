@@ -11,6 +11,8 @@ pub struct GameView {
     id: String,
     /// Strength of the computer, `None` in a game of two people.
     difficulty: Option<u8>,
+    /// A game of friends without a time limit.
+    untimed: bool,
     created_at: i64,
     your_turn: bool,
     me: Side,
@@ -87,6 +89,7 @@ impl GameView {
         GameView {
             id: game.id,
             difficulty: game.difficulty,
+            untimed: game.untimed,
             created_at,
             claim_in,
             your_turn,

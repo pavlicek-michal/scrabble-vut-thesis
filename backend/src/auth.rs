@@ -18,7 +18,7 @@ use crate::error::ApiError;
 use crate::limits::{ACCOUNT_PASSWORDS, Client, NEW_ACCOUNTS, PASSWORDS};
 
 const COOKIE_NAME: &str = "session";
-const COOKIE_SECONDS: u32 = 60 * 60 * 24 * 90;
+const COOKIE_SECONDS: u32 = 60 * 60 * 24 * 400; // the most that browsers allow
 
 #[derive(Deserialize)]
 pub struct Registration {
@@ -221,6 +221,21 @@ impl FromRequestParts<AppState> for User {
         app.db
             .session_user(&token_hash(token))?
             .ok_or_else(signed_out)
+    }
+}
+
+/// Whoever sent the request, signed in or not.
+pub struct Visitor(pub Option<User>);
+
+impl FromRequestParts<AppState> for Visitor {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, app: &AppState) -> Result<Self, ApiError> {
+        match User::from_request_parts(parts, app).await {
+            Ok(user) => Ok(Visitor(Some(user))),
+            Err(ApiError::Unauthorized(_)) => Ok(Visitor(None)),
+            Err(error) => Err(error),
+        }
     }
 }
 

@@ -1,5 +1,5 @@
 import { server } from './connection.svelte.ts';
-import type { Action, Candidate, Game, User } from './types.ts';
+import type { Action, Candidate, Game, Invitation, User } from './types.ts';
 
 type Fetch = typeof fetch;
 
@@ -42,6 +42,8 @@ const MESSAGES: Record<string, string> = {
 	bad_placement: 'Písmena musí ležet v jedné řadě bez mezer.',
 	not_connected: 'Slovo musí navazovat na ostatní (první jde přes střed desky).',
 	no_hints: 'Nápověda je jen ve hře proti počítači.',
+	own_invitation: 'Tohle je tvoje pozvánka. Pošli ji někomu jinému.',
+	invitation_used: 'Tuhle pozvánku už někdo přijal.',
 	too_early: 'Soupeř má ještě čas na tah.',
 	too_many_requests: 'Příliš mnoho pokusů. Zkus to znovu za chvíli.',
 	not_enough_in_bag: 'Ve vaku už není dost písmen na výměnu.'
@@ -120,6 +122,14 @@ export const api = {
 	hint: (id: string) => request<Candidate>(`/games/${id}/hint`),
 	/** Wins a game that the opponent left. */
 	claim: (id: string) => post<Game>(`/games/${id}/claim`, {}),
+	/** The code of an invitation to a game without a time limit. */
+	invite: () => post<{ code: string }>('/invitations', {}),
+	invitation: (code: string, fetcher: Fetch) =>
+		request<Invitation>(`/invitations/${encodeURIComponent(code)}`, {}, fetcher),
+	acceptInvitation: (code: string) =>
+		post<{ gameId: string }>(`/invitations/${encodeURIComponent(code)}`, {}),
+	/** Another game of the same friends. */
+	rematch: (id: string) => post<{ gameId: string }>(`/games/${id}/rematch`, {}),
 	analyse: (id: string, moves: number, deep: boolean, signal: AbortSignal) =>
 		post<Candidate[]>(`/games/${id}/analysis`, { moves, deep }, signal)
 };

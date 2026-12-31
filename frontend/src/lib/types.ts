@@ -45,6 +45,8 @@ export type Game = {
 	id: string;
 	/** Strength of the computer, null in a game of two people. */
 	difficulty: 0 | 1 | 2 | null;
+	/** A game of friends without a time limit. */
+	untimed: boolean;
 	createdAt: number;
 	yourTurn: boolean;
 	me: Side;
@@ -59,6 +61,15 @@ export type Game = {
 	opponentRack: string | null;
 	/** Seconds until the win can be claimed because the opponent doesn't play. */
 	claimIn: number | null;
+};
+
+export type Invitation = {
+	/** Nickname of the person who sent it. */
+	from: string;
+	mine: boolean;
+	accepted: boolean;
+	/** Only for the two players. */
+	gameId: string | null;
 };
 
 export type Action =

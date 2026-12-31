@@ -40,7 +40,7 @@
 	{/if}
 	<div class="buttons">
 		<button class="button primary" onclick={onrematch}>
-			{game.difficulty === null ? 'Najít dalšího soupeře' : 'Hrát znovu'}
+			{game.difficulty === null && !game.untimed ? 'Najít dalšího soupeře' : 'Hrát znovu'}
 		</button>
 		<button class="button" onclick={() => goto(`/analyza-hry/${game.id}`)}>Rozebrat hru</button>
 		<button class="button" onclick={onclose}>Prohlédnout desku</button>

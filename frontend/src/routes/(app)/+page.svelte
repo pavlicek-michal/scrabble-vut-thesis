@@ -30,8 +30,7 @@
 
 	const playComputer = (difficulty: number) =>
 		start(async () => `/hra/${(await api.startComputerGame(difficulty as 0 | 1 | 2)).id}`);
-	const invite = () =>
-		start(async () => `/hledani-hry?kod=${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`);
+	const invite = () => start(async () => `/pozvanka/${(await api.invite()).code}`);
 </script>
 
 <main>
@@ -89,6 +88,7 @@
 				</button>
 				<button class="button" {disabled} onclick={invite}>Pozvat kamaráda</button>
 			</div>
+			<p class="soft">S kamarádem hraješ bez časového limitu, klidně jeden tah denně.</p>
 		</section>
 
 		{#if server.reachable && !data.user?.email}

@@ -10,6 +10,7 @@ function session(rack: string, word = '') {
 	const game: Game = {
 		id: 'g',
 		difficulty: 0,
+		untimed: false,
 		createdAt: 0,
 		yourTurn: true,
 		me: { nickname: 'Jan', score: 0 },

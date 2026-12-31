@@ -56,10 +56,22 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE games ADD COLUMN moved_at INTEGER NOT NULL DEFAULT 0; -- the last move or the start
     UPDATE games SET moved_at = created_at;
 ",
+    "
+    ALTER TABLE games ADD COLUMN untimed INTEGER NOT NULL DEFAULT 0; -- games of friends
+
+    CREATE TABLE invitations (
+        code       TEXT PRIMARY KEY,
+        user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        game_id    TEXT REFERENCES games (id) ON DELETE CASCADE, -- NULL until it is accepted
+        created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    ) STRICT;
+    CREATE INDEX invitations_user ON invitations (user_id);
+    CREATE INDEX invitations_game ON invitations (game_id);
+",
 ];
 
 const DAY: i64 = 60 * 60 * 24;
-const SESSION_SECONDS: i64 = 90 * DAY;
+const SESSION_SECONDS: i64 = 400 * DAY;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct User {
@@ -88,6 +100,20 @@ pub struct GameRecord {
     pub created_at: i64,
     /// Seconds since the last move or the start.
     pub idle: i64,
+}
+
+/// An invitation to a game without a time limit.
+pub struct Invitation {
+    /// Id of the user who sent it.
+    pub from: String,
+    pub nickname: String,
+    /// The game, once somebody accepted.
+    pub game: Option<InvitedGame>,
+}
+
+pub struct InvitedGame {
+    pub id: String,
+    pub players: [String; 2],
 }
 
 pub struct Db(Mutex<Connection>);
@@ -191,6 +217,10 @@ impl Db {
             "UPDATE games SET player2_id = ?2 WHERE player2_id = ?1 AND player1_id <> ?2",
             [guest_id, user_id],
         )?;
+        tx.execute(
+            "UPDATE invitations SET user_id = ?2 WHERE user_id = ?1",
+            [guest_id, user_id],
+        )?;
         tx.commit()
     }
 
@@ -271,24 +301,86 @@ impl Db {
     }
 
     pub fn insert_game(&self, game: &Game) -> Result<()> {
-        self.lock().execute(
-            "INSERT INTO games
-                (id, player1_id, player2_id, difficulty, score1, score2, rack1, rack2, bag,
-                 moved_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, unixepoch())",
-            params![
-                game.id,
-                game.players[0],
-                game.players[1],
-                game.difficulty,
-                game.scores[0],
-                game.scores[1],
-                game.racks[0],
-                game.racks[1],
-                game.bag,
-            ],
+        insert_game(&self.lock(), game)
+    }
+
+    /// The code of an invitation that nobody has accepted yet.
+    pub fn invite(&self, user_id: &str) -> Result<String> {
+        let mut connection = self.lock();
+        let tx = connection.transaction()?;
+        let open = tx
+            .query_row(
+                "SELECT code FROM invitations WHERE user_id = ? AND game_id IS NULL",
+                [user_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(code) = open {
+            return Ok(code);
+        }
+        let code = new_id().replace('-', "")[..12].to_string();
+        tx.execute(
+            "INSERT INTO invitations (code, user_id) VALUES (?, ?)",
+            [&code, user_id],
         )?;
-        Ok(())
+        tx.commit()?;
+        Ok(code)
+    }
+
+    pub fn invitation(&self, code: &str) -> Result<Option<Invitation>> {
+        load_invitation(&self.lock(), code)
+    }
+
+    /// Starts the game and returns its id, or the reason why the user can't play it. `None` means
+    /// that the invitation doesn't exist.
+    pub fn accept_invitation(
+        &self,
+        code: &str,
+        user_id: &str,
+    ) -> Result<Option<std::result::Result<String, &'static str>>> {
+        let mut connection = self.lock();
+        let tx = connection.transaction()?;
+        let Some(invitation) = load_invitation(&tx, code)? else {
+            return Ok(None);
+        };
+        if let Some(game) = invitation.game {
+            let plays = game.players.iter().any(|id| id == user_id);
+            return Ok(Some(plays.then_some(game.id).ok_or("invitation_used")));
+        }
+        if invitation.from == user_id {
+            return Ok(Some(Err("own_invitation")));
+        }
+        let game = Game::of_friends(new_id(), [invitation.from, user_id.into()]);
+        insert_game(&tx, &game)?;
+        tx.execute(
+            "UPDATE invitations SET game_id = ? WHERE code = ?",
+            [&game.id, code],
+        )?;
+        tx.commit()?;
+        Ok(Some(Ok(game.id)))
+    }
+
+    /// The unfinished game of two friends. Starts a new one if there is none.
+    pub fn game_of_friends(&self, players: [String; 2]) -> Result<String> {
+        let mut connection = self.lock();
+        let tx = connection.transaction()?;
+        let running = tx
+            .query_row(
+                "SELECT id FROM games
+                 WHERE untimed AND end IS NULL
+                   AND (player1_id, player2_id) IN (VALUES (?1, ?2), (?2, ?1))
+                 ORDER BY created_at DESC LIMIT 1",
+                [&players[0], &players[1]],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(id) = running {
+            return Ok(id);
+        }
+        let game = Game::of_friends(new_id(), players);
+        insert_game(&tx, &game)?;
+        tx.commit()?;
+        Ok(game.id)
     }
 
     pub fn game(&self, id: &str) -> Result<Option<GameRecord>> {
@@ -353,13 +445,13 @@ impl Db {
             .collect()
     }
 
-    /// The game against another person that the user hasn't finished yet.
+    /// The game against a random opponent that the user hasn't finished yet.
     pub fn running_online_game(&self, user_id: &str) -> Result<Option<String>> {
         self.lock()
             .query_row(
                 "SELECT id FROM games
                  WHERE (player1_id = ?1 OR player2_id = ?1) AND player2_id IS NOT NULL
-                   AND end IS NULL
+                   AND end IS NULL AND NOT untimed
                  ORDER BY created_at DESC LIMIT 1",
                 [user_id],
                 |row| row.get(0),
@@ -399,12 +491,61 @@ fn user(row: &Row) -> Result<User> {
     })
 }
 
+fn insert_game(connection: &Connection, game: &Game) -> Result<()> {
+    connection.execute(
+        "INSERT INTO games
+            (id, player1_id, player2_id, difficulty, untimed, score1, score2, rack1, rack2, bag,
+             moved_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, unixepoch())",
+        params![
+            game.id,
+            game.players[0],
+            game.players[1],
+            game.difficulty,
+            game.untimed,
+            game.scores[0],
+            game.scores[1],
+            game.racks[0],
+            game.racks[1],
+            game.bag,
+        ],
+    )?;
+    Ok(())
+}
+
+fn load_invitation(connection: &Connection, code: &str) -> Result<Option<Invitation>> {
+    connection
+        .query_row(
+            "SELECT i.user_id, u.nickname, g.id, g.player1_id, g.player2_id
+             FROM invitations i
+             JOIN users u ON u.id = i.user_id
+             LEFT JOIN games g ON g.id = i.game_id
+             WHERE i.code = ?",
+            [code],
+            |row| {
+                let game: Option<String> = row.get(2)?;
+                Ok(Invitation {
+                    from: row.get(0)?,
+                    nickname: row.get(1)?,
+                    game: match game {
+                        Some(id) => Some(InvitedGame {
+                            id,
+                            players: [row.get(3)?, row.get(4)?],
+                        }),
+                        None => None,
+                    },
+                })
+            },
+        )
+        .optional()
+}
+
 fn load_game(tx: &Transaction, id: &str) -> Result<Option<GameRecord>> {
     let record = tx
         .query_row(
             "SELECT g.player1_id, g.player2_id, g.difficulty, g.score1, g.score2, g.rack1, g.rack2,
                     g.bag, g.end, g.created_at, u1.nickname, u2.nickname,
-                    unixepoch() - g.moved_at
+                    unixepoch() - g.moved_at, g.untimed
              FROM games g
              JOIN users u1 ON u1.id = g.player1_id
              LEFT JOIN users u2 ON u2.id = g.player2_id
@@ -417,6 +558,7 @@ fn load_game(tx: &Transaction, id: &str) -> Result<Option<GameRecord>> {
                         id: id.into(),
                         players: [row.get(0)?, row.get(1)?],
                         difficulty: row.get(2)?,
+                        untimed: row.get(13)?,
                         scores: [row.get(3)?, row.get(4)?],
                         racks: [row.get(5)?, row.get(6)?],
                         bag: row.get(7)?,
@@ -563,6 +705,40 @@ mod tests {
         let games = |user: &User| db.games_of(&user.id).unwrap().len();
         assert_eq!(guests.iter().map(games).collect::<Vec<_>>(), [0, 1, 1, 0]);
         assert_eq!(games(&user), 1);
+    }
+
+    #[test]
+    fn an_invitation_waits_and_leads_back_to_the_game() {
+        let (db, user) = db_with_user();
+        let [friend, stranger] = [db.create_guest().unwrap(), db.create_guest().unwrap()];
+        let accept = |code: &str, user: &User| db.accept_invitation(code, &user.id).unwrap();
+        let code = db.invite(&user.id).unwrap();
+        assert_eq!(db.invite(&user.id).unwrap(), code);
+        assert_eq!(accept("missing", &friend), None);
+        assert_eq!(accept(&code, &user), Some(Err("own_invitation")));
+
+        let game = accept(&code, &friend).unwrap().unwrap();
+        assert_eq!(accept(&code, &friend), Some(Ok(game.clone())));
+        assert_eq!(accept(&code, &user), Some(Ok(game.clone())));
+        assert_eq!(accept(&code, &stranger), Some(Err("invitation_used")));
+        assert_ne!(db.invite(&user.id).unwrap(), code);
+
+        // it doesn't stand in the way of games with strangers
+        assert!(db.game(&game).unwrap().unwrap().game.untimed);
+        assert_eq!(db.running_online_game(&user.id).unwrap(), None);
+
+        // both friends get the same rematch
+        let players = || [friend.id.clone(), user.id.clone()];
+        assert_eq!(db.game_of_friends(players()).unwrap(), game);
+        db.update_game(&game, |g| g.apply(0, Action::Resign, |_| true))
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        let next = db.game_of_friends(players()).unwrap();
+        assert_ne!(next, game);
+        let mut swapped = players();
+        swapped.reverse();
+        assert_eq!(db.game_of_friends(swapped).unwrap(), next);
     }
 
     #[test]

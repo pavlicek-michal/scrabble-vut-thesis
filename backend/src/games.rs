@@ -7,7 +7,7 @@ use std::time::Duration;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, State};
 use axum::response::Response;
 use mentat::engine::{self, Choice, Effort, Engine, Strategy};
 use serde::{Deserialize, Serialize};
@@ -43,8 +43,8 @@ pub struct Live {
     watchers: Mutex<HashMap<String, broadcast::Sender<()>>>,
     /// Games where the computer is choosing its move.
     thinking: Mutex<HashSet<String>>,
-    /// Players waiting for an opponent, by the code of the invitation (empty for anybody).
-    waiting: Mutex<HashMap<String, Waiting>>,
+    /// The player waiting for any opponent.
+    waiting: Mutex<Option<Waiting>>,
     searches: Arc<Semaphore>,
 }
 
@@ -203,6 +203,21 @@ pub async fn claim(
         .ok_or(ApiError::NotFound)??;
     app.live.notify(&id);
     Ok(Json(view(&app, &user, &id)?))
+}
+
+/// Starts another game of the same friends. Both of them get the same one.
+pub async fn rematch(
+    State(app): State<AppState>,
+    user: User,
+    Path(id): Path<String>,
+) -> Result<Json<GameId>, ApiError> {
+    let (GameRecord { game, .. }, _) = find(&app, &user, &id)?;
+    let (true, Some(_), [Some(first), Some(second)]) = (game.untimed, game.end, game.players)
+    else {
+        return Err(ApiError::Conflict("no_rematch"));
+    };
+    let game_id = app.db.game_of_friends([second, first])?;
+    Ok(Json(GameId { game_id }))
 }
 
 /// Finds the game of the user. Games of other people look like they don't exist.
@@ -513,29 +528,18 @@ fn candidate(
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Matched {
-    game_id: String,
-}
-
-#[derive(Deserialize)]
-pub struct Invitation {
-    /// Only people with the same code meet.
-    #[serde(default)]
-    code: String,
+pub struct GameId {
+    pub game_id: String,
 }
 
 /// Waits for an opponent. Sends the id of the game and closes the connection.
 pub async fn matchmaking(
     State(app): State<AppState>,
     Holder(user): Holder,
-    Query(Invitation { code }): Query<Invitation>,
     upgrade: WebSocketUpgrade,
 ) -> Result<Response, ApiError> {
-    if code.len() > 40 {
-        return Err(ApiError::NotFound);
-    }
     Ok(upgrade.on_upgrade(async move |mut socket| {
-        let mut matched = match enqueue(&app, user, code) {
+        let mut matched = match enqueue(&app, user) {
             Ok(matched) => matched,
             Err(error) => return tracing::error!("matchmaking: {error:?}"),
         };
@@ -555,36 +559,29 @@ pub async fn matchmaking(
                 },
             }
         };
-        if send_json(&mut socket, &Matched { game_id }).await.is_ok() {
+        if send_json(&mut socket, &GameId { game_id }).await.is_ok() {
             let _ = socket.send(Message::Close(None)).await;
         }
     }))
 }
 
-fn enqueue(
-    app: &AppState,
-    user: User,
-    code: String,
-) -> Result<oneshot::Receiver<String>, ApiError> {
+fn enqueue(app: &AppState, user: User) -> Result<oneshot::Receiver<String>, ApiError> {
     let (sender, receiver) = oneshot::channel();
     let mut waiting = lock(&app.live.waiting);
-    waiting.retain(|_, (_, sender)| !sender.is_closed());
     // back to an unfinished game instead of a new one
-    if code.is_empty()
-        && let Some(game_id) = app.db.running_online_game(&user.id)?
-    {
+    if let Some(game_id) = app.db.running_online_game(&user.id)? {
         let _ = sender.send(game_id);
         return Ok(receiver);
     }
-    match waiting.remove(&code) {
-        Some((opponent, their_sender)) if opponent.id != user.id => {
+    match waiting.take() {
+        Some((opponent, their_sender)) if opponent.id != user.id && !their_sender.is_closed() => {
             let game = Game::new(new_id(), [Some(opponent.id), Some(user.id)], None);
             app.db.insert_game(&game)?;
             let _ = their_sender.send(game.id.clone());
             let _ = sender.send(game.id);
         }
         _ => {
-            waiting.insert(code, (user, sender));
+            *waiting = Some((user, sender));
         }
     }
     Ok(receiver)

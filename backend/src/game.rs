@@ -132,6 +132,8 @@ pub struct Game {
     pub players: [Option<String>; 2],
     /// Strength of the computer, `None` in a game of two people.
     pub difficulty: Option<u8>,
+    /// Friends can take days for a move, nobody wins by waiting.
+    pub untimed: bool,
     pub scores: [i32; 2],
     pub racks: [String; 2],
     /// Shuffled, letters are drawn from the end.
@@ -148,6 +150,7 @@ impl Game {
             id,
             players,
             difficulty,
+            untimed: false,
             scores: [0; 2],
             racks: [String::new(), String::new()],
             bag: bag.into_iter().collect(),
@@ -156,6 +159,13 @@ impl Game {
         };
         game.refill(0);
         game.refill(1);
+        game
+    }
+
+    /// A game of two friends without a time limit.
+    pub fn of_friends(id: String, players: [String; 2]) -> Self {
+        let mut game = Game::new(id, players.map(Some), None);
+        game.untimed = true;
         game
     }
 
@@ -246,7 +256,10 @@ impl Game {
 
     /// How long the player has to wait before claiming the win, `None` if waiting doesn't help.
     pub fn claim_in(&self, player: Player, idle: i64) -> Option<i64> {
-        let waiting = self.end.is_none() && self.players[1].is_some() && self.turn() != player;
+        let waiting = self.end.is_none()
+            && self.players[1].is_some()
+            && !self.untimed
+            && self.turn() != player;
         waiting.then(|| (*CLAIM_SECONDS - idle).max(0))
     }
 
@@ -926,5 +939,10 @@ mod tests {
         let mut computer = Game::new("g".into(), [Some("a".into()), None], Some(2));
         computer.apply(0, Action::Pass, |_| true).unwrap();
         assert_eq!(computer.claim_in(0, 9999), None);
+
+        let year = 60 * 60 * 24 * 365;
+        let mut friends = Game::of_friends("g".into(), ["a".into(), "b".into()]);
+        assert_eq!(friends.claim_in(1, year), None);
+        assert_eq!(friends.claim(1, year), Err(MoveError::TooEarly));
     }
 }

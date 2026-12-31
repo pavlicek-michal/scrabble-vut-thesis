@@ -69,12 +69,14 @@
 	}
 
 	async function rematch() {
-		const { difficulty } = session.game;
+		const { id, difficulty, untimed } = session.game;
 		try {
 			await goto(
-				difficulty === null
-					? '/hledani-hry'
-					: `/hra/${(await api.startComputerGame(difficulty)).id}`
+				untimed
+					? `/hra/${(await api.rematch(id)).gameId}`
+					: difficulty === null
+						? '/hledani-hry'
+						: `/hra/${(await api.startComputerGame(difficulty)).id}`
 			);
 		} catch (error) {
 			showToast(errorText(error), 'error');
@@ -257,7 +259,7 @@
 		{#if session.game.result}
 			<div class="after">
 				<button class="button primary" onclick={rematch}>
-					{online ? 'Najít dalšího soupeře' : 'Hrát znovu'}
+					{online && !session.game.untimed ? 'Najít dalšího soupeře' : 'Hrát znovu'}
 				</button>
 				<a class="button" href="/analyza-hry/{session.game.id}">Rozebrat hru</a>
 			</div>
