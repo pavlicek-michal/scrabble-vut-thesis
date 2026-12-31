@@ -58,10 +58,7 @@ fn describe(record: &GameRecord, to: Player) -> Notification {
             format!("Soupeř: {opponent}. Jsi na tahu."),
         )
     } else {
-        (
-            "Nová hra".into(),
-            format!("Soupeř: {opponent}. První tah je na druhé straně."),
-        )
+        ("Nová hra".into(), format!("Začíná {opponent}."))
     };
     Notification {
         title,
