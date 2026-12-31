@@ -21,7 +21,9 @@ pub struct Limit {
 /// Attempts to guess a password, by address and by account.
 pub const PASSWORDS: Limit = Limit::new("password", 30, 15);
 pub const ACCOUNT_PASSWORDS: Limit = Limit::new("account", 60, 15);
-/// New accounts, including guests. A whole school can share one address.
+/// E-mails to one address. Anybody can write a foreign one in the registration.
+pub const MAILS: Limit = Limit::new("mail", 30, 24 * 60);
+/// New accounts. A whole school can share one address.
 pub const NEW_ACCOUNTS: Limit = Limit::new("new", 100, 60);
 
 impl Limit {

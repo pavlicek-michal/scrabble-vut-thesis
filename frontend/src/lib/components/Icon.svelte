@@ -17,6 +17,7 @@
 		user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4.500 3.500-6 8-6s8 1.500 8 6',
 		check: 'M5 13l5 5L20 7',
 		whole: 'M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6',
+		share: 'M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2',
 		copy: 'M9 9h11v11H9zM5 15H4V4h11v1'
 	};
 	export type IconName = keyof typeof PATHS;

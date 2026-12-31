@@ -1,6 +1,6 @@
 // Shapes of the data sent by the backend (backend/src/view.rs, games.rs, game.rs).
 
-/** Guests have no email. */
+/** Only players from the time when an account wasn't needed have no email. */
 export type User = { id: string; nickname: string; email: string | null };
 
 export type Direction = 'horizontal' | 'vertical';
@@ -98,3 +98,6 @@ export type Candidate = (
 	/** The move that was really played. */
 	played: boolean;
 };
+
+/** `available` says whether the server can send e-mails at all. */
+export type MailSettings = { available: boolean; enabled: boolean };

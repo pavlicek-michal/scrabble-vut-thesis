@@ -44,17 +44,6 @@ pub struct PasswordChange {
     new: String,
 }
 
-/// Lets a visitor play without registration.
-pub async fn guest(
-    State(app): State<AppState>,
-    client: Client,
-    headers: HeaderMap,
-) -> Result<impl IntoResponse, ApiError> {
-    app.limits.check(NEW_ACCOUNTS, &client.0)?;
-    let user = app.db.create_guest()?;
-    sign_in(&app, &headers, user)
-}
-
 pub async fn register(
     State(app): State<AppState>,
     client: Client,
@@ -199,9 +188,10 @@ pub async fn logout(
 /// The signed in user. Whoever keeps coming back stays signed in.
 pub async fn me(
     State(app): State<AppState>,
-    user: User,
+    Visitor(user): Visitor,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, ApiError> {
+    let user = user.ok_or(ApiError::Unauthorized("signed_out"))?;
     let token = session_token(&headers).unwrap_or_default();
     let renewed = app.db.renew_session(&token_hash(token))?;
     let cookie = renewed.then(|| cookie(&headers, token, COOKIE_SECONDS));
@@ -211,31 +201,31 @@ pub async fn me(
     ))
 }
 
-/// Handlers with a `User` argument are available only to signed in users.
+/// Handlers with a `User` argument are available only to people with an account.
 impl FromRequestParts<AppState> for User {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, app: &AppState) -> Result<Self, ApiError> {
-        let signed_out = || ApiError::Unauthorized("signed_out");
-        let token = session_token(&parts.headers).ok_or_else(signed_out)?;
-        app.db
-            .session_user(&token_hash(token))?
-            .ok_or_else(signed_out)
+        match Visitor::from_request_parts(parts, app).await?.0 {
+            Some(user) if user.is_guest() => Err(ApiError::Unauthorized("no_account")),
+            Some(user) => Ok(user),
+            None => Err(ApiError::Unauthorized("signed_out")),
+        }
     }
 }
 
-/// Whoever sent the request, signed in or not.
+/// Whoever sent the request, signed in or not. Guests are from the time when it was possible to
+/// play without an account. They get their games back when they register.
 pub struct Visitor(pub Option<User>);
 
 impl FromRequestParts<AppState> for Visitor {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, app: &AppState) -> Result<Self, ApiError> {
-        match User::from_request_parts(parts, app).await {
-            Ok(user) => Ok(Visitor(Some(user))),
-            Err(ApiError::Unauthorized(_)) => Ok(Visitor(None)),
-            Err(error) => Err(error),
-        }
+        Ok(Visitor(match session_token(&parts.headers) {
+            Some(token) => app.db.session_user(&token_hash(token))?,
+            None => None,
+        }))
     }
 }
 

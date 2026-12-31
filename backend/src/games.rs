@@ -22,6 +22,7 @@ use crate::game::{
     Action, Board, Game, MoveError, MoveKind, Play, Player, RACK_SIZE, evaluate, placed_tiles,
     sort_letters,
 };
+use crate::notify;
 use crate::tickets::Holder;
 use crate::view::GameView;
 
@@ -41,6 +42,8 @@ const HEARTBEAT: Duration = Duration::from_secs(25);
 pub struct Live {
     /// Signals a change of the game to everybody who watches it.
     watchers: Mutex<HashMap<String, broadcast::Sender<()>>>,
+    /// How many times each user has each game open.
+    present: Mutex<HashMap<(String, String), usize>>,
     /// Games where the computer is choosing its move.
     thinking: Mutex<HashSet<String>>,
     /// The player waiting for any opponent.
@@ -55,6 +58,7 @@ impl Live {
     pub fn new() -> Self {
         Live {
             watchers: Mutex::default(),
+            present: Mutex::default(),
             thinking: Mutex::default(),
             waiting: Mutex::default(),
             searches: Arc::new(Semaphore::new(MAX_SEARCHES)),
@@ -66,6 +70,10 @@ impl Live {
             .entry(game_id.into())
             .or_insert_with(|| broadcast::channel(8).0)
             .subscribe()
+    }
+
+    pub fn is_watching(&self, game_id: &str, user_id: &str) -> bool {
+        lock(&self.present).contains_key(&(game_id.into(), user_id.into()))
     }
 
     fn notify(&self, game_id: &str) {
@@ -139,6 +147,7 @@ pub async fn make_move(
         })?
         .ok_or(ApiError::NotFound)??;
     app.live.notify(&id);
+    notify::announce(&app, &id, &user.id);
     let view = view(&app, &user, &id)?;
     start_computer(&app, &id);
     Ok(Json(view))
@@ -216,7 +225,10 @@ pub async fn rematch(
     else {
         return Err(ApiError::Conflict("no_rematch"));
     };
-    let game_id = app.db.game_of_friends([second, first])?;
+    let (game_id, new) = app.db.game_of_friends([second, first])?;
+    if new {
+        notify::announce(&app, &game_id, &user.id);
+    }
     Ok(Json(GameId { game_id }))
 }
 
@@ -245,7 +257,53 @@ pub async fn live(
     Ok(upgrade.on_upgrade(async move |socket| watch(app, user, id, socket).await))
 }
 
+/// Counts somebody as looking at the game until they hide it or it is dropped.
+struct Presence {
+    live: Arc<Live>,
+    key: (String, String),
+    here: bool,
+}
+
+impl Presence {
+    fn new(live: Arc<Live>, game_id: &str, user_id: &str) -> Self {
+        let key = (game_id.to_string(), user_id.to_string());
+        let mut presence = Presence {
+            live,
+            key,
+            here: false,
+        };
+        presence.set(true);
+        presence
+    }
+
+    fn set(&mut self, here: bool) {
+        if here == self.here {
+            return;
+        }
+        self.here = here;
+        let mut present = lock(&self.live.present);
+        let count = present.entry(self.key.clone()).or_default();
+        if here {
+            *count += 1;
+        } else {
+            *count -= 1;
+            if *count == 0 {
+                present.remove(&self.key);
+            }
+        }
+    }
+}
+
+impl Drop for Presence {
+    fn drop(&mut self) {
+        self.set(false);
+    }
+}
+
 async fn watch(app: AppState, user: User, id: String, mut socket: WebSocket) {
+    let mut presence = Presence::new(app.live.clone(), &id, &user.id);
+    // a phone that lost its signal doesn't say goodbye, but it stops answering
+    let mut heard = Instant::now();
     let mut changes = app.live.watch(&id);
     let mut heartbeat = heartbeat();
     loop {
@@ -263,12 +321,21 @@ async fn watch(app: AppState, user: User, id: String, mut socket: WebSocket) {
                     Ok(()) | Err(broadcast::error::RecvError::Lagged(_)) => break,
                     Err(broadcast::error::RecvError::Closed) => return,
                 },
-                message = socket.recv() => if !matches!(message, Some(Ok(_))) {
-                    return;
-                },
-                _ = heartbeat.tick() => if ping(&mut socket).await.is_err() {
-                    return;
-                },
+                message = socket.recv() => {
+                    let Some(Ok(message)) = message else {
+                        return;
+                    };
+                    heard = Instant::now();
+                    // the browser says when the page gets hidden and shown again
+                    if let Message::Text(text) = message {
+                        presence.set(text.as_str() != "away");
+                    }
+                }
+                _ = heartbeat.tick() => {
+                    if heard.elapsed() > HEARTBEAT * 2 || ping(&mut socket).await.is_err() {
+                        return;
+                    }
+                }
             }
         }
     }

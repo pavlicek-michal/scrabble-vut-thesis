@@ -8,7 +8,9 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::auth::random_token;
 use crate::game::{Game, Move};
+use crate::push::{Keys, Subscription};
 
 /// Each entry upgrades the schema by one version. Never edit an entry that was released.
 const MIGRATIONS: &[&str] = &[
@@ -68,6 +70,24 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX invitations_user ON invitations (user_id);
     CREATE INDEX invitations_game ON invitations (game_id);
 ",
+    "
+    ALTER TABLE users ADD COLUMN wants_mail INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE users ADD COLUMN mail_token TEXT; -- turns the e-mails off without signing in
+    ALTER TABLE games ADD COLUMN reminded INTEGER; -- number of moves at the last e-mail
+
+    CREATE TABLE subscriptions (
+        endpoint TEXT PRIMARY KEY,
+        user_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        p256dh   TEXT NOT NULL,
+        auth     TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX subscriptions_user ON subscriptions (user_id);
+
+    CREATE TABLE secrets (
+        name  TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    ) STRICT;
+",
 ];
 
 const DAY: i64 = 60 * 60 * 24;
@@ -77,7 +97,7 @@ const SESSION_SECONDS: i64 = 400 * DAY;
 pub struct User {
     pub id: String,
     pub nickname: String,
-    /// Guests play without an email and password until they register.
+    /// Guests don't have it, see `Visitor`.
     pub email: Option<String>,
 }
 
@@ -109,6 +129,15 @@ pub struct Invitation {
     pub nickname: String,
     /// The game, once somebody accepted.
     pub game: Option<InvitedGame>,
+}
+
+/// Somebody who is on turn and may have forgotten.
+pub struct Reminder {
+    pub game_id: String,
+    pub moves: usize,
+    pub user_id: String,
+    pub email: String,
+    pub token: String,
 }
 
 pub struct InvitedGame {
@@ -149,6 +178,8 @@ impl Db {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// There are only older guests now.
+    #[cfg(test)]
     pub fn create_guest(&self) -> Result<User> {
         let connection = self.lock();
         loop {
@@ -337,7 +368,7 @@ impl Db {
         &self,
         code: &str,
         user_id: &str,
-    ) -> Result<Option<std::result::Result<String, &'static str>>> {
+    ) -> Result<Option<std::result::Result<(String, bool), &'static str>>> {
         let mut connection = self.lock();
         let tx = connection.transaction()?;
         let Some(invitation) = load_invitation(&tx, code)? else {
@@ -345,7 +376,9 @@ impl Db {
         };
         if let Some(game) = invitation.game {
             let plays = game.players.iter().any(|id| id == user_id);
-            return Ok(Some(plays.then_some(game.id).ok_or("invitation_used")));
+            return Ok(Some(
+                plays.then_some((game.id, false)).ok_or("invitation_used"),
+            ));
         }
         if invitation.from == user_id {
             return Ok(Some(Err("own_invitation")));
@@ -357,11 +390,11 @@ impl Db {
             [&game.id, code],
         )?;
         tx.commit()?;
-        Ok(Some(Ok(game.id)))
+        Ok(Some(Ok((game.id, true))))
     }
 
-    /// The unfinished game of two friends. Starts a new one if there is none.
-    pub fn game_of_friends(&self, players: [String; 2]) -> Result<String> {
+    /// The unfinished game of two friends. Starts a new one if there is none, then it returns true.
+    pub fn game_of_friends(&self, players: [String; 2]) -> Result<(String, bool)> {
         let mut connection = self.lock();
         let tx = connection.transaction()?;
         let running = tx
@@ -375,12 +408,12 @@ impl Db {
             )
             .optional()?;
         if let Some(id) = running {
-            return Ok(id);
+            return Ok((id, false));
         }
         let game = Game::of_friends(new_id(), players);
         insert_game(&tx, &game)?;
         tx.commit()?;
-        Ok(game.id)
+        Ok((game.id, true))
     }
 
     pub fn game(&self, id: &str) -> Result<Option<GameRecord>> {
@@ -443,6 +476,127 @@ impl Db {
         ids.iter()
             .filter_map(|id| load_game(&tx, id).transpose())
             .collect()
+    }
+
+    /// A random secret of this server, made at the first use.
+    pub fn secret(&self, name: &str, new: impl FnOnce() -> String) -> Result<String> {
+        let connection = self.lock();
+        connection.execute(
+            "INSERT INTO secrets (name, value) VALUES (?, ?) ON CONFLICT DO NOTHING",
+            [name, &new()],
+        )?;
+        connection.query_row("SELECT value FROM secrets WHERE name = ?", [name], |row| {
+            row.get(0)
+        })
+    }
+
+    /// A browser belongs to whoever signed in to it last.
+    pub fn subscribe(&self, user_id: &str, subscription: &Subscription) -> Result<()> {
+        let Subscription { endpoint, keys } = subscription;
+        self.lock().execute(
+            "INSERT INTO subscriptions (endpoint, user_id, p256dh, auth) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (endpoint) DO UPDATE SET user_id = ?2, p256dh = ?3, auth = ?4",
+            [endpoint, user_id, &keys.p256dh, &keys.auth],
+        )?;
+        Ok(())
+    }
+
+    pub fn unsubscribe(&self, endpoint: &str) -> Result<()> {
+        self.lock()
+            .execute("DELETE FROM subscriptions WHERE endpoint = ?", [endpoint])?;
+        Ok(())
+    }
+
+    /// The latest browsers of the user.
+    pub fn subscriptions(&self, user_id: &str) -> Result<Vec<Subscription>> {
+        self.lock()
+            .prepare(
+                "SELECT endpoint, p256dh, auth FROM subscriptions WHERE user_id = ?
+                 ORDER BY rowid DESC LIMIT 10",
+            )?
+            .query_map([user_id], |row| {
+                Ok(Subscription {
+                    endpoint: row.get(0)?,
+                    keys: Keys {
+                        p256dh: row.get(1)?,
+                        auth: row.get(2)?,
+                    },
+                })
+            })?
+            .collect()
+    }
+
+    pub fn wants_mail(&self, user_id: &str) -> Result<bool> {
+        let query = "SELECT wants_mail FROM users WHERE id = ?";
+        self.lock().query_row(query, [user_id], |row| row.get(0))
+    }
+
+    pub fn set_mail(&self, user_id: &str, wants: bool) -> Result<()> {
+        self.lock().execute(
+            "UPDATE users SET wants_mail = ? WHERE id = ?",
+            params![wants, user_id],
+        )?;
+        Ok(())
+    }
+
+    /// Returns false if the token isn't from any e-mail.
+    pub fn stop_mail(&self, token: &str) -> Result<bool> {
+        let changed = self.lock().execute(
+            "UPDATE users SET wants_mail = 0 WHERE mail_token = ?",
+            [token],
+        )?;
+        Ok(changed == 1)
+    }
+
+    /// Players on turn for at least `after` seconds who haven't got an e-mail about it. Turns older
+    /// than two days are left alone, for the case that e-mails didn't work for a while.
+    pub fn reminders(&self, after: i64) -> Result<Vec<Reminder>> {
+        let mut connection = self.lock();
+        let tx = connection.transaction()?;
+        let mut found: Vec<(Reminder, Option<String>)> = tx
+            .prepare(
+                "SELECT g.id, g.count, u.id, u.email, u.mail_token
+                 FROM (
+                     SELECT *, (SELECT count(*) FROM moves WHERE game_id = games.id) AS count
+                     FROM games
+                     WHERE end IS NULL AND player2_id IS NOT NULL
+                       AND moved_at BETWEEN unixepoch() - ?2 AND unixepoch() - ?1
+                 ) g
+                 JOIN users u ON u.id = iif(g.count % 2 = 0, g.player1_id, g.player2_id)
+                 WHERE u.wants_mail AND u.email IS NOT NULL AND g.reminded IS NOT g.count",
+            )?
+            .query_map([after, 2 * DAY], |row| {
+                let reminder = Reminder {
+                    game_id: row.get(0)?,
+                    moves: row.get(1)?,
+                    user_id: row.get(2)?,
+                    email: row.get(3)?,
+                    token: String::new(),
+                };
+                Ok((reminder, row.get(4)?))
+            })?
+            .collect::<Result<_>>()?;
+        for (reminder, token) in &mut found {
+            if token.is_none() {
+                tx.execute(
+                    "UPDATE users SET mail_token = ? WHERE id = ? AND mail_token IS NULL",
+                    [&random_token(), &reminder.user_id],
+                )?;
+            }
+            // the same user can be here several times
+            let query = "SELECT mail_token FROM users WHERE id = ?";
+            reminder.token = tx.query_row(query, [&reminder.user_id], |row| row.get(0))?;
+        }
+        tx.commit()?;
+        Ok(found.into_iter().map(|(reminder, _)| reminder).collect())
+    }
+
+    pub fn mark_reminded(&self, reminder: &Reminder) -> Result<()> {
+        self.lock().execute(
+            "UPDATE games SET reminded = ? WHERE id = ?",
+            params![reminder.moves, reminder.game_id],
+        )?;
+        Ok(())
     }
 
     /// The game against a random opponent that the user hasn't finished yet.
@@ -717,9 +871,10 @@ mod tests {
         assert_eq!(accept("missing", &friend), None);
         assert_eq!(accept(&code, &user), Some(Err("own_invitation")));
 
-        let game = accept(&code, &friend).unwrap().unwrap();
-        assert_eq!(accept(&code, &friend), Some(Ok(game.clone())));
-        assert_eq!(accept(&code, &user), Some(Ok(game.clone())));
+        let (game, new) = accept(&code, &friend).unwrap().unwrap();
+        assert!(new);
+        assert_eq!(accept(&code, &friend), Some(Ok((game.clone(), false))));
+        assert_eq!(accept(&code, &user), Some(Ok((game.clone(), false))));
         assert_eq!(accept(&code, &stranger), Some(Err("invitation_used")));
         assert_ne!(db.invite(&user.id).unwrap(), code);
 
@@ -729,16 +884,52 @@ mod tests {
 
         // both friends get the same rematch
         let players = || [friend.id.clone(), user.id.clone()];
-        assert_eq!(db.game_of_friends(players()).unwrap(), game);
+        assert_eq!(
+            db.game_of_friends(players()).unwrap(),
+            (game.clone(), false)
+        );
         db.update_game(&game, |g| g.apply(0, Action::Resign, |_| true))
             .unwrap()
             .unwrap()
             .unwrap();
-        let next = db.game_of_friends(players()).unwrap();
+        let (next, new) = db.game_of_friends(players()).unwrap();
+        assert!(new);
         assert_ne!(next, game);
         let mut swapped = players();
         swapped.reverse();
-        assert_eq!(db.game_of_friends(swapped).unwrap(), next);
+        assert_eq!(db.game_of_friends(swapped).unwrap(), (next, false));
+    }
+
+    #[test]
+    fn a_player_on_turn_is_reminded_once() {
+        let (db, user) = db_with_user();
+        let other = db.register(None, "Petr", "petr@novak.cz", "x");
+        let other = other.unwrap().unwrap();
+        let players = [user.id.clone(), other.id.clone()];
+        let (game, _) = db.game_of_friends(players).unwrap();
+        let computer = Game::new(new_id(), [Some(user.id.clone()), None], Some(0));
+        db.insert_game(&computer).unwrap();
+        let emails = |after| {
+            let found = db.reminders(after).unwrap();
+            found.into_iter().map(|r| r.email).collect::<Vec<_>>()
+        };
+        assert!(emails(60).is_empty()); // too early
+        assert_eq!(emails(0), ["jan@novak.cz"]);
+        db.mark_reminded(&db.reminders(0).unwrap()[0]).unwrap();
+        assert!(emails(0).is_empty());
+
+        db.update_game(&game, |g| g.apply(0, Action::Pass, |_| true))
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        let next = db.reminders(0).unwrap();
+        assert_eq!(next[0].email, "petr@novak.cz");
+        assert!(!db.stop_mail("wrong").unwrap());
+        assert!(db.stop_mail(&next[0].token).unwrap());
+        assert!(!db.wants_mail(&other.id).unwrap());
+        assert!(emails(0).is_empty());
+        db.set_mail(&other.id, true).unwrap();
+        assert_eq!(emails(0).len(), 1);
     }
 
     #[test]

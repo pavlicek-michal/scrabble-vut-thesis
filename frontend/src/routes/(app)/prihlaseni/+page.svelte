@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { returnPath, registration } from '#lib/account.ts';
 	import { api } from '#lib/api.ts';
 	import AuthPage from '#lib/components/AuthPage.svelte';
 
@@ -8,7 +10,7 @@
 
 	async function login() {
 		await api.login(email, password);
-		await goto('/', { refreshAll: true });
+		await goto(returnPath(page.url), { refreshAll: true });
 	}
 </script>
 
@@ -20,6 +22,6 @@
 		</div>
 	{/snippet}
 	{#snippet footer()}
-		<p>Nemáš účet? <a href="/registrace">Založ si ho</a>, nebo <a href="/">hraj bez něj</a>.</p>
+		<p>Nemáš účet? <a href={registration(returnPath(page.url))}>Založ si ho</a>.</p>
 	{/snippet}
 </AuthPage>

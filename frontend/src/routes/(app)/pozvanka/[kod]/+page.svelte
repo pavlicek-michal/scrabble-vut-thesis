@@ -2,10 +2,14 @@
 	// An invitation to a game without a time limit: the link to send, or an offer to play
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { ensureUser } from '#lib/account.ts';
+	import { registration, signIn } from '#lib/account.ts';
 	import { api, errorText } from '#lib/api.ts';
 	import Icon from '#lib/components/Icon.svelte';
+	import InstallGuide from '#lib/components/InstallGuide.svelte';
 	import TileWord from '#lib/components/TileWord.svelte';
+	import { installation } from '#lib/install.svelte.ts';
+	import { finishInvitation } from '#lib/invitation.ts';
+	import { notifications } from '#lib/notifications.svelte.ts';
 	import { playSound } from '#lib/sound.ts';
 	import { showToast } from '#lib/toasts.svelte.ts';
 	import type { PageProps } from './$types';
@@ -16,6 +20,9 @@
 	const link = $derived(page.url.origin + page.url.pathname);
 	let copied = $state(false);
 	let starting = $state(false);
+	/** The player doesn't want to install the app. */
+	let inBrowser = $state(false);
+	const installing = $derived(!inBrowser && Boolean(installation.way || installation.done));
 
 	const open = (gameId: string) => goto(`/hra/${gameId}`, { replace: true });
 
@@ -44,11 +51,14 @@
 		setTimeout(() => (copied = false), 2000);
 	}
 
-	async function accept() {
+	async function accept(notify: boolean) {
 		starting = true;
 		try {
-			await ensureUser();
-			await open((await api.acceptInvitation(params.kod)).gameId);
+			// the game matters more than notifications
+			if (notify) await notifications.enable().catch(() => {});
+			const { gameId } = await api.acceptInvitation(params.kod);
+			finishInvitation(params.kod);
+			await open(gameId);
 		} catch (error) {
 			showToast(errorText(error), 'error');
 		} finally {
@@ -64,7 +74,8 @@
 	{#if data.invitation.mine}
 		<h1>Pošli kamarádovi odkaz</h1>
 		<p>
-			Hra začne, až ho otevře. Účet k tomu nepotřebuje. Čekat tu nemusíš, hru pak najdeš v
+			Hra začne, až ho otevře. Odkaz mu poradí s aplikací i účtem. Čekat tu nemusíš, hru pak najdeš
+			v
 			<a href="/seznam-her">Moje hry</a>.
 		</p>
 		<div class="link">
@@ -85,12 +96,28 @@
 		<a class="button" href="/">Hlavní stránka</a>
 	{:else}
 		<h1>{data.invitation.from} tě zve ke hře</h1>
-		<p>Bez časového limitu: na tah může být třeba týden. Stejný odkaz tě vždycky vrátí do hry.</p>
-		<button class="button primary" onclick={accept} disabled={starting}>Začít hru</button>
-		{#if !data.user?.email}
-			<p class="soft">
-				Bez účtu zůstane hra jen v tomhle prohlížeči. S <a href="/registrace">účtem</a> ji otevřeš odkudkoli.
-			</p>
+		{#if installing}
+			<p>Nejdřív si dej hru do telefonu. Pak ti dá vědět, když jsi na tahu.</p>
+			<InstallGuide />
+			<button class="plain" onclick={() => (inBrowser = true)}>Pokračovat bez aplikace</button>
+		{:else if !data.user?.email}
+			<p>Založ si účet, ať se ke hře vždycky dostaneš. Stačí přezdívka, e-mail a heslo.</p>
+			<a class="button primary" href={registration(page.url.pathname)}>Založit účet</a>
+			<a href={signIn(page.url.pathname)}>Už účet mám</a>
+		{:else}
+			<p>Bez časového limitu: na tah může být třeba týden.</p>
+			{#if notifications.status === 'off'}
+				<button class="button primary" onclick={() => accept(true)} disabled={starting}>
+					Zapnout upozornění a hrát
+				</button>
+				<button class="plain" onclick={() => accept(false)} disabled={starting}>
+					Hrát bez upozornění
+				</button>
+			{:else}
+				<button class="button primary" onclick={() => accept(false)} disabled={starting}>
+					Začít hru
+				</button>
+			{/if}
 		{/if}
 	{/if}
 </main>
@@ -125,6 +152,15 @@
 		border: 1px solid var(--line);
 		border-radius: var(--radius);
 		background-color: var(--surface);
+	}
+	.plain {
+		padding: 0.6rem;
+		border: 0;
+		background: none;
+		color: var(--link);
+		font: inherit;
+		text-decoration: underline;
+		cursor: pointer;
 	}
 	.soft {
 		color: var(--ink-soft);

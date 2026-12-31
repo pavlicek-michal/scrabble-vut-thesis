@@ -7,6 +7,9 @@ mod game;
 mod games;
 mod invitations;
 mod limits;
+mod mail;
+mod notify;
+mod push;
 mod tickets;
 mod view;
 
@@ -30,6 +33,7 @@ use crate::db::Db;
 use crate::error::ApiError;
 use crate::games::Live;
 use crate::limits::Limits;
+use crate::push::Vapid;
 use crate::tickets::Tickets;
 
 #[derive(Clone)]
@@ -39,6 +43,7 @@ pub struct AppState {
     live: Arc<Live>,
     limits: Arc<Limits>,
     tickets: Arc<Tickets>,
+    vapid: Arc<Vapid>,
 }
 
 /// Paths are relative to the root of the repository, where the server is started.
@@ -58,13 +63,20 @@ async fn main() -> anyhow::Result<()> {
     let engine =
         Engine::load(&dictionary).with_context(|| format!("loading {}", dictionary.display()))?;
 
-    let app = router(AppState {
+    let vapid = Vapid::new(
+        &db.secret("vapid", Vapid::random_key)?,
+        notify::public_url(),
+    )?;
+    let state = AppState {
         db: Arc::new(db),
         engine: Arc::new(engine),
         live: Arc::new(Live::new()),
         limits: Arc::default(),
         tickets: Arc::default(),
-    });
+        vapid: Arc::new(vapid),
+    };
+    tokio::spawn(notify::remind(state.clone()));
+    let app = router(state);
     let address = env::var("ADDRESS").unwrap_or_else(|_| "127.0.0.1:8000".into());
     let listener = tokio::net::TcpListener::bind(&address)
         .await
@@ -80,7 +92,6 @@ fn router(state: AppState) -> Router {
         .route("/register", post(auth::register))
         .route("/login", post(auth::login))
         .route("/logout", post(auth::logout))
-        .route("/guest", post(auth::guest))
         .route("/me", get(auth::me).patch(auth::rename))
         .route("/me/password", post(auth::change_password))
         .route("/games", get(games::list).post(games::create))
@@ -88,6 +99,11 @@ fn router(state: AppState) -> Router {
         .route("/games/{id}/moves", post(games::make_move))
         .route("/games/{id}/hint", get(games::hint))
         .route("/games/{id}/rematch", post(games::rematch))
+        .route("/me/mail", get(mail::settings).post(mail::change))
+        .route("/mail/stop", post(mail::unsubscribe))
+        .route("/push", get(push::key).post(push::subscribe))
+        .route("/push/stop", post(push::unsubscribe))
+        .route("/manifest/{code}", get(invitations::manifest))
         .route("/invitations", post(invitations::create))
         .route(
             "/invitations/{code}",

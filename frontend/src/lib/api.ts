@@ -1,5 +1,5 @@
 import { server } from './connection.svelte.ts';
-import type { Action, Candidate, Game, Invitation, User } from './types.ts';
+import type { Action, Candidate, Game, Invitation, MailSettings, User } from './types.ts';
 
 type Fetch = typeof fetch;
 
@@ -33,6 +33,8 @@ const MESSAGES: Record<string, string> = {
 	bad_email: 'E-mail nemá správný tvar.',
 	bad_nickname: 'Přezdívka musí mít 3 až 20 znaků.',
 	bad_password: 'Heslo musí mít aspoň 6 znaků.',
+	no_account: 'Ke hraní potřebuješ účet.',
+	bad_subscription: 'Tenhle prohlížeč upozornění neumí.',
 	signed_out: 'Přihlášení vypršelo. Přihlas se prosím znovu.',
 	not_found: 'Tahle hra neexistuje.',
 	game_over: 'Hra už skončila.',
@@ -105,12 +107,19 @@ export const api = {
 	register: (nickname: string, email: string, password: string) =>
 		post<User>('/register', { nickname, email, password }),
 	login: (email: string, password: string) => post<User>('/login', { email, password }),
-	/** Creates a temporary account, so that people can play without registration. */
-	guest: () => post<User>('/guest', {}),
 	rename: (nickname: string) => post<User>('/me', { nickname }, undefined, 'PATCH'),
 	changePassword: (current: string, next: string) =>
 		post<void>('/me/password', { current, new: next }),
 	logout: () => post<void>('/logout', {}),
+
+	/** The public key of the server for notifications. */
+	pushKey: () => request<{ key: string }>('/push'),
+	subscribe: (subscription: PushSubscriptionJSON) => post<void>('/push', subscription),
+	unsubscribe: (endpoint: string) => post<void>('/push/stop', { endpoint }),
+	mail: (fetcher: Fetch) => request<MailSettings>('/me/mail', {}, fetcher),
+	setMail: (enabled: boolean) => post<void>('/me/mail', { enabled }),
+	/** Turns e-mails off by the code from one of them. */
+	stopMail: (token: string) => post<void>('/mail/stop', { token }),
 
 	games: (fetcher: Fetch) => request<Game[]>('/games', {}, fetcher),
 	game: (id: string, fetcher: Fetch) => request<Game>(`/games/${id}`, {}, fetcher),

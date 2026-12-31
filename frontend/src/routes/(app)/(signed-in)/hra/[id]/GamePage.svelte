@@ -14,7 +14,6 @@
 	import Scoreboard from '#lib/components/Scoreboard.svelte';
 	import Stage from '#lib/components/Stage.svelte';
 	import { moveTiles } from '#lib/game/motion.ts';
-	import { notifyTurn } from '#lib/game/notification.ts';
 	import type { RackTile } from '#lib/game/rack.ts';
 	import { key, LETTER_VALUES, wordText } from '#lib/game/rules.ts';
 	import { GameSession } from '#lib/game/session.svelte.ts';
@@ -66,7 +65,6 @@
 	function onOpponentMove() {
 		if (session.game.result) return;
 		playSound('turn');
-		if (online) notifyTurn();
 	}
 
 	/** The opponent hasn't played for so long that the game can be ended. */

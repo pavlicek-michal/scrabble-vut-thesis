@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { ensureUser } from '#lib/account.ts';
+	import { registration } from '#lib/account.ts';
 	import { api, errorText } from '#lib/api.ts';
 	import DemoBoard from '#lib/components/DemoBoard.svelte';
 	import MiniBoard from '#lib/components/MiniBoard.svelte';
+	import InstallGuide from '#lib/components/InstallGuide.svelte';
 	import { installation } from '#lib/install.svelte.ts';
+	import { notifications } from '#lib/notifications.svelte.ts';
 	import { server } from '#lib/connection.svelte.ts';
 	import { LEVELS, playerName } from '#lib/text.ts';
 	import { showToast } from '#lib/toasts.svelte.ts';
@@ -18,14 +20,22 @@
 	const disabled = $derived(starting || !server.reachable);
 
 	async function start(open: () => Promise<string>) {
+		if (!data.user?.email) return goto(registration('/'));
 		starting = true;
 		try {
-			await ensureUser();
 			await goto(await open());
 		} catch (error) {
 			showToast(errorText(error), 'error');
 		} finally {
 			starting = false;
+		}
+	}
+
+	async function allowNotifications() {
+		try {
+			await notifications.enable();
+		} catch (error) {
+			showToast(errorText(error), 'error');
 		}
 	}
 
@@ -92,20 +102,25 @@
 			<p class="soft">S kamarádem hraješ bez časového limitu, klidně jeden tah denně.</p>
 		</section>
 
-		{#if installation.possible}
-			<button class="button" onclick={() => installation.start()}>
-				Nainstalovat jako aplikaci
-			</button>
-		{:else if installation.byMenu}
-			<p class="soft">
-				Chceš hru jako aplikaci? V Safari ťukni na <b>Sdílet</b> a pak na <b>Přidat na plochu</b>.
-			</p>
-		{/if}
 		{#if server.reachable && !data.user?.email}
 			<p class="soft">
-				Hrát můžeš hned, bez registrace. Když si později <a href="/registrace">založíš účet</a>,
-				rozehrané i dohrané hry ti zůstanou.
+				Ke hraní potřebuješ účet: <a href="/registrace">založ si ho</a>, nebo se
+				<a href="/prihlaseni">přihlas</a>.
+				{#if data.user}Hry, které máš v tomhle prohlížeči rozehrané bez účtu, ti zůstanou.{/if}
 			</p>
+		{/if}
+		{#if data.user?.email && notifications.status === 'off'}
+			<section>
+				<h2>Ať ti neuteče tah</h2>
+				<p class="soft">Dáme ti vědět, až soupeř zahraje, i když je hra zavřená.</p>
+				<button class="button" onclick={allowNotifications}>Zapnout upozornění</button>
+			</section>
+		{/if}
+		{#if installation.way || installation.done}
+			<section>
+				<h2>Slovosled jako aplikace</h2>
+				<InstallGuide />
+			</section>
 		{/if}
 		<p class="soft">
 			Bakalářská práce <a href="https://michal-pavlicek.cz">Michala Pavlíčka</a>, VUT FIT v Brně.

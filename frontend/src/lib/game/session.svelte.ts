@@ -138,7 +138,19 @@ export class GameSession {
 	connect(): () => void {
 		this.#watching = true;
 		void this.#open();
-		return () => this.#disconnect();
+		const tell = () => this.#tellPresence();
+		document.addEventListener('visibilitychange', tell);
+		return () => {
+			document.removeEventListener('visibilitychange', tell);
+			this.#disconnect();
+		};
+	}
+
+	/** The server sends notifications to those who don't look at the game. */
+	#tellPresence() {
+		if (this.#socket?.readyState === WebSocket.OPEN) {
+			this.#socket.send(document.hidden ? 'away' : 'here');
+		}
 	}
 
 	async #open() {
@@ -150,6 +162,7 @@ export class GameSession {
 		}
 		if (!this.#watching) return socket.close();
 		this.#socket = socket;
+		socket.onopen = () => this.#tellPresence();
 		socket.onmessage = (event) => {
 			this.connected = true;
 			this.#attempts = 0;

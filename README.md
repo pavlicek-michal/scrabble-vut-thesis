@@ -79,6 +79,9 @@ forwards WebSockets.
 | `CLAIM_SECONDS` | `600`                     | when a game left by the opponent can be won      |
 | `FRONTEND`      | `frontend/build`          |                                                  |
 | `LIVE_ADDRESS`  | address of the page       | where browsers open WebSockets, e.g. `https://…` |
+| `PUBLIC_URL`    | the deployed application  | address of the page for links in e-mails         |
+| `MAIL_CONFIG`   | no e-mails                | file with `HOST=`, `USER=` and `PASSWORD=` lines |
+| `MAIL_AFTER_SECONDS` | `300`                | when a player on turn gets an e-mail             |
 | `RUST_LOG`      | `error`                   | `info` logs the start and the address            |
 
 ## Usage

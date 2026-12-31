@@ -22,12 +22,16 @@ async function signUp(
 	});
 	const nickname = `hrac${process.pid}x${counter++}`;
 	await page.goto('/registrace');
+	await register(page, nickname);
+	return { page, nickname };
+}
+
+async function register(page: Page, nickname: string) {
 	await page.getByLabel('Přezdívka').fill(nickname);
 	await page.getByLabel('E-mail').fill(`${nickname}@example.com`);
 	await page.getByLabel('Heslo').fill('test-heslo');
 	await page.getByRole('button', { name: 'Založit účet' }).click();
 	await expect(account(page)).toHaveText(nickname);
-	return { page, nickname };
 }
 
 const account = (page: Page) => page.locator('.nickname');
@@ -70,7 +74,7 @@ test('signing in, out and wrong passwords', async ({ browser }) => {
 	await page.getByRole('link', { name: 'Odhlásit se' }).click();
 	await expect(page.getByRole('link', { name: 'Přihlásit se' })).toBeVisible();
 	await page.goto('/seznam-her');
-	await page.waitForURL('/prihlaseni');
+	await page.waitForURL('/prihlaseni?zpet=%2Fseznam-her');
 
 	await page.getByLabel('E-mail').fill(`${nickname}@example.com`);
 	await page.getByLabel('Heslo').fill('spatne-heslo');
@@ -81,22 +85,112 @@ test('signing in, out and wrong passwords', async ({ browser }) => {
 	await expect(account(page)).toHaveText(nickname);
 });
 
-test('a guest plays at once and keeps the game after registration', async ({ browser }) => {
+test('nobody plays without an account', async ({ browser }) => {
 	const page = await (await browser.newContext()).newPage();
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Lehký' }).click();
+	await page.waitForURL('/registrace?zpet=%2F');
+	await register(page, `novy${process.pid}`);
+	await page.waitForURL('/');
 	await startComputerGame(page, 'Lehký');
-	await expect(account(page)).toContainText('Host');
-	const game = page.url();
+	const game = gameId(page);
 
-	await page.getByRole('link', { name: 'Založit účet' }).click();
-	const nickname = `host${process.pid}`;
-	await page.getByLabel('Přezdívka').fill(nickname);
-	await page.getByLabel('E-mail').fill(`${nickname}@example.com`);
-	await page.getByLabel('Heslo').fill('test-heslo');
-	await page.getByRole('button', { name: 'Založit účet' }).click();
-	await expect(account(page)).toHaveText(nickname);
-	await page.locator('.running a').click();
-	await expect(rackTiles(page)).toHaveCount(7);
-	expect(page.url()).toBe(game);
+	const visitor = await (await browser.newContext()).newPage();
+	for (const path of ['/hledani-hry', `/hra/${game}`]) {
+		await visitor.goto(path);
+		await visitor.waitForURL(`/prihlaseni?zpet=${encodeURIComponent(path)}`);
+	}
+	const answer = await visitor.request.post('/api/games', { data: { difficulty: 0 } });
+	expect(answer.status()).toBe(401);
+	expect((await visitor.request.post('/api/guest')).ok()).toBe(false);
+	// signing in leads to the page they wanted
+	await visitor.getByLabel('E-mail').fill(`novy${process.pid}@example.com`);
+	await visitor.getByLabel('Heslo').fill('test-heslo');
+	await visitor.getByRole('button', { name: 'Přihlásit se' }).click();
+	await visitor.waitForURL(`/hra/${game}`);
+});
+
+const IPHONE =
+	'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+
+test('an invitation leads through the installation, account and notifications', async ({
+	browser
+}) => {
+	const { page, nickname } = await signUp(browser);
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Pozvat kamaráda' }).click();
+	const link = await page.getByLabel('Odkaz na hru').inputValue();
+	const code = link.split('/').at(-1);
+
+	const safari = await (await browser.newContext({ ...PHONE, userAgent: IPHONE })).newPage();
+	await safari.goto(link);
+	await expect(safari.getByText('Přidat na plochu')).toBeVisible();
+	// the installed app opens the invitation
+	const href = await safari.locator('link[rel=manifest]').getAttribute('href');
+	const response = await safari.request.get(href!);
+	expect(response.headers()['content-type']).toBe('application/manifest+json');
+	const manifest = await response.json();
+	expect(manifest).toMatchObject({ id: '/', start_url: `/?pozvanka=${code}` });
+	await safari.getByRole('button', { name: 'Pokračovat bez aplikace' }).tap();
+	await expect(safari.getByRole('main').getByRole('link', { name: 'Založit účet' })).toBeVisible();
+
+	const context = await browser.newContext(PHONE);
+	await context.grantPermissions(['notifications']);
+	await context.addInitScript(() => {
+		// a pretended installed app, the real service of the browser isn't used
+		const real = window.matchMedia.bind(window);
+		window.matchMedia = (query) =>
+			query.includes('standalone') ? ({ matches: true } as MediaQueryList) : real(query);
+		const allowed = () => localStorage.getItem('allowed') !== null;
+		Object.defineProperty(Notification, 'permission', {
+			get: () => (allowed() ? 'granted' : 'default')
+		});
+		Notification.requestPermission = async () => {
+			localStorage.setItem('allowed', '1');
+			return 'granted';
+		};
+		const subscription = {
+			endpoint: `https://fcm.googleapis.com/fcm/send/test`,
+			unsubscribe: async () => true,
+			toJSON: () => ({
+				endpoint: subscription.endpoint,
+				keys: {
+					p256dh:
+						'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+					auth: 'BTBZMqHH6r4Tts7J_aSIgg'
+				}
+			})
+		};
+		PushManager.prototype.subscribe = async () => subscription as unknown as PushSubscription;
+		PushManager.prototype.getSubscription = async () =>
+			allowed() ? (subscription as unknown as PushSubscription) : null;
+	});
+	const app = await context.newPage();
+	await app.goto(manifest.start_url);
+	await app.waitForURL(`/pozvanka/${code}`);
+	await app.getByRole('main').getByRole('link', { name: 'Založit účet' }).tap();
+	await register(app, `${nickname}ap`);
+	const subscribed = app.waitForResponse(
+		(r) => r.url().endsWith('/api/push') && r.status() === 204
+	);
+	await app.getByRole('button', { name: 'Zapnout upozornění a hrát' }).tap();
+	await subscribed;
+	await app.waitForURL('/hra/*');
+
+	// next time the app opens the main page
+	await app.goto(manifest.start_url);
+	await expect(app.locator('.running a')).toHaveCount(1);
+	await expect(app.getByRole('button', { name: 'Zapnout upozornění' })).toHaveCount(0);
+
+	// and they can be turned off
+	await app.goto('/nastaveni');
+	const toggle = app.getByLabel('Upozornění na tomhle zařízení');
+	await expect(toggle).toBeChecked();
+	const stopped = app.waitForResponse((r) => r.url().endsWith('/api/push/stop'));
+	await toggle.uncheck();
+	expect((await stopped).status()).toBe(204);
+	await app.reload();
+	await expect(toggle).not.toBeChecked();
 });
 
 test('settings', async ({ browser }) => {
@@ -203,7 +297,8 @@ async function freeSquares(page: Page) {
 
 const WORD = [...'ANO'];
 const hasWord = (rack: string) => WORD.every((letter) => rack.includes(letter));
-test('letters on the rack make room for a dragged one', async ({ page }) => {
+test('letters on the rack make room for a dragged one', async ({ browser }) => {
+	const { page } = await signUp(browser);
 	await startComputerGame(page, 'Lehký');
 	const ids = () =>
 		rackTiles(page).evaluateAll((tiles) => tiles.map((tile) => tile.dataset.rackTile));
@@ -547,6 +642,8 @@ for (const width of [320, 375]) {
 			await page.goto(path);
 			await check();
 		}
+		await page.goto('/registrace');
+		await register(page, `siroky${process.pid}x${width}`);
 		await page.goto('/');
 		await page.getByRole('button', { name: 'Pozvat kamaráda' }).tap();
 		await page.waitForURL('/pozvanka/*');
@@ -559,7 +656,7 @@ for (const width of [320, 375]) {
 		const friend = await (await browser.newContext({ ...PHONE })).newPage();
 		await friend.setViewportSize({ width, height: 616 });
 		await friend.goto(link);
-		await expect(friend.getByRole('button', { name: 'Začít hru' })).toBeVisible();
+		await expect(friend.getByRole('heading')).toContainText('tě zve ke hře');
 		expect(await friend.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
 			width
 		);
@@ -719,10 +816,14 @@ test('friends play without a time limit', async ({ browser }) => {
 	await expect(page.getByLabel('Odkaz na hru')).toHaveValue(link);
 	await page.goto('/');
 
+	// whoever gets the link makes an account first and returns to the invitation
 	const friend = await (await browser.newContext()).newPage();
 	await friend.goto(link);
 	await expect(friend.getByRole('heading')).toHaveText(`${nickname} tě zve ke hře`);
-	await friend.getByRole('button', { name: 'Začít hru' }).click();
+	await friend.getByRole('link', { name: 'Založit účet' }).last().click();
+	await register(friend, `${nickname}pritel`);
+	await friend.waitForURL(link);
+	await friend.getByRole('button', { name: /Začít hru|Hrát bez/ }).click();
 	await friend.waitForURL('/hra/*');
 
 	// both get back to the game by the link, nobody else does
@@ -766,9 +867,9 @@ test('an invitation opens the game for those who wait', async ({ browser }) => {
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Pozvat kamaráda' }).click();
 	const link = await page.getByLabel('Odkaz na hru').inputValue();
-	const friend = await (await browser.newContext()).newPage();
+	const { page: friend } = await signUp(browser);
 	await friend.goto(link);
-	await friend.getByRole('button', { name: 'Začít hru' }).click();
+	await friend.getByRole('button', { name: /Začít hru|Hrát bez/ }).click();
 	await Promise.all([page.waitForURL('/hra/*'), friend.waitForURL('/hra/*')]);
 	expect(gameId(friend)).toBe(gameId(page));
 });

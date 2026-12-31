@@ -4,9 +4,15 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { api } from '#lib/api.ts';
 	import logo from '#lib/images/logo.svg';
+	import { notifications } from '#lib/notifications.svelte.ts';
 	import { server } from '#lib/connection.svelte.ts';
 
 	let { children } = $props();
+
+	const signedIn = $derived(Boolean(page.data.user?.email));
+	$effect(() => {
+		if (signedIn) void notifications.refresh();
+	});
 
 	const user = $derived(page.data.user);
 	const current = (path: string) => (page.url.pathname === path ? 'page' : undefined);
@@ -27,12 +33,12 @@
 	<a class="logo" href="/" aria-label="Slovosled, hlavní stránka"><img src={logo} alt="" /></a>
 	<nav>
 		<a class="play" href="/" aria-current={current('/')}>Hrát</a>
-		{#if user}
+		{#if user?.email}
 			<a href="/seznam-her" aria-current={current('/seznam-her')}>Moje hry</a>
 		{/if}
 	</nav>
 	<div class="account">
-		{#if user}
+		{#if user?.email}
 			<a class="nickname" href="/nastaveni" aria-current={current('/nastaveni')} title="Nastavení">
 				<Icon name="user" />
 				<span>{user.nickname}</span>
@@ -43,8 +49,6 @@
 		</span>
 		{#if server.reachable && !user?.email}
 			<a class="join" href="/registrace">Založit účet</a>
-		{/if}
-		{#if server.reachable && !user}
 			<a class="join" href="/prihlaseni">Přihlásit se</a>
 		{/if}
 	</div>

@@ -1,12 +1,11 @@
 <script lang="ts">
 	// Waiting for any opponent
 	import { goto } from '$app/navigation';
-	import { ensureUser } from '#lib/account.ts';
 	import { errorText, openSocket } from '#lib/api.ts';
 	import TileWord from '#lib/components/TileWord.svelte';
-	import { askForNotifications } from '#lib/game/notification.ts';
+	import { notifications } from '#lib/notifications.svelte.ts';
 	import { playSound } from '#lib/sound.ts';
-	import { onMount, untrack } from 'svelte';
+	import { onMount } from 'svelte';
 
 	let seconds = $state(0);
 	let error: string | null = $state(null);
@@ -19,10 +18,9 @@
 		let socket: WebSocket | undefined;
 		let left = false;
 		let matched = false;
-		const opening = untrack(ensureUser).then(() => (left ? undefined : openSocket('/matchmaking')));
+		const opening = openSocket('/matchmaking');
 		opening.then(
 			(opened) => {
-				if (!opened) return;
 				if (left) return opened.close();
 				socket = opened;
 				socket.onmessage = (event) => {
@@ -68,8 +66,10 @@
 		{#if seconds >= 20}
 			<p>Zrovna tu nikdo jiný není. Pozvi kamaráda, nebo si zatím zahraj s počítačem.</p>
 		{/if}
-		{#if 'Notification' in window && Notification.permission === 'default'}
-			<button class="button" onclick={askForNotifications}>Upozornit mě, až budu na tahu</button>
+		{#if notifications.status === 'off'}
+			<button class="button" onclick={() => notifications.enable().catch(() => {})}>
+				Upozornit mě, až budu na tahu
+			</button>
 		{/if}
 	{/if}
 	<a class="button" href="/">Přestat čekat</a>

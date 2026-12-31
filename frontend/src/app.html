@@ -5,6 +5,13 @@
 		<link rel="icon" href="%sveltekit.assets%/favicon.svg" />
 		<link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon.png" />
 		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
+		<script>
+			// an app installed from an invitation opens the invitation, see (app)/+page.ts
+			const invited = location.pathname.match(/^\/pozvanka\/([A-Za-z0-9]+)$/);
+			if (invited) {
+				document.querySelector('link[rel=manifest]').href = '/api/manifest/' + invited[1];
+			}
+		</script>
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="theme-color" content="#167b13" />
 		<meta name="apple-mobile-web-app-title" content="Slovosled" />
