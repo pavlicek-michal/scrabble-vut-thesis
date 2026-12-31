@@ -42,9 +42,11 @@
 
 	onMount(() => session.connect());
 
+	// derived, because the server sends the game also when nothing has changed
+	const moveCount = $derived(session.game.moves.length);
 	// a new move is seen on the whole board, unless the player is just laying a word
 	$effect(() => {
-		void session.game.moves.length;
+		void moveCount;
 		untrack(() => {
 			if (!session.laid.length) zoom.out();
 		});

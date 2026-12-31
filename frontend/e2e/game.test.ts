@@ -4,7 +4,8 @@ import {
 	type Browser,
 	type BrowserContextOptions,
 	type Locator,
-	type Page
+	type Page,
+	type WebSocketRoute
 } from '@playwright/test';
 import type { Game } from '../src/lib/types.ts';
 
@@ -396,6 +397,22 @@ for (const [name, holdFor] of [
 		);
 	});
 }
+
+test('the board stays big when the connection comes back', async ({ browser }) => {
+	const { page } = await signUp(browser, PHONE);
+	const sockets: WebSocketRoute[] = [];
+	await page.routeWebSocket(/\/live/, (socket) => {
+		socket.connectToServer();
+		sockets.push(socket);
+	});
+	await startComputerGame(page, 'Lehký');
+	await square(page, 7, 7).tap();
+	await expect(wholeBoard(page)).toBeVisible();
+	await sockets[0]!.close();
+	await expect.poll(() => sockets.length).toBe(2);
+	await page.waitForTimeout(500);
+	await expect(wholeBoard(page)).toBeVisible();
+});
 
 test('squares get big enough for a finger on a phone', async ({ browser }) => {
 	const { page } = await signUp(browser, PHONE);
