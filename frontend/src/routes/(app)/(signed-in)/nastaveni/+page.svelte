@@ -213,8 +213,6 @@
 	summary {
 		padding-block: 0.3rem;
 		color: var(--link);
-		font-weight: 600;
-		cursor: pointer;
 	}
 	details form {
 		padding-top: 0.6rem;

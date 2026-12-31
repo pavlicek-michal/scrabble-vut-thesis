@@ -20,9 +20,11 @@
 		if (!outage) return;
 		const timer = setInterval(retry, RETRY);
 		document.addEventListener('visibilitychange', retry);
+		window.addEventListener('online', retry);
 		return () => {
 			clearInterval(timer);
 			document.removeEventListener('visibilitychange', retry);
+			window.removeEventListener('online', retry);
 		};
 	});
 </script>

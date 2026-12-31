@@ -79,6 +79,7 @@
 <style>
 	main {
 		display: grid;
+		align-content: start; /* Safari would stretch the fields */
 		gap: 1.4rem;
 		width: min(100%, 25rem);
 		min-height: calc(100svh - var(--topbar));

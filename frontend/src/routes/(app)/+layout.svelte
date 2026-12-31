@@ -5,6 +5,8 @@
 	import { api } from '#lib/api.ts';
 	import logo from '#lib/images/logo.svg';
 	import { notifications, refreshBadge } from '#lib/notifications.svelte.ts';
+	import { lateAnswer } from '#lib/load.ts';
+	import { onMount } from 'svelte';
 	import { server } from '#lib/connection.svelte.ts';
 
 	let { children } = $props();
@@ -26,15 +28,27 @@
 	const user = $derived(page.data.user);
 	const current = (path: string) => (page.url.pathname === path ? 'page' : undefined);
 
+	// the page started with what it remembered, now the server has answered
+	onMount(async () => {
+		if (!page.data.stale) return;
+		await lateAnswer();
+		if (server.reachable) await refreshAll();
+	});
+
 	const RETRY = 15_000;
 	$effect(() => {
 		if (server.reachable) return;
-		const timer = setInterval(async () => {
+		const ask = async () => {
 			await api.me(fetch).catch(() => null);
 			// the page was opened during the outage
 			if (server.reachable && page.data.stale) await refreshAll();
-		}, RETRY);
-		return () => clearInterval(timer);
+		};
+		const timer = setInterval(ask, RETRY);
+		window.addEventListener('online', ask);
+		return () => {
+			clearInterval(timer);
+			window.removeEventListener('online', ask);
+		};
 	});
 </script>
 

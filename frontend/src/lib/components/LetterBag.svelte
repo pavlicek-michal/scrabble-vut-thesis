@@ -49,29 +49,11 @@
 	}
 	summary {
 		display: flex;
-		justify-content: space-between;
+		align-items: baseline;
 		padding: 0.55rem 0.9rem;
-		cursor: pointer;
-		font-weight: 600;
-		list-style: none;
-	}
-	summary::-webkit-details-marker {
-		display: none;
-	}
-	summary > span:first-child::before {
-		content: '';
-		display: inline-block;
-		width: 0.45em;
-		height: 0.45em;
-		margin: 0 0.6em 0.15em 0.1em;
-		border: solid currentColor;
-		border-width: 0 2px 2px 0;
-		rotate: -45deg;
-	}
-	details[open] summary > span:first-child::before {
-		rotate: 45deg;
 	}
 	.bag {
+		margin-left: auto;
 		color: var(--ink-soft);
 		font-weight: 400;
 	}

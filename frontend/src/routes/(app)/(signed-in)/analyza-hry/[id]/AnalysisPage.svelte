@@ -765,8 +765,6 @@
 	}
 	summary {
 		padding: 0.5rem 0.8rem;
-		cursor: pointer;
-		font-weight: 600;
 	}
 	@media (max-width: 899px) {
 		/* the chance to win says more */

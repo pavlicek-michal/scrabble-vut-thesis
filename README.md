@@ -17,8 +17,8 @@ The platform supports multiplayer online play, single-player against AI, and det
 ### `/frontend` - SvelteKit web interface
 
 Single page app in SvelteKit and TypeScript. Words are laid by dragging, tapping or typing. Games
-against the computer, anybody online or a friend with a link, also without registration. The
-analysis shows how much each move lost against the best one.
+against the computer, anybody online or a friend with a link. The app can be installed on a phone and
+opens even without a connection. The analysis shows how much each move lost against the best one.
 
 ### `/backend` - Rust server
 

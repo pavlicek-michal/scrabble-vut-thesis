@@ -54,5 +54,6 @@ npm run check      # types
 npm run lint       # formatting and ESLint
 npm test           # unit tests
 npm run test:e2e   # builds everything and plays in Microsoft Edge (BROWSER_CHANNEL=chrome for Chrome)
+                   # and in WebKit, the browser of iPhones (npx playwright install webkit)
 npm run format
 ```

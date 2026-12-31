@@ -97,7 +97,9 @@
 						{@render empty?.(row, col)}
 					{/if}
 					{#if badge?.row === row && badge.col === col}
-						<span class={['badge', badge.state]}>{badge.points}</span>
+						<span class={['badge', badge.state, { edge: col === BOARD_SIZE - 1 }]}>
+							{badge.points}
+						</span>
 					{/if}
 				</div>
 			{/each}
@@ -237,6 +239,11 @@
 	@container (max-width: 480px) {
 		.badge {
 			translate: 30% 60%;
+		}
+		/* it mustn't make the page wider than the screen */
+		.badge.edge {
+			right: 0;
+			translate: 0 60%;
 		}
 	}
 	.badge.right {

@@ -54,7 +54,10 @@
 
 <main class={{ landing: !signedIn, busy: games.length }}>
 	{#if !server.reachable}
-		<p class="outage">Server teď není dostupný. Až se vrátí, tlačítka se sama zapnou.</p>
+		<p class="outage">
+			{navigator.onLine ? 'Server teď není dostupný.' : 'Chybí připojení k internetu.'}
+			Až se vrátí, tlačítka se sama zapnou.
+		</p>
 	{/if}
 
 	{#if !signedIn}
@@ -316,8 +319,6 @@
 	summary {
 		margin-bottom: 0.8rem;
 		color: var(--link);
-		font-weight: 600;
-		cursor: pointer;
 	}
 	@media (min-width: 900px) {
 		.busy {

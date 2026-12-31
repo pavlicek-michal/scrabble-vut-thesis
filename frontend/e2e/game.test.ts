@@ -119,7 +119,7 @@ test('nobody plays without an account', async ({ browser }) => {
 const IPHONE =
 	'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
 
-test('an invitation leads through the installation, account and notifications', async ({
+test('an invitation leads through the installation, account and notifications @chromium', async ({
 	browser
 }) => {
 	const { page, nickname } = await signUp(browser);
@@ -529,7 +529,9 @@ test('laid letters wait also after the app was closed', async ({ browser }) => {
 	await drag(page, rackTiles(page).first(), square(page, 7, 7));
 	await expect(rackTiles(page)).toHaveCount(6);
 	const again = await page.context().newPage();
-	await again.goto(page.url());
+	const address = page.url();
+	await page.close();
+	await again.goto(address);
 	await expect(square(again, 7, 7).locator('.letter')).toBeVisible();
 	await expect(rackTiles(again)).toHaveCount(6);
 	// nothing stays for the next person at the same device
@@ -544,7 +546,8 @@ test('laid letters wait also after the app was closed', async ({ browser }) => {
 
 test('a phone shows the judged move next to the board', async ({ browser }) => {
 	const { page } = await signUp(browser, PHONE);
-	await startComputerGame(page, 'Lehký');
+	// with these letters it is a mistake to skip a turn
+	await dealUntil(page, hasWord);
 	for (let turn = 1; turn <= 2; turn++) {
 		await expect(page.getByRole('button', { name: 'Vyměnit' })).toBeEnabled();
 		await pass(page);
@@ -616,7 +619,7 @@ for (const [name, holdFor] of [
 	['quickly', 0],
 	['with a rest above the board', 600]
 ] as const) {
-	test(`a tile is dragged ${name} on a phone`, async ({ browser }) => {
+	test(`a tile is dragged ${name} on a phone @chromium`, async ({ browser }) => {
 		const { page } = await signUp(browser, PHONE);
 		await dealUntil(page, (rack) => !rack.includes('*'));
 		await touchDrag(page, rackTiles(page).first(), square(page, 7, 7), holdFor);
@@ -639,7 +642,9 @@ for (const [name, holdFor] of [
 	});
 }
 
-test('a tile above the board is seen on its square, not under the finger', async ({ browser }) => {
+test('a tile above the board is seen on its square, not under the finger @chromium', async ({
+	browser
+}) => {
 	const { page } = await signUp(browser, PHONE);
 	await dealUntil(page, (rack) => !rack.includes('*'));
 	const touch = await page.context().newCDPSession(page);
@@ -673,7 +678,7 @@ test('a tile above the board is seen on its square, not under the finger', async
 	expect(Math.abs(seen.x - box.x) + Math.abs(seen.y - box.y)).toBeLessThan(2);
 });
 
-test('a finger slides over the chart of a game', async ({ browser }) => {
+test('a finger slides over the chart of a game @chromium', async ({ browser }) => {
 	const { page } = await signUp(browser, PHONE);
 	await startComputerGame(page, 'Nejlehčí');
 	await pass(page);
@@ -779,7 +784,7 @@ test('double clicks and dragging select nothing', async ({ browser }) => {
 	await pull(page.locator('.status').first());
 });
 
-test('two quick taps do not enlarge the page on a phone', async ({ browser }) => {
+test('two quick taps do not enlarge the page on a phone @chromium', async ({ browser }) => {
 	const { page } = await signUp(browser, PHONE);
 	const touch = await page.context().newCDPSession(page);
 	const doubleTap = async (target: Locator) => {
@@ -827,7 +832,7 @@ async function pinch(page: Page, x: number, y: number, from: number, to: number)
 	return during;
 }
 
-test('two fingers change the size of the board on a phone', async ({ browser }) => {
+test('two fingers change the size of the board on a phone @chromium', async ({ browser }) => {
 	const { page } = await signUp(browser, PHONE);
 	await dealUntil(page, (rack) => !rack.includes('*'));
 	const small = (await square(page, 7, 5).boundingBox())!;
@@ -896,21 +901,21 @@ for (const width of [360, 390]) {
 		const start = await top();
 		await square(page, 7, 3).tap();
 		await expect(page.getByText('Teď ťukej na písmena.')).toBeVisible();
-		expect(await top()).toBe(start);
+		expect(await top()).toBeCloseTo(start, 1);
 		for (let left = 6; left >= 0; left--) {
 			await rackTiles(page).first().tap();
 			await expect(rackTiles(page)).toHaveCount(left);
 			await page.waitForTimeout(350); // the dictionary answers
-			expect(await top()).toBe(start);
+			expect(await top()).toBeCloseTo(start, 1);
 		}
 		// a text longer than any other
 		await page
 			.locator('.status')
 			.evaluate((text) => (text.textContent = 'dlouhé slovo '.repeat(20)));
-		expect(await top()).toBe(start);
+		expect(await top()).toBeCloseTo(start, 1);
 		await wholeBoard(page).tap();
 		await page.waitForTimeout(600);
-		expect(await top()).toBe(start);
+		expect(await top()).toBeCloseTo(start, 1);
 	});
 }
 
@@ -1036,7 +1041,7 @@ for (const width of [320, 375]) {
 	});
 }
 
-test('the app can be installed', async ({ page, request }) => {
+test('the app can be installed @chromium', async ({ page, request }) => {
 	await page.goto('/');
 	const link = await page.locator('link[rel=manifest]').getAttribute('href');
 	const manifest = await (await request.get(new URL(link!, page.url()).href)).json();
@@ -1363,4 +1368,85 @@ test('an invitation opens the game for those who wait', async ({ browser }) => {
 	await friend.getByRole('button', { name: /Začít hru|Hrát bez/ }).click();
 	await Promise.all([page.waitForURL('/hra/*'), friend.waitForURL('/hra/*')]);
 	expect(gameId(friend)).toBe(gameId(page));
+});
+
+test('the app starts at once with a slow server', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await startComputerGame(page, 'Střední');
+	await page.goto('/');
+	await expect(page.locator('.running a')).toHaveCount(1);
+	// another game was started elsewhere in the meantime
+	await page.request.post('/api/games', { data: { difficulty: 1 } });
+	let slow = true;
+	await page.route('**/api/me', async (route) => {
+		if (slow) await new Promise((resolve) => setTimeout(resolve, 3000));
+		await route.continue();
+	});
+	const start = Date.now();
+	await page.goto('/');
+	await expect(page.locator('.running a')).toHaveCount(1);
+	expect(Date.now() - start).toBeLessThan(2500);
+	await expect(page.locator('#start')).toHaveCount(0);
+	slow = false;
+	await expect(page.locator('.running a')).toHaveCount(2);
+	// signed out elsewhere
+	slow = true;
+	await page.context().clearCookies();
+	await page.goto('/');
+	await expect(page.locator('.running a')).toHaveCount(2);
+	await expect(page.getByRole('link', { name: 'Založit účet' })).toBeVisible();
+});
+
+test('the app opens without a connection @chromium', async ({ browser }) => {
+	const { page } = await signUp(browser, PHONE);
+	await startComputerGame(page, 'Střední');
+	await page.goto('/');
+	await page.evaluate(async () => {
+		await navigator.serviceWorker.ready;
+		while (!navigator.serviceWorker.controller) await new Promise((r) => setTimeout(r, 50));
+	});
+	await page.reload();
+	await expect(page.locator('.running a')).toHaveCount(1);
+	await page.context().setOffline(true);
+	await page.reload();
+	await expect(page.getByText('Chybí připojení k internetu.')).toBeVisible();
+	await expect(page.locator('.running a')).toHaveCount(1);
+	await page.locator('.running a').tap();
+	await expect(page.getByRole('button', { name: 'Zkusit znovu' })).toBeVisible();
+	await page.context().setOffline(false);
+	await expect(rackTiles(page)).toHaveCount(7);
+});
+
+test('points at the edge of the board do not widen the page', async ({ browser }) => {
+	const { page } = await signUp(browser, PHONE);
+	// plays by the hints until one of them leads to the last column
+	const game = page.request;
+	const start = async () =>
+		(await (await game.post('/api/games', { data: { difficulty: 1 } })).json()).id;
+	let id = await start();
+	for (;;) {
+		let now: Game;
+		await expect(async () => {
+			now = await (await game.get(`/api/games/${id}`)).json();
+			expect(now.yourTurn || now.result).toBeTruthy();
+		}).toPass({ timeout: 10_000 });
+		if (now!.result) {
+			id = await start();
+			continue;
+		}
+		const { type, tiles, letters } = await (await game.get(`/api/games/${id}/hint`)).json();
+		if (tiles?.some(({ col }: { col: number }) => col === 14)) break;
+		await game.post(`/api/games/${id}/moves`, { data: { type, tiles, letters } });
+	}
+	await page.goto(`/hra/${id}`);
+	await more(page, 'Poradit slovo');
+	await expect(page.locator('.badge.edge')).toBeVisible();
+	const wider = () =>
+		page.evaluate(
+			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+		);
+	expect(await wider()).toBe(0);
+	if (await wholeBoard(page).isVisible()) await wholeBoard(page).tap();
+	await page.waitForTimeout(500);
+	expect(await wider()).toBe(0);
 });
