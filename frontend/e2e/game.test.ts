@@ -385,16 +385,42 @@ for (const [name, holdFor] of [
 
 		// the enlarged board makes corrections easy
 		await expect(wholeBoard(page)).toBeVisible();
-		await page.waitForTimeout(400);
+		await page.waitForTimeout(600);
 		await touchDrag(page, square(page, 7, 7).locator('.draggable'), square(page, 6, 8));
 		await expect(square(page, 6, 8).locator('.letter')).toBeVisible();
-		await page.waitForTimeout(400);
+		await page.waitForTimeout(600);
 		await touchDrag(page, square(page, 6, 8).locator('.draggable'), rackTiles(page).first());
 		await expect(rackTiles(page)).toHaveCount(7);
 		// the page isn't wider than the screen
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
 			390
 		);
+	});
+}
+
+for (const width of [360, 390]) {
+	test(`letters don't jump on a phone ${width} wide`, async ({ browser }) => {
+		const { page } = await signUp(browser, { ...PHONE, viewport: { width, height: 640 } });
+		await dealUntil(page, (rack) => !rack.includes('*'));
+		const top = async () => (await page.locator('.rack:not(.letter)').boundingBox())!.y;
+		const start = await top();
+		await square(page, 7, 3).tap();
+		await expect(page.getByText('Teď ťukej na písmena.')).toBeVisible();
+		expect(await top()).toBe(start);
+		for (let left = 6; left >= 0; left--) {
+			await rackTiles(page).first().tap();
+			await expect(rackTiles(page)).toHaveCount(left);
+			await page.waitForTimeout(350); // the dictionary answers
+			expect(await top()).toBe(start);
+		}
+		// a text longer than any other
+		await page
+			.locator('.status')
+			.evaluate((text) => (text.textContent = 'dlouhé slovo '.repeat(20)));
+		expect(await top()).toBe(start);
+		await wholeBoard(page).tap();
+		await page.waitForTimeout(600);
+		expect(await top()).toBe(start);
 	});
 }
 
@@ -419,14 +445,28 @@ test('squares get big enough for a finger on a phone', async ({ browser }) => {
 	await dealUntil(page, hasWord);
 	expect(await squareWidth(page)).toBeLessThan(25);
 
-	// a tap enlarges the board around the finger, letters then follow one after another
+	// a tap enlarges the board around the finger in one movement
+	await page.evaluate(() => {
+		const all: number[][] = ((window as unknown as { seen: number[][] }).seen = []);
+		(function watch() {
+			const box = document.querySelector('[data-square="110"]')!.getBoundingClientRect();
+			all.push([box.x + box.width / 2, box.y + box.height / 2]);
+			requestAnimationFrame(watch);
+		})();
+	});
 	const before = (await square(page, 7, 5).boundingBox())!;
 	await square(page, 7, 5).tap();
-	await page.waitForTimeout(400);
+	await page.waitForTimeout(600);
 	expect(await squareWidth(page)).toBeGreaterThan(44);
 	const after = (await square(page, 7, 5).boundingBox())!;
 	const middle = (box: typeof before) => [box.x + box.width / 2, box.y + box.height / 2];
 	for (const i of [0, 1]) expect(Math.abs(middle(after)[i]! - middle(before)[i]!)).toBeLessThan(3);
+	const seen = await page.evaluate(() => (window as unknown as { seen: number[][] }).seen);
+	for (const i of [0, 1]) {
+		const places = seen.map((place) => place[i]!);
+		expect(Math.max(...places) - Math.min(...places)).toBeLessThan(3);
+	}
+	// letters then follow one after another
 	await expect(rackTiles(page).last()).toBeInViewport({ ratio: 1 });
 	for (let i = 0; i < 5; i++) {
 		const next = rackTiles(page).filter({ hasNotText: '*' }).first();
@@ -434,7 +474,7 @@ test('squares get big enough for a finger on a phone', async ({ browser }) => {
 		await next.tap();
 		await expect(square(page, 7, 5 + i).locator('.letter')).toBeVisible();
 	}
-	await page.waitForTimeout(400);
+	await page.waitForTimeout(600);
 	await expect(square(page, 7, 9)).toBeInViewport({ ratio: 1 }); // the board follows the word
 
 	// the shrinking board never covers what is around it
@@ -444,7 +484,7 @@ test('squares get big enough for a finger on a phone', async ({ browser }) => {
 		document.querySelector<HTMLElement>('[aria-label="Ukázat celou desku"]')!.click();
 		const start = performance.now();
 		let most = 0;
-		while (performance.now() - start < 400) {
+		while (performance.now() - start < 500) {
 			await new Promise(requestAnimationFrame);
 			const over = board.getBoundingClientRect().right - frame.getBoundingClientRect().right;
 			if (getComputedStyle(frame).overflowX === 'visible') most = Math.max(most, over);
@@ -460,7 +500,7 @@ test('squares get big enough for a finger on a phone', async ({ browser }) => {
 	await rackTiles(page).filter({ hasNotText: '*' }).first().tap();
 	await square(page, 3, 3).tap();
 	await expect(laid(page)).toHaveCount(0);
-	await page.waitForTimeout(400);
+	await page.waitForTimeout(600);
 	await square(page, 3, 4).tap();
 	await expect(square(page, 3, 4).locator('.letter')).toBeVisible();
 	await page.getByRole('button', { name: 'Vrátit písmena' }).click();

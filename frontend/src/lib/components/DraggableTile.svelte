@@ -1,7 +1,7 @@
 <script lang="ts">
 	// A tile of the player. It can be dragged between the rack and the board, by mouse or touch,
 	// or just tapped: from the rack to the cursor and from the board back to the rack.
-	import { moveTiles } from '#lib/game/motion.ts';
+	import { GLIDE, moveTiles } from '#lib/game/motion.ts';
 	import type { RackTile } from '#lib/game/rack.ts';
 	import { BOARD_SIZE, key } from '#lib/game/rules.ts';
 	import type { GameSession } from '#lib/game/session.svelte.ts';
@@ -113,7 +113,12 @@
 
 	function layAt(row: number, col: number) {
 		session.lay(tile.id, row, col);
-		if (touch) zoom.toSquare(key(row, col));
+		// first the tile gets to its place, then the board gets bigger
+		if (touch) {
+			setTimeout(() => {
+				if (tile.square?.row === row && tile.square.col === col) zoom.toSquare(key(row, col));
+			}, GLIDE);
+		}
 		if (tile.letter === '*' && !tile.chosen) onjoker(tile.id);
 	}
 

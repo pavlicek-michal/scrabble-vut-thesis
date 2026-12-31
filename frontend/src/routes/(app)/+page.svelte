@@ -117,11 +117,11 @@
 <style>
 	main {
 		display: grid;
-		grid-template-columns: minmax(0, 30rem) minmax(0, min(54vw, 100dvh - var(--topbar) - 56px));
+		grid-template-columns: minmax(0, 30rem) minmax(0, min(54vw, 100svh - var(--topbar) - 56px));
 		justify-content: center;
 		align-items: center;
 		gap: clamp(28px, 4vw, 72px);
-		min-height: calc(100dvh - var(--topbar));
+		min-height: calc(100svh - var(--topbar));
 		padding: 28px 24px;
 	}
 	.content {

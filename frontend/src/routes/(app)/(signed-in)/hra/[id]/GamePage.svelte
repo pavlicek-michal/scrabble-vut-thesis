@@ -204,7 +204,7 @@
 				: `Tohle slovo je za ${points(session.attempt.points)}.`;
 		}
 		if (zoom.zoomed && session.selected !== null) return 'Ťukni na políčko pro písmeno.';
-		if (zoom.zoomed && session.cursor) return 'Ťukej na písmena, šipka ukazuje směr.';
+		if (zoom.zoomed && session.cursor) return 'Teď ťukej na písmena.';
 		if (advice?.moves === moves.length) return advice.text;
 		if (last && !last.mine) return `${name}: ${describeMove(last)}. Jsi na tahu.`;
 		return 'Začínáš. První slovo musí vést přes střed desky.';
@@ -374,9 +374,27 @@
 		overscroll-behavior: contain;
 		scrollbar-width: none;
 		border-radius: 6px;
+		box-shadow: 0 0 0 2px var(--board-edge); /* the frame of the board is out of sight */
 	}
 	.message {
 		position: relative;
+	}
+	/* always room for two lines, so that a longer text doesn't move the letters below */
+	@media (max-width: 899px), (pointer: coarse) {
+		.message {
+			display: grid;
+			align-items: center;
+			height: 2.5rem;
+		}
+		.message .status {
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+			min-height: 0;
+			overflow: hidden;
+			line-height: 1.25rem;
+		}
 	}
 	.message.zoomed {
 		padding-inline: 48px;

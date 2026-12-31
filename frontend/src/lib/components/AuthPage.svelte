@@ -87,7 +87,7 @@
 		gap: 1.4rem;
 		align-content: center;
 		width: min(100%, 25rem);
-		min-height: calc(100dvh - var(--topbar));
+		min-height: calc(100svh - var(--topbar));
 		margin-inline: auto;
 		padding: 24px 16px 60px;
 	}

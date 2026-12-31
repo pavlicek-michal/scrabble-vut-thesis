@@ -101,7 +101,7 @@
 		justify-items: center;
 		align-content: center;
 		gap: 1.1rem;
-		min-height: calc(100dvh - var(--topbar));
+		min-height: calc(100svh - var(--topbar));
 		padding: 24px 16px;
 		text-align: center;
 	}

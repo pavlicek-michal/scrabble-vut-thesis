@@ -29,7 +29,7 @@
 <style>
 	dialog {
 		width: min(420px, calc(100vw - 24px));
-		max-height: calc(100dvh - 24px);
+		max-height: calc(100svh - 24px);
 		padding: 0;
 		border: 0;
 		border-radius: var(--radius);

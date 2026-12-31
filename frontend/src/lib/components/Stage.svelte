@@ -24,7 +24,7 @@
 
 <style>
 	main {
-		--free: calc(100dvh - var(--topbar) - 32px);
+		--free: calc(100svh - var(--topbar) - 32px);
 		display: grid;
 		grid-template:
 			'board score' auto
@@ -33,7 +33,7 @@
 			minmax(300px, 380px);
 		justify-content: center;
 		gap: 12px 28px;
-		height: calc(100dvh - var(--topbar));
+		height: calc(100svh - var(--topbar));
 		min-height: 480px;
 		padding: 16px 20px;
 	}
@@ -76,7 +76,7 @@
 		main {
 			min-height: 0;
 			padding-block: 8px;
-			--free: calc(100dvh - var(--topbar) - 16px);
+			--free: calc(100svh - var(--topbar) - 16px);
 		}
 	}
 	@media (max-width: 899px) and (max-aspect-ratio: 5/4), (max-width: 639px) {
@@ -87,8 +87,9 @@
 			align-items: stretch;
 			gap: 10px;
 			height: auto;
-			/* the letters and buttons have to fit below the board */
-			max-width: clamp(300px, 100dvh - 280px, 620px);
+			/* The letters and buttons have to fit below the board. Not dvh: it grows when the phone
+			   hides the address bar, and the board would change its size while scrolling. */
+			max-width: clamp(300px, 100svh - 280px, 620px);
 			width: 100%;
 			margin-inline: auto;
 			padding: 8px 6px 32px;

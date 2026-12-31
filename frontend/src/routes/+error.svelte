@@ -16,7 +16,7 @@
 		justify-items: center;
 		align-content: center;
 		gap: 1.2rem;
-		min-height: 80dvh;
+		min-height: 80svh;
 		padding: 20px;
 		text-align: center;
 	}

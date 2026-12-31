@@ -1,6 +1,8 @@
 import { tick } from 'svelte';
 
 const ANIMATION = 'move-tile';
+/** How long a tile glides, in milliseconds. */
+export const GLIDE = 170;
 
 const playerTiles = () => [...document.querySelectorAll<HTMLElement>('[data-tile]')];
 
@@ -30,7 +32,7 @@ export async function moveTiles(change: () => void) {
 				{ transform: start, transformOrigin: '0 0', zIndex: 10 },
 				{ transform: 'none', transformOrigin: '0 0', zIndex: 10 }
 			],
-			{ id: ANIMATION, duration: 170, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' }
+			{ id: ANIMATION, duration: GLIDE, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' }
 		);
 		animation.onfinish = () => delete tile.dataset.moving;
 	}
