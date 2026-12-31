@@ -420,8 +420,21 @@ test('squares get big enough for a finger on a phone', async ({ browser }) => {
 	await page.waitForTimeout(400);
 	await expect(square(page, 7, 9)).toBeInViewport({ ratio: 1 }); // the board follows the word
 
-	await wholeBoard(page).click();
-	await page.waitForTimeout(400);
+	// the shrinking board never covers what is around it
+	const spilled = await page.evaluate(async () => {
+		const board = document.querySelector<HTMLElement>('.board .board')!;
+		const frame = board.closest<HTMLElement>('.window')!;
+		document.querySelector<HTMLElement>('[aria-label="Ukázat celou desku"]')!.click();
+		const start = performance.now();
+		let most = 0;
+		while (performance.now() - start < 400) {
+			await new Promise(requestAnimationFrame);
+			const over = board.getBoundingClientRect().right - frame.getBoundingClientRect().right;
+			if (getComputedStyle(frame).overflowX === 'visible') most = Math.max(most, over);
+		}
+		return most;
+	});
+	expect(spilled).toBeLessThan(1);
 	expect(await squareWidth(page)).toBeLessThan(25);
 
 	// with a chosen letter the first tap only enlarges the board
@@ -436,8 +449,8 @@ test('squares get big enough for a finger on a phone', async ({ browser }) => {
 	await page.getByRole('button', { name: 'Vrátit písmena' }).click();
 
 	// after a move the whole board is seen again
-	await page.getByRole('button', { name: 'Poradit slovo' }).click();
-	await page.getByRole('button', { name: /Zahrát za/ }).click();
+	await expect(wholeBoard(page)).toBeVisible();
+	await pass(page);
 	await expect(history(page)).toHaveCount(2);
 	await expect(wholeBoard(page)).toHaveCount(0);
 });
@@ -496,7 +509,12 @@ test('laid letters survive a reload', async ({ browser }) => {
 
 test('a hint lays a word that can be played', async ({ browser }) => {
 	const { page } = await signUp(browser);
-	await dealUntil(page, hasWord);
+	// with some letters the best advice is to exchange them
+	let advice;
+	do {
+		await dealUntil(page, hasWord);
+		advice = await (await page.request.get(`/api/games/${gameId(page)}/hint`)).json();
+	} while (advice.type !== 'play');
 	await page.getByRole('button', { name: 'Poradit slovo' }).click();
 	await expect(page.locator('.badge.right')).toBeVisible();
 	await page.getByRole('button', { name: /Zahrát za/ }).click();

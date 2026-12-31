@@ -11,6 +11,7 @@ export class BoardZoom {
 	zoomed = $state(false);
 	#window: HTMLElement | undefined;
 	#content: HTMLElement | undefined;
+	#animation: Animation | undefined;
 
 	/** Connects the zoom with the element that scrolls. The board is its only child. */
 	attach = (element: HTMLElement) => {
@@ -59,10 +60,12 @@ export class BoardZoom {
 		if (!this.zoomed || !this.#window || !this.#content) return;
 		const box = this.#content.getBoundingClientRect();
 		this.#window.style.aspectRatio = '';
-		this.#window.style.overflow = '';
+		// the shrinking board mustn't cover the rest of the page, nor go on scrolling
+		this.#window.style.overflow = 'hidden';
+		this.#window.scrollTo(0, 0);
 		this.#content.style.width = '';
 		this.zoomed = false;
-		this.#animate(box);
+		this.#animate(box, () => (this.#window!.style.overflow = ''));
 	}
 
 	/** Scrolls so that the square and those next to it can be seen. */
@@ -96,16 +99,21 @@ export class BoardZoom {
 		return this.#content?.querySelector(`[data-square="${square}"]`);
 	}
 
-	#animate(from: DOMRect) {
-		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+	/** Lets the board glide from where it was seen. The older animation never gets to its `done`. */
+	#animate(from: DOMRect, done?: () => void) {
+		this.#animation?.cancel();
+		this.#animation = undefined;
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return done?.();
 		const to = this.#content!.getBoundingClientRect();
 		const start = `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.width / to.width})`;
-		this.#content!.animate(
+		const animation = this.#content!.animate(
 			[
 				{ transform: start, transformOrigin: '0 0' },
 				{ transform: 'none', transformOrigin: '0 0' }
 			],
 			{ duration: DURATION, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' }
 		);
+		this.#animation = animation;
+		animation.onfinish = () => done?.();
 	}
 }
