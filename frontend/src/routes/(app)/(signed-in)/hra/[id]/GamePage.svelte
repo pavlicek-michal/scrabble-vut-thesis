@@ -367,6 +367,15 @@
 {/if}
 
 <style>
+	@media (max-width: 480px) {
+		.message {
+			height: 2.125rem;
+		}
+		.message .status {
+			font-size: 0.95rem;
+			line-height: 1.0625rem;
+		}
+	}
 	.window {
 		touch-action: manipulation; /* two quick taps don't enlarge the page */
 	}

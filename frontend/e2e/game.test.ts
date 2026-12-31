@@ -399,11 +399,11 @@ for (const [name, holdFor] of [
 }
 
 test('hiding the bars of a phone browser changes nothing', async ({ browser }) => {
-	const { page } = await signUp(browser, { ...PHONE, viewport: { width: 390, height: 640 } });
+	const { page } = await signUp(browser, { ...PHONE, viewport: { width: 390, height: 600 } });
 	await startComputerGame(page, 'Lehký');
 	const width = async () => (await page.locator('.board .board').boundingBox())!.width;
 	const small = await width();
-	for (const height of [700, 760, 640]) {
+	for (const height of [660, 760, 600]) {
 		await page.setViewportSize({ width: 390, height });
 		await page.waitForTimeout(100);
 		expect(await width()).toBe(small);
@@ -556,6 +556,7 @@ test('the app can be installed', async ({ page, request }) => {
 for (const [name, viewport] of Object.entries({
 	small: { width: 360, height: 640 },
 	common: { width: 390, height: 664 },
+	'375 wide': { width: 375, height: 616 },
 	turned: { width: 740, height: 360 }
 })) {
 	test(`the whole game fits a ${name} phone`, async ({ browser }) => {
@@ -565,6 +566,9 @@ for (const [name, viewport] of Object.entries({
 			await expect(part).toBeInViewport({ ratio: 1 });
 		}
 		await expect(page.getByRole('button', { name: 'Zahrát' })).toBeInViewport({ ratio: 1 });
+		// upright the board goes from edge to edge
+		const board = (await page.locator('.board .board').boundingBox())!;
+		if (viewport.width < viewport.height) expect(board.width).toBe(viewport.width - 12);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
 			viewport.width
 		);

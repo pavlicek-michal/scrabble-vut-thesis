@@ -119,4 +119,15 @@
 			padding: 8px 8px 0;
 		}
 	}
+	/* common phones: small gaps, so that the board can be as wide as the screen */
+	@media (max-width: 480px) {
+		main {
+			gap: 6px;
+			max-width: clamp(300px, var(--screen) - 240px, 480px);
+			padding-top: 4px;
+		}
+		.controls {
+			gap: 6px;
+		}
+	}
 </style>

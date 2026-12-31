@@ -144,6 +144,13 @@
 		opacity: 1;
 	}
 	@media (max-width: 480px) {
+		.rack {
+			padding-block: 5px;
+			border-bottom-width: 5px;
+		}
+		.actions .button {
+			min-height: 44px;
+		}
 		.actions .button {
 			font-size: 0.9rem;
 		}
