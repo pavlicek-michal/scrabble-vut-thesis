@@ -41,6 +41,7 @@
 		container-type: inline-size;
 		width: 100%;
 		aspect-ratio: 1;
+		-webkit-user-select: none; /* Safari doesn't know the other one */
 		user-select: none;
 	}
 	.letter {

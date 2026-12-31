@@ -657,6 +657,53 @@ test('the cursor can be removed on a phone', async ({ browser }) => {
 	await expect(cursor).toHaveCount(0);
 });
 
+test('double clicks and dragging select nothing', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	const selected = () => page.evaluate(() => getSelection()!.toString());
+	const pull = async (from: Locator) => {
+		const box = (await from.boundingBox())!;
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(box.x + box.width / 2 + 150, box.y + 200, { steps: 5 });
+		expect(await selected()).toBe('');
+		await page.mouse.up();
+	};
+	await pull(page.getByRole('link', { name: 'Moje hry' }));
+	await expect(page).toHaveURL('/');
+	await startComputerGame(page, 'Střední');
+	const button = page.getByRole('button', { name: 'Další' });
+	await pull(button);
+	await page.locator('.status').first().dblclick();
+	expect(await selected()).toBe('');
+	await pull(page.locator('.status').first());
+});
+
+test('two quick taps do not enlarge the page on a phone', async ({ browser }) => {
+	const { page } = await signUp(browser, PHONE);
+	const touch = await page.context().newCDPSession(page);
+	const doubleTap = async (target: Locator) => {
+		const box = (await target.boundingBox())!;
+		const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+		for (const tapCount of [1, 2]) {
+			await touch.send('Input.synthesizeTapGesture', { x, y, tapCount, duration: 30 });
+		}
+		await page.waitForTimeout(400);
+		expect(await page.evaluate(() => visualViewport!.scale)).toBe(1);
+		expect(await page.evaluate(() => getSelection()!.toString())).toBe('');
+	};
+	await doubleTap(page.getByRole('heading').first());
+	// typed text can still be selected
+	await page.goto('/nastaveni');
+	const select = await page
+		.locator('input:not([type=radio], [type=checkbox])')
+		.first()
+		.evaluate((input) => getComputedStyle(input).userSelect);
+	expect(select).toBe('text');
+	await startComputerGame(page, 'Střední');
+	await doubleTap(page.locator('.status').first());
+	await doubleTap(rackTiles(page).first());
+});
+
 /** Moves two fingers, which are on a horizontal line, from one distance to another. */
 async function pinch(page: Page, x: number, y: number, from: number, to: number) {
 	const touch = await page.context().newCDPSession(page);

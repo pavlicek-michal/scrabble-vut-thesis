@@ -68,6 +68,11 @@
 	box-sizing: border-box;
 }
 
+/* two quick taps are two taps, only two fingers make the page bigger */
+html {
+	touch-action: manipulation;
+}
+
 body {
 	margin: 0;
 	min-height: 100svh;
@@ -112,6 +117,29 @@ button {
 }
 button:disabled {
 	cursor: default;
+}
+/* What is pressed or dragged isn't a text to be selected. On a phone nothing is, because a double
+   tap selects also what is near. */
+a,
+button,
+label,
+dialog,
+.button,
+.segments,
+.stage {
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+}
+@media (pointer: coarse) {
+	body {
+		-webkit-user-select: none;
+		user-select: none;
+	}
+}
+input {
+	-webkit-user-select: text;
+	user-select: text;
 }
 :focus-visible {
 	outline: 3px solid var(--trial);

@@ -27,6 +27,9 @@
 	});
 </script>
 
+<!-- buttons that are links and pictures would be pulled out of the page; letters don't use this -->
+<svelte:document ondragstart={(event) => event.preventDefault()} />
+
 {@render children()}
 
 <Toasts />
