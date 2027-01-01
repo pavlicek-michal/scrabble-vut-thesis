@@ -5,6 +5,7 @@ import type {
 	Difficulty,
 	Game,
 	Invitation,
+	League,
 	MailSettings,
 	User
 } from './types.ts';
@@ -58,6 +59,9 @@ const MESSAGES: Record<string, string> = {
 	already_moved: 'Hra se mezitím posunula. Podívej se na desku.',
 	too_early: 'Soupeř má ještě čas na tah.',
 	too_many_requests: 'Příliš mnoho pokusů. Zkus to znovu za chvíli.',
+	bad_league_name: 'Název ligy musí mít 1 až 30 znaků.',
+	too_many_leagues: 'Víc než 10 lig najednou hrát nejde.',
+	league_full: 'Liga je plná, vejde se do ní 10 hráčů.',
 	not_enough_in_bag: 'Ve vaku už není dost písmen na výměnu.'
 };
 
@@ -165,6 +169,12 @@ export const api = {
 		post<{ gameId: string }>(`/invitations/${encodeURIComponent(code)}`, {}),
 	/** Another game of the same friends. */
 	rematch: (id: string) => post<{ gameId: string }>(`/games/${id}/rematch`, {}),
+	leagues: (fetcher: Fetch) => request<League[]>('/leagues', {}, fetcher),
+	league: (id: string, fetcher: Fetch) =>
+		request<League>(`/leagues/${encodeURIComponent(id)}`, {}, fetcher),
+	createLeague: (name: string) => post<League>('/leagues', { name }),
+	joinLeague: (id: string) => post<League>(`/leagues/${encodeURIComponent(id)}/join`, {}),
+	leaveLeague: (id: string) => post<void>(`/leagues/${encodeURIComponent(id)}/leave`, {}),
 	analyse: (id: string, moves: number, deep: boolean, signal: AbortSignal) =>
 		post<Candidate[]>(`/games/${id}/analysis`, { moves, deep }, signal)
 };

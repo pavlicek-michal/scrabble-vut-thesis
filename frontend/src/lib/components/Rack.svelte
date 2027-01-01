@@ -2,7 +2,7 @@
 	// The player's letters and buttons for the moves
 	import type { Snippet } from 'svelte';
 	import { moveTiles } from '#lib/game/motion.ts';
-	import type { RackTile } from '#lib/game/rack.ts';
+	import { reorder, type RackTile } from '#lib/game/rack.ts';
 	import type { GameSession } from '#lib/game/session.svelte.ts';
 	import Icon from './Icon.svelte';
 
@@ -19,21 +19,18 @@
 	const nothingLaid = $derived(session.tiles.every((tile) => !tile.square));
 
 	/** While a tile is dragged above the rack, the others make room for it. */
-	function shift(index: number): number {
-		if (!session.sorting) return 0;
-		const { id, to } = session.sorting;
-		const from = session.tiles.findIndex((tile) => tile.id === id);
-		if (index > from && index <= to) return -1;
-		if (index < from && index >= to) return 1;
-		return 0;
-	}
+	const sorted = $derived(
+		session.sorting ? reorder(session.tiles, session.sorting.id, session.sorting.to) : session.tiles
+	);
+	const shift = (tile: RackTile, index: number) =>
+		tile.id === session.sorting?.id ? 0 : sorted.indexOf(tile) - index;
 </script>
 
 <div class={['rack', { sorting: session.sorting }]}>
 	{#each session.tiles as rackTile, index (rackTile.id)}
 		<div class="slot" data-slot>
 			{#if !rackTile.square}
-				<div class="place" style:--shift={shift(index)}>
+				<div class="place" style:--shift={shift(rackTile, index)}>
 					{@render tile(rackTile)}
 				</div>
 			{/if}

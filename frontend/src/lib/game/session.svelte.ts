@@ -457,8 +457,7 @@ export class GameSession {
 	}
 
 	reorder(id: number, to: number) {
-		const target = this.tiles[to];
-		if (target) this.tiles = reorder(this.tiles, id, target.id);
+		this.tiles = reorder(this.tiles, id, to);
 	}
 
 	shuffle() {

@@ -1494,6 +1494,104 @@ test('a finished analysis is ready at the next visit', async ({ browser }) => {
 	expect(lost).toBeGreaterThan(2);
 });
 
+test('everybody plays everybody in a league', async ({ browser }) => {
+	const { page, nickname } = await signUp(browser);
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Založit ligu' }).click();
+	await page.getByLabel('Název').fill('Rodina');
+	await page.getByRole('dialog').getByRole('button', { name: 'Založit' }).click();
+	await page.waitForURL('/liga/*');
+	const link = await page.getByLabel('Odkaz do ligy').inputValue();
+	expect(link).toBe(page.url());
+
+	// one comes without an account, the other one has it
+	const first = await (await browser.newContext()).newPage();
+	await first.goto(link);
+	await expect(first.getByRole('heading')).toHaveText('Rodina');
+	await expect(first.getByText(`Liga, kterou hrají: ${nickname}`)).toBeVisible();
+	await first.getByRole('main').getByRole('link', { name: 'Založit účet' }).click();
+	await register(first, `${nickname}str`);
+	await first.waitForURL(link);
+	const { page: second } = await signUp(browser);
+	await second.goto(link);
+	for (const player of [first, second]) {
+		await player.getByRole('button', { name: /^Přidat se/ }).click();
+		await expect(player.getByRole('heading', { name: 'Tabulka' })).toBeVisible();
+	}
+
+	// all see all games, but open only their own
+	await page.reload();
+	await expect(page.locator('tbody tr')).toHaveCount(3);
+	await expect(page.locator('.running li')).toHaveCount(3);
+	await expect(page.locator('.running a')).toHaveCount(2);
+
+	// the games and the table are on the main page
+	await page.goto('/');
+	await expect(page.locator('.running li')).toHaveCount(2);
+	await expect(page.locator('.running').getByText('Rodina')).toHaveCount(2);
+	await expect(page.getByRole('heading', { name: 'Liga Rodina' })).toBeVisible();
+	await expect(page.locator('tbody tr')).toHaveCount(3);
+
+	// after a game the next one is there at once
+	await page
+		.locator('.running a')
+		.filter({ hasText: `${nickname}str` })
+		.click();
+	await page.waitForURL('/hra/*');
+	const game = gameId(page);
+	await more(page, 'Vzdát hru');
+	await page.getByRole('dialog').getByRole('button', { name: 'Vzdát hru' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Další hra v lize' }).click();
+	await page.waitForURL((url) => !url.pathname.endsWith(game));
+	await expect(rackTiles(page)).toHaveCount(7);
+	await second.reload();
+	await expect(second.locator('.finished')).toContainText(`Výhra: ${nickname}str`);
+	await expect(second.locator('tbody tr').first()).toContainText(`${nickname}str`);
+	await expect(second.locator('.running li')).toHaveCount(3);
+
+	await second.getByRole('button', { name: 'Opustit ligu' }).click();
+	await second.getByRole('dialog').getByRole('button', { name: 'Opustit ligu' }).click();
+	await second.waitForURL('/');
+	await expect(second.getByRole('heading', { name: 'Liga Rodina' })).toHaveCount(0);
+	await expect(second.locator('.running li')).toHaveCount(2);
+});
+
+test('tiles on the rack are pushed only to the nearest gap', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await startComputerGame(page, 'Střední');
+	const slot = (index: number) => page.locator('[data-slot]').nth(index);
+	const ids = async () => {
+		const slots = await page.locator('[data-slot]').all();
+		return Promise.all(
+			slots.map(async (slot) => {
+				const tile = slot.locator('[data-rack-tile]');
+				return (await tile.count()) ? tile.getAttribute('data-rack-tile') : null;
+			})
+		);
+	};
+	const before = await ids();
+	await drag(page, slot(3), square(page, 7, 7));
+	await expect(rackTiles(page).or(page.getByRole('dialog'))).not.toHaveCount(7);
+	test.skip((await page.getByRole('dialog').count()) > 0, 'it was a joker');
+	await drag(page, slot(6), slot(2));
+	await expect(slot(6).locator('[data-rack-tile]')).toHaveCount(0);
+	const [a, b, c, , e, f, g] = before;
+	expect(await ids()).toEqual([a, b, g, c, e, f, null]);
+});
+
+test('a chosen letter is shown where the mouse is @chromium', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await startComputerGame(page, 'Střední');
+	await rackTiles(page).first().click();
+	await square(page, 5, 5).hover();
+	await expect(square(page, 5, 5).locator('.held')).toBeVisible();
+	await square(page, 7, 7).hover();
+	await expect(page.locator('.held')).toHaveCount(1);
+	await square(page, 7, 7).click();
+	await expect(square(page, 7, 7).locator('[data-tile]')).toBeVisible();
+	await expect(page.locator('.held')).toHaveCount(0);
+});
+
 test('an invitation opens the game for those who wait', async ({ browser }) => {
 	const { page } = await signUp(browser);
 	await page.goto('/');

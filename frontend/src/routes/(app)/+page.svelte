@@ -2,6 +2,8 @@
 	import { goto } from '$app/navigation';
 	import { api, errorText } from '#lib/api.ts';
 	import DemoBoard from '#lib/components/DemoBoard.svelte';
+	import LeagueTable from '#lib/components/LeagueTable.svelte';
+	import NewLeagueDialog from '#lib/components/dialogs/NewLeagueDialog.svelte';
 	import MiniBoard from '#lib/components/MiniBoard.svelte';
 	import NotificationHelp from '#lib/components/NotificationHelp.svelte';
 	import InstallGuide from '#lib/components/InstallGuide.svelte';
@@ -26,6 +28,7 @@
 	const shown = $derived(games.slice(0, data.ended.length + Math.max(SHOWN, people)));
 	const OUTCOMES = { won: 'Výhra', lost: 'Prohra', draw: 'Remíza' };
 	let starting = $state(false);
+	let naming = $state(false);
 	const signedIn = $derived(Boolean(data.user?.email));
 	const disabled = $derived(starting || !server.reachable);
 
@@ -45,7 +48,39 @@
 	const invite = () => start(async () => `/pozvanka/${(await api.invite()).code}`);
 </script>
 
-<main class={{ landing: !signedIn, busy: games.length }}>
+{#snippet current()}
+	<section>
+		<h2>Rozehrané hry</h2>
+		<ul class="running">
+			{#each shown as game (game.id)}
+				<li>
+					<a href="/hra/{game.id}">
+						<span class="mini"><MiniBoard moves={game.moves} /></span>
+						<span class="who">
+							<b>{playerName(game.opponent)}</b>
+							<span>
+								{game.me.score} : {game.opponent.score}
+								{#if game.league}<i>{game.league.name}</i>{/if}
+							</span>
+						</span>
+						{#if game.result}
+							<b class={game.result.outcome}>{OUTCOMES[game.result.outcome]}</b>
+						{:else}
+							<span class={['turn', { mine: game.yourTurn }]}>
+								{game.yourTurn ? 'Jsi na tahu' : 'Hraje soupeř'}
+							</span>
+						{/if}
+					</a>
+				</li>
+			{/each}
+		</ul>
+		{#if games.length > shown.length}
+			<a href="/seznam-her">Všechny rozehrané ({data.running.length})</a>
+		{/if}
+	</section>
+{/snippet}
+
+<main class={{ landing: !signedIn, busy: games.length || data.leagues.length }}>
 	{#if !server.reachable}
 		<p class="outage">
 			{navigator.onLine ? 'Server teď není dostupný.' : 'Chybí připojení k internetu.'}
@@ -72,33 +107,19 @@
 			Bakalářská práce <a href="https://michal-pavlicek.cz">Michala Pavlíčka</a>, VUT FIT v Brně.
 		</p>
 	{:else}
-		{#if games.length}
-			<section>
-				<h2>Rozehrané hry</h2>
-				<ul class="running">
-					{#each shown as game (game.id)}
-						<li>
-							<a href="/hra/{game.id}">
-								<span class="mini"><MiniBoard moves={game.moves} /></span>
-								<span class="who">
-									<b>{playerName(game.opponent)}</b>
-									<span>{game.me.score} : {game.opponent.score}</span>
-								</span>
-								{#if game.result}
-									<b class={game.result.outcome}>{OUTCOMES[game.result.outcome]}</b>
-								{:else}
-									<span class={['turn', { mine: game.yourTurn }]}>
-										{game.yourTurn ? 'Jsi na tahu' : 'Hraje soupeř'}
-									</span>
-								{/if}
-							</a>
-						</li>
-					{/each}
-				</ul>
-				{#if games.length > shown.length}
-					<a href="/seznam-her">Všechny rozehrané ({data.running.length})</a>
-				{/if}
-			</section>
+		{#if games.length || data.leagues.length}
+			<div class="current">
+				{#if games.length}{@render current()}{/if}
+				{#each data.leagues as league (league.id)}
+					<section>
+						<h2>Liga {league.name}</h2>
+						<a class="league" href="/liga/{league.id}">
+							<LeagueTable players={league.players} />
+							<span>{league.players.length === 1 ? 'Pozvat hráče' : 'Všechny hry ligy'}</span>
+						</a>
+					</section>
+				{/each}
+			</div>
 		{/if}
 
 		<div class="new">
@@ -108,6 +129,9 @@
 					<button class="button primary" {disabled} onclick={invite}>Pozvat kamaráda</button>
 					<button class="button" {disabled} onclick={() => start(async () => '/hledani-hry')}>
 						Najít soupeře
+					</button>
+					<button class="button wide" {disabled} onclick={() => (naming = true)}>
+						Založit ligu
 					</button>
 				</div>
 			</section>
@@ -150,6 +174,8 @@
 		</div>
 	{/if}
 </main>
+
+{#if naming}<NewLeagueDialog onclose={() => (naming = false)} />{/if}
 
 <style>
 	main {
@@ -244,6 +270,40 @@
 		background-color: var(--play);
 		color: var(--play-ink);
 		font-weight: 700;
+	}
+
+	.current {
+		display: grid;
+		gap: 2.2rem;
+	}
+	.league {
+		display: grid;
+		gap: 0.5rem;
+		padding: 12px 14px;
+		border-radius: 14px;
+		background-color: var(--surface);
+		color: inherit;
+		text-decoration: none;
+	}
+	.league:hover {
+		background-color: color-mix(in oklab, var(--surface), var(--tile) 8%);
+	}
+	.league > span {
+		color: var(--link);
+		font-size: 0.95rem;
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+	h2 {
+		overflow-wrap: anywhere;
+	}
+	.who i {
+		margin-left: 0.5em;
+		font-size: 0.9rem;
+		font-style: normal;
+	}
+	.wide {
+		grid-column: 1 / -1;
 	}
 
 	.people {

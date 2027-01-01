@@ -77,13 +77,18 @@ pub async fn accept(
 /// Describes the app for its installation from an invitation. An iPhone doesn't share anything
 /// between the browser and the installed app, so the app has to find the invitation by itself.
 pub async fn manifest(Path(code): Path<String>) -> Result<impl IntoResponse, ApiError> {
+    manifest_for("pozvanka", &code)
+}
+
+/// `page` is where the code belongs, see `installedFrom` in the frontend.
+pub fn manifest_for(page: &str, code: &str) -> Result<impl IntoResponse + use<>, ApiError> {
     if code.len() > 40 || !code.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err(ApiError::NotFound);
     }
     let mut manifest: Value =
         serde_json::from_str(include_str!("../../frontend/static/manifest.webmanifest"))
             .map_err(|e| ApiError::Internal(e.into()))?;
-    manifest["start_url"] = json!(format!("/?pozvanka={code}"));
+    manifest["start_url"] = json!(format!("/?{page}={code}"));
     let kind = [(CONTENT_TYPE, "application/manifest+json")];
     Ok((kind, manifest.to_string()))
 }

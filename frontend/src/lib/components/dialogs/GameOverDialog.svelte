@@ -52,6 +52,9 @@
 		<button class="button primary" onclick={onrematch} disabled={starting}>
 			{rematchLabel(game)}
 		</button>
+		{#if game.league}
+			<a class="button" href="/liga/{game.league.id}">Tabulka ligy</a>
+		{/if}
 		<button class="button" onclick={() => goto(`/analyza-hry/${game.id}`)}>Rozebrat hru</button>
 		<button class="button" onclick={onclose}>Prohlédnout desku</button>
 	</div>

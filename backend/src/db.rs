@@ -11,6 +11,7 @@ use serde::de::DeserializeOwned;
 
 use crate::auth::random_token;
 use crate::game::{Game, Move};
+use crate::leagues::start_games;
 use crate::push::{Keys, Subscription};
 
 /// Each entry upgrades the schema by one version. Never edit an entry that was released.
@@ -112,6 +113,23 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (game_id, position, deep)
     ) STRICT, WITHOUT ROWID;
 ",
+    "
+    CREATE TABLE leagues (
+        id         TEXT PRIMARY KEY,
+        name       TEXT NOT NULL,
+        created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    ) STRICT;
+
+    CREATE TABLE league_members (
+        league_id TEXT NOT NULL REFERENCES leagues (id) ON DELETE CASCADE,
+        user_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        PRIMARY KEY (league_id, user_id)
+    ) STRICT;
+    CREATE INDEX league_members_user ON league_members (user_id);
+
+    ALTER TABLE games ADD COLUMN league_id TEXT REFERENCES leagues (id) ON DELETE SET NULL;
+    CREATE INDEX games_league ON games (league_id);
+",
 ];
 
 const DAY: i64 = 60 * 60 * 24;
@@ -148,6 +166,13 @@ pub struct GameRecord {
     pub created_at: i64,
     /// Seconds since the last move or the start.
     pub idle: i64,
+    pub league: Option<LeagueName>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct LeagueName {
+    pub id: String,
+    pub name: String,
 }
 
 /// An invitation to a game without a time limit.
@@ -201,7 +226,7 @@ impl Db {
         Ok(Db(Mutex::new(connection)))
     }
 
-    fn lock(&self) -> MutexGuard<'_, Connection> {
+    pub fn lock(&self) -> MutexGuard<'_, Connection> {
         // an unfinished transaction is rolled back when dropped, so the connection stays usable
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -422,7 +447,7 @@ impl Db {
         if let Some(code) = open {
             return Ok(code);
         }
-        let code = new_id().replace('-', "")[..12].to_string();
+        let code = new_code();
         tx.execute(
             "INSERT INTO invitations (code, user_id) VALUES (?, ?)",
             [&code, user_id],
@@ -473,7 +498,7 @@ impl Db {
         let running = tx
             .query_row(
                 "SELECT id FROM games
-                 WHERE untimed AND end IS NULL
+                 WHERE untimed AND end IS NULL AND league_id IS NULL
                    AND (player1_id, player2_id) IN (VALUES (?1, ?2), (?2, ?1))
                  ORDER BY created_at DESC LIMIT 1",
                 [&players[0], &players[1]],
@@ -495,7 +520,8 @@ impl Db {
     }
 
     /// Loads the game, lets `change` modify it and saves the result, all as one step. Nothing is
-    /// saved when `change` fails. `None` means that the game doesn't exist.
+    /// saved when `change` fails. `None` means that the game doesn't exist. When a game of a league
+    /// ends, the next one starts.
     pub fn update_game<T, E>(
         &self,
         id: &str,
@@ -503,10 +529,14 @@ impl Db {
     ) -> Result<Option<std::result::Result<T, E>>> {
         let mut connection = self.lock();
         let tx = connection.transaction()?;
-        let Some(GameRecord { mut game, .. }) = load_game(&tx, id)? else {
+        let Some(GameRecord {
+            mut game, league, ..
+        }) = load_game(&tx, id)?
+        else {
             return Ok(None);
         };
         let saved_moves = game.moves.len();
+        let was_running = game.end.is_none();
         let output = match change(&mut game) {
             Ok(output) => output,
             Err(error) => return Ok(Some(Err(error))),
@@ -530,6 +560,12 @@ impl Db {
                 "INSERT INTO moves (game_id, number, player, rack, kind) VALUES (?, ?, ?, ?, ?)",
                 params![id, number, mv.player, mv.rack, to_json(&mv.kind)?],
             )?;
+        }
+        if let Some(league) = league
+            && was_running
+            && game.end.is_some()
+        {
+            start_games(&tx, &league.id)?;
         }
         tx.commit()?;
         Ok(Some(Ok(output)))
@@ -805,6 +841,11 @@ pub fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
+/// A part of a link that nobody guesses.
+pub fn new_code() -> String {
+    new_id().replace('-', "")[..12].to_string()
+}
+
 fn user(row: &Row) -> Result<User> {
     Ok(User {
         id: row.get(0)?,
@@ -813,7 +854,7 @@ fn user(row: &Row) -> Result<User> {
     })
 }
 
-fn insert_game(connection: &Connection, game: &Game) -> Result<()> {
+pub fn insert_game(connection: &Connection, game: &Game) -> Result<()> {
     connection.execute(
         "INSERT INTO games
             (id, player1_id, player2_id, difficulty, untimed, score1, score2, rack1, rack2, bag,
@@ -867,14 +908,16 @@ fn load_game(tx: &Transaction, id: &str) -> Result<Option<GameRecord>> {
         .query_row(
             "SELECT g.player1_id, g.player2_id, g.difficulty, g.score1, g.score2, g.rack1, g.rack2,
                     g.bag, g.end, g.created_at, u1.nickname, u2.nickname,
-                    unixepoch() - g.moved_at, g.untimed
+                    unixepoch() - g.moved_at, g.untimed, l.id, l.name
              FROM games g
              JOIN users u1 ON u1.id = g.player1_id
              LEFT JOIN users u2 ON u2.id = g.player2_id
+             LEFT JOIN leagues l ON l.id = g.league_id
              WHERE g.id = ?",
             [id],
             |row| {
                 let end: Option<String> = row.get(8)?;
+                let league: Option<String> = row.get(14)?;
                 Ok(GameRecord {
                     game: Game {
                         id: id.into(),
@@ -890,6 +933,13 @@ fn load_game(tx: &Transaction, id: &str) -> Result<Option<GameRecord>> {
                     created_at: row.get(9)?,
                     nicknames: [row.get(10)?, row.get(11)?],
                     idle: row.get(12)?,
+                    league: match league {
+                        Some(id) => Some(LeagueName {
+                            id,
+                            name: row.get(15)?,
+                        }),
+                        None => None,
+                    },
                 })
             },
         )

@@ -34,6 +34,7 @@
 	/** Where the dragged tile is seen. */
 	let ghost = $state.raw({ x: 0, y: 0, size: 0 });
 	let grabbed = { x: 0, y: 0 };
+	let size = 0;
 	let pointer: { clientX: number; clientY: number } | null = null;
 	let held = { x: 0, y: 0, since: 0 };
 	let dragged = $state(false);
@@ -84,7 +85,7 @@
 		start = { x: event.clientX, y: event.clientY, id: event.pointerId };
 		touch = event.pointerType === 'touch';
 		const box = event.currentTarget.getBoundingClientRect();
-		const size = touch ? Math.max(box.width, HELD) : box.width;
+		size = touch ? Math.max(box.width, HELD) : box.width;
 		// a finger holds the middle of the tile, so that it is clear where it points
 		grabbed = touch
 			? { x: size / 2, y: size / 2 + LIFT }
@@ -99,12 +100,16 @@
 		const { clientX: x, clientY: y } = event;
 		dragged ||= Math.hypot(x - start.x, y - start.y) >= MIN_DRAG;
 		if (!dragged) return;
-		ghost = { ...ghost, x: x - grabbed.x, y: y - grabbed.y };
 		pointer = { clientX: x, clientY: y };
 		if (Math.hypot(x - held.x, y - held.y) > STILL) held = { x, y, since: event.timeStamp };
 		session.hoveredSquare = squareAt(event);
 		findTarget();
 		const to = session.hoveredSquare === null ? placeAt(event) : null;
+		// from the board it grows to the size of the others on the rack
+		const slot = to !== null && !touch && document.querySelector('[data-slot]');
+		const width = slot ? slot.getBoundingClientRect().width : size;
+		const scale = width / size;
+		ghost = { x: x - grabbed.x * scale, y: y - grabbed.y * scale, size: width };
 		if (to !== (session.sorting?.to ?? null)) {
 			session.sorting = to === null ? null : { id: tile.id, to };
 		}
@@ -243,8 +248,13 @@
 		outline-offset: -1px;
 		border-radius: 11%;
 	}
+	@media (hover: hover) {
+		.draggable:hover {
+			translate: 0 -8%;
+		}
+	}
 	/* picked up from the rack */
-	.selected {
+	.draggable.selected {
 		translate: 0 -24%;
 		border-radius: 11%;
 		box-shadow: 0 9px 10px -2px rgb(0 0 0 / 0.4);

@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use crate::db::GameRecord;
+use crate::db::{GameRecord, LeagueName};
 use crate::game::{EndReason, Move, MoveKind, Player, sort_letters};
 
 #[derive(Serialize)]
@@ -13,6 +13,7 @@ pub struct GameView {
     difficulty: Option<u8>,
     /// A game of friends without a time limit.
     untimed: bool,
+    league: Option<LeagueName>,
     created_at: i64,
     your_turn: bool,
     me: Side,
@@ -52,12 +53,17 @@ struct ResultView {
 }
 
 impl GameView {
+    pub fn is_over(&self) -> bool {
+        self.result.is_some()
+    }
+
     pub fn new(record: GameRecord, me: Player) -> Self {
         let GameRecord {
             game,
             nicknames: [first, second],
             created_at,
             idle,
+            league,
         } = record;
         let opponent = 1 - me;
         let claim_in = game.claim_in(me, idle);
@@ -90,6 +96,7 @@ impl GameView {
             id: game.id,
             difficulty: game.difficulty,
             untimed: game.untimed,
+            league,
             created_at,
             claim_in,
             your_turn,

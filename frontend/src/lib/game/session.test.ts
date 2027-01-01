@@ -11,6 +11,7 @@ function session(rack: string, word = '') {
 		id: 'g',
 		difficulty: 0,
 		untimed: false,
+		league: null,
 		createdAt: 0,
 		yourTurn: true,
 		me: { nickname: 'Jan', score: 0 },

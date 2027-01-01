@@ -8,6 +8,7 @@ export async function rematch({ id, difficulty, untimed }: Game): Promise<string
 	return `/hra/${(await api.startComputerGame(difficulty)).id}`;
 }
 
-export function rematchLabel({ difficulty, untimed }: Game): string {
+export function rematchLabel({ difficulty, untimed, league }: Game): string {
+	if (league) return 'Další hra v lize';
 	return difficulty === null && !untimed ? 'Najít dalšího soupeře' : 'Hrát znovu';
 }

@@ -56,14 +56,25 @@ export function findTile(tiles: RackTile[], letter: string, joker: boolean): Rac
 	);
 }
 
-/** Moves a tile to the place of another one. */
-export function reorder(tiles: RackTile[], id: number, targetId: number): RackTile[] {
+/**
+ * Moves a tile to another place on the rack. Tiles on the board left gaps, so the others are pushed
+ * only to the nearest one. The place that the tile came from is a gap too.
+ */
+export function reorder(tiles: RackTile[], id: number, to: number): RackTile[] {
 	const from = tiles.findIndex((tile) => tile.id === id);
-	const to = tiles.findIndex((tile) => tile.id === targetId);
-	const tile = tiles[from];
-	if (!tile || to === -1) return tiles;
-	const result = tiles.toSpliced(from, 1);
-	result.splice(to, 0, tile);
+	if (from === -1 || !tiles[to] || from === to) return tiles;
+	const distance = (place: number) => Math.abs(place - to);
+	const gap = tiles
+		.map((_, place) => place)
+		.filter((place) => place === from || tiles[place]!.square)
+		// of two equally near the one on the way from the old place
+		.toSorted((a, b) => distance(a) - distance(b) || Math.abs(a - from) - Math.abs(b - from))[0]!;
+	const result = [...tiles];
+	const step = Math.sign(to - gap);
+	for (let place = gap; place !== to; place += step) result[place] = tiles[place + step]!;
+	result[to] = tiles[from]!;
+	// the tile on the board gets the old place, if it lost its own
+	if (gap !== from) result[from] = tiles[gap]!;
 	return result;
 }
 

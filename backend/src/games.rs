@@ -180,8 +180,23 @@ pub async fn make_move(
     app.live.notify(&id);
     notify::announce(&app, &id, &user.id);
     let view = view(&app, &user, &id)?;
+    if view.is_over() {
+        // both would know from the result that there is another game, but not who starts
+        announce_next(&app, &id, &user)?;
+    }
     start_computer(&app, &id);
     Ok(Json(view))
+}
+
+/// Tells the opponent that the next game of the league waits for them, if they start it.
+fn announce_next(app: &AppState, id: &str, by: &User) -> Result<(), ApiError> {
+    if let Some(next) = app.db.next_in_league(id)?
+        && let Some(GameRecord { game, .. }) = app.db.game(&next)?
+        && game.player_of(&by.id) != Some(game.turn())
+    {
+        notify::announce(app, &next, &by.id);
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -257,7 +272,8 @@ pub async fn waiting(State(app): State<AppState>, user: User) -> Result<Json<Wai
     Ok(Json(Waiting { count }))
 }
 
-/// Starts another game of the same friends. Both of them get the same one.
+/// Starts another game of the same friends. Both of them get the same one. In a league it has
+/// already started.
 pub async fn rematch(
     State(app): State<AppState>,
     user: User,
@@ -268,6 +284,9 @@ pub async fn rematch(
     else {
         return Err(ApiError::Conflict("no_rematch"));
     };
+    if let Some(game_id) = app.db.next_in_league(&id)? {
+        return Ok(Json(GameId { game_id }));
+    }
     let (game_id, new) = app.db.game_of_friends([second, first])?;
     if new {
         notify::announce(&app, &game_id, &user.id);

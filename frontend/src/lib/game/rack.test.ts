@@ -26,9 +26,25 @@ it('laidTiles skips the rack and jokers without a letter', () => {
 it('reorder moves a tile in both directions', () => {
 	const tiles = rack('ABCD');
 	const id = (index: number) => tiles[index]!.id;
-	expect(letters(reorder(tiles, id(0), id(2)))).toBe('BCAD');
-	expect(letters(reorder(tiles, id(3), id(1)))).toBe('ADBC');
+	expect(letters(reorder(tiles, id(0), 2))).toBe('BCAD');
+	expect(letters(reorder(tiles, id(3), 1))).toBe('ADBC');
 	expect(reorder(tiles, id(0), -1)).toBe(tiles);
+});
+
+it('reorder pushes tiles only to the nearest gap', () => {
+	// lowercase letters are on the board
+	const order = (text: string, letter: string, to: number) => {
+		const tiles = rack(text).map((tile) =>
+			tile.letter === tile.letter.toLowerCase() ? { ...tile, square: { row: 0, col: 0 } } : tile
+		);
+		const moved = tiles.find((tile) => tile.letter === letter)!;
+		return letters(reorder(tiles, moved.id, to));
+	};
+	expect(order('DBĎaGjs', 's', 1)).toBe('DsBĎGja');
+	expect(order('DBĎaGjs', 's', 3)).toBe('DBĎsGja');
+	expect(order('DBĎaGjs', 's', 4)).toBe('DBĎasGj');
+	expect(order('DaBCE', 'E', 2)).toBe('DBECa');
+	expect(order('DaBCE', 'D', 1)).toBe('aDBCE');
 });
 
 it('shuffle keeps all tiles', () => {

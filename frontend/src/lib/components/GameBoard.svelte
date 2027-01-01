@@ -29,6 +29,8 @@
 		badge?: { row: number; col: number; points: number; state?: 'right' | 'wrong' } | null;
 		/** Content of a square without a tile. */
 		empty?: Snippet<[row: number, col: number]>;
+		/** The chosen letter, shown at the square under the mouse. */
+		held?: { letter: string; joker: boolean } | null;
 		/** A square was clicked. */
 		onsquare?: (row: number, col: number) => void;
 	};
@@ -40,6 +42,7 @@
 		wrong = [],
 		badge = null,
 		empty,
+		held = null,
 		onsquare
 	}: Props = $props();
 
@@ -52,6 +55,15 @@
 		'triple-letter': '3p'
 	};
 
+	/** The free square under the mouse. */
+	let pointed: number | null = $state(null);
+	function point(event: PointerEvent) {
+		if (event.pointerType !== 'mouse') return;
+		const square = (event.target as Element).closest<HTMLElement>('[data-square]');
+		const free = square && !square.querySelector('[data-tile]');
+		pointed = free ? Number(square.dataset.square) : null;
+	}
+
 	function click(event: MouseEvent) {
 		const square = (event.target as Element).closest<HTMLElement>('[data-square]');
 		// the player's tiles have their own reaction to a click
@@ -63,7 +75,12 @@
 
 <!-- The keyboard is handled by the game page: letters are typed without focusing the board. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class={['board', { playable: onsquare }]} onclick={click}>
+<div
+	class={['board', { playable: onsquare }]}
+	onclick={click}
+	onpointerover={point}
+	onpointerleave={() => (pointed = null)}
+>
 	<div class="grid">
 		<span></span>
 		{#each INDEXES as col (col)}
@@ -102,6 +119,9 @@
 							<span class={['cursor', cursor.direction]}></span>
 						{/if}
 						{@render empty?.(row, col)}
+						{#if held && pointed === square}
+							<div class="held"><Tile {...held} kind="rack" /></div>
+						{/if}
 					{/if}
 					{#if badge?.row === row && badge.col === col}
 						<span class={['badge', badge.state, { edge: col === BOARD_SIZE - 1 }]}>
@@ -159,6 +179,25 @@
 	}
 	.playable .square {
 		cursor: pointer;
+	}
+	@media (hover: hover) {
+		.playable .square:hover::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			border-radius: inherit;
+			background-color: rgb(0 0 0 / 0.14);
+		}
+	}
+	/* above its square, a click puts it down */
+	.held {
+		position: absolute;
+		inset: 0;
+		z-index: 2;
+		border-radius: 11%;
+		box-shadow: 0 0.9cqi 1.2cqi rgb(0 0 0 / 0.4);
+		translate: 0 -10%;
+		pointer-events: none;
 	}
 	.center,
 	.triple-letter {

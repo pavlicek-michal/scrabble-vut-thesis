@@ -35,6 +35,11 @@
 	const online = $derived(session.game.difficulty === null);
 	const last = $derived(session.game.moves.at(-1));
 
+	const held = $derived.by(() => {
+		const tile = session.canLay && session.tiles.find((tile) => tile.id === session.selected);
+		return tile ? { letter: tile.chosen ?? tile.letter, joker: tile.letter === '*' } : null;
+	});
+
 	let dialog: 'more' | 'resign' | 'skip' | 'exchange' | null = $state(null);
 	/** Id of the joker that is getting its letter. */
 	let joker: number | null = $state(null);
@@ -366,6 +371,7 @@
 					marked={pastMove ? [] : marked}
 					wrong={pastMove ? [] : session.wrongWords.flat().map((tile) => key(tile.row, tile.col))}
 					badge={pastMove ? null : badge}
+					held={pastMove ? null : held}
 					onsquare={pastMove ? undefined : onsquare}
 				>
 					{#snippet empty(row, col)}

@@ -7,6 +7,7 @@ mod error;
 mod game;
 mod games;
 mod invitations;
+mod leagues;
 mod limits;
 mod mail;
 mod notify;
@@ -119,11 +120,16 @@ fn router(state: AppState) -> Router {
         .route("/push", get(push::key).post(push::subscribe))
         .route("/push/stop", post(push::unsubscribe))
         .route("/manifest/{code}", get(invitations::manifest))
+        .route("/manifest/liga/{code}", get(leagues::manifest))
         .route("/invitations", post(invitations::create))
         .route(
             "/invitations/{code}",
             get(invitations::get).post(invitations::accept),
         )
+        .route("/leagues", get(leagues::list).post(leagues::create))
+        .route("/leagues/{id}", get(leagues::get))
+        .route("/leagues/{id}/join", post(leagues::join))
+        .route("/leagues/{id}/leave", post(leagues::leave))
         .route("/games/{id}/claim", post(games::claim))
         .route("/games/{id}/analysis", post(games::analyse))
         .route("/games/{id}/live", get(games::live))

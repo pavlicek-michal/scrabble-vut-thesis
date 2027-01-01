@@ -47,6 +47,8 @@ export type Game = {
 	difficulty: Difficulty | null;
 	/** A game of friends without a time limit. */
 	untimed: boolean;
+	/** Games of a league follow one another by themselves. */
+	league: { id: string; name: string } | null;
 	createdAt: number;
 	yourTurn: boolean;
 	me: Side;
@@ -70,6 +72,37 @@ export type Invitation = {
 	accepted: boolean;
 	/** Only for the two players. */
 	gameId: string | null;
+};
+
+export type Standing = {
+	nickname: string;
+	me: boolean;
+	won: number;
+	drawn: number;
+	lost: number;
+	/** Points in an average game. */
+	average: number;
+};
+
+/** A game as everybody in the league sees it. */
+export type Match = {
+	/** Only for the two players. */
+	id: string | null;
+	/** `active` is the one on turn, or the winner. */
+	players: [MatchSide, MatchSide];
+};
+type MatchSide = { nickname: string; me: boolean; score: number; active: boolean };
+
+export type League = {
+	id: string;
+	name: string;
+	/** Others see only the names of the players. */
+	member: boolean;
+	/** The best first. */
+	players: Standing[];
+	running: Match[];
+	/** The newest first. */
+	finished: Match[];
 };
 
 export type Action =
