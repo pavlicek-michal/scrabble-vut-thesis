@@ -6,6 +6,7 @@
 	import { api, errorText } from '#lib/api.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import InstallGuide from '#lib/components/InstallGuide.svelte';
+	import NotificationHelp from '#lib/components/NotificationHelp.svelte';
 	import TileWord from '#lib/components/TileWord.svelte';
 	import { LETTER_VALUES } from '#lib/game/rules.ts';
 	import { installation } from '#lib/install.svelte.ts';
@@ -13,6 +14,7 @@
 	import { notifications } from '#lib/notifications.svelte.ts';
 	import { playSound } from '#lib/sound.ts';
 	import { showToast } from '#lib/toasts.svelte.ts';
+	import { onDestroy } from 'svelte';
 	import type { PageProps } from './$types';
 
 	let { data, params }: PageProps = $props();
@@ -74,11 +76,16 @@
 		}
 	}
 
+	/** The answer to the browser can come when the player is already in the game. */
+	let gone = false;
+	onDestroy(() => (gone = true));
+
 	async function accept(notify: boolean) {
+		// the browser may hide its question, the game can start without an answer
+		if (notify) await notifications.enable();
+		if (starting || gone) return;
 		starting = true;
 		try {
-			// the game matters more than notifications
-			if (notify) await notifications.enable().catch(() => {});
 			const { gameId } = await api.acceptInvitation(params.kod);
 			finishInvitation(params.kod);
 			await open(gameId);
@@ -139,7 +146,12 @@
 		{:else}
 			<p>Na tah může být třeba týden.</p>
 			{#if notifications.status === 'off'}
-				<button class="button primary" onclick={() => accept(true)} disabled={starting}>
+				<NotificationHelp />
+				<button
+					class="button primary"
+					onclick={() => accept(true)}
+					disabled={starting || notifications.step === 'asking'}
+				>
 					Zapnout upozornění a hrát
 				</button>
 				<button class="plain" onclick={() => accept(false)} disabled={starting}>

@@ -3,6 +3,7 @@
 	import { api, errorText } from '#lib/api.ts';
 	import DemoBoard from '#lib/components/DemoBoard.svelte';
 	import MiniBoard from '#lib/components/MiniBoard.svelte';
+	import NotificationHelp from '#lib/components/NotificationHelp.svelte';
 	import InstallGuide from '#lib/components/InstallGuide.svelte';
 	import { installation } from '#lib/install.svelte.ts';
 	import { notifications } from '#lib/notifications.svelte.ts';
@@ -36,14 +37,6 @@
 			showToast(errorText(error), 'error');
 		} finally {
 			starting = false;
-		}
-	}
-
-	async function allowNotifications() {
-		try {
-			await notifications.enable();
-		} catch (error) {
-			showToast(errorText(error), 'error');
 		}
 	}
 
@@ -135,10 +128,17 @@
 				</div>
 			</section>
 
-			{#if notifications.status === 'off'}
-				<section class="offer">
-					<p>Dáme ti vědět, až soupeř zahraje.</p>
-					<button class="button" onclick={allowNotifications}>Zapnout upozornění</button>
+			{#if notifications.status === 'off' || notifications.step}
+				<section>
+					{#if notifications.status === 'off'}
+						<div class="offer">
+							<p>Dáme ti vědět, až soupeř zahraje.</p>
+							<button class="button" onclick={() => notifications.enable()}>
+								Zapnout upozornění
+							</button>
+						</div>
+					{/if}
+					<NotificationHelp />
 				</section>
 			{/if}
 			{#if installation.way || installation.done}
@@ -311,6 +311,8 @@
 	}
 
 	.offer {
+		display: grid;
+		gap: 0.8rem;
 		grid-template-columns: 1fr auto;
 		align-items: center;
 		color: var(--ink-soft);

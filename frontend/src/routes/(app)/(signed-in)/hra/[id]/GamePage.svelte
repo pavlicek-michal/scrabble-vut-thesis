@@ -8,7 +8,7 @@
 	import JokerDialog from '#lib/components/dialogs/JokerDialog.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import DraggableTile from '#lib/components/DraggableTile.svelte';
-	import GameBoard from '#lib/components/GameBoard.svelte';
+	import GameBoard, { type BoardTile } from '#lib/components/GameBoard.svelte';
 	import LetterBag from '#lib/components/LetterBag.svelte';
 	import MoveHistory from '#lib/components/MoveHistory.svelte';
 	import Rack from '#lib/components/Rack.svelte';
@@ -16,13 +16,13 @@
 	import Stage from '#lib/components/Stage.svelte';
 	import { moveTiles } from '#lib/game/motion.ts';
 	import type { RackTile } from '#lib/game/rack.ts';
-	import { key, LETTER_VALUES, wordText } from '#lib/game/rules.ts';
+	import { boardAfter, key, LETTER_VALUES, wordText } from '#lib/game/rules.ts';
 	import { rematch, rematchLabel } from '#lib/game/rematch.ts';
 	import { GameSession, wasRunning } from '#lib/game/session.svelte.ts';
 	import { BoardZoom } from '#lib/game/zoom.svelte.ts';
 	import { closeNotifications, refreshBadge } from '#lib/notifications.svelte.ts';
 	import { playSound } from '#lib/sound.ts';
-	import { describeMove, playerName, points } from '#lib/text.ts';
+	import { describeMove, plainWord, playerName, points } from '#lib/text.ts';
 	import { showToast } from '#lib/toasts.svelte.ts';
 	import type { Game } from '#lib/types.ts';
 	import { onMount, untrack } from 'svelte';
@@ -42,6 +42,31 @@
 	let wrong = $state(false);
 	let marked: number[] = $state.raw([]);
 
+	/** Number of the older move that the player is looking at, from 1. */
+	let past: number | null = $state(null);
+	const pastMove = $derived(past === null ? undefined : session.game.moves[past - 1]);
+	/** The letters of the word are clear, so that the bonuses it got can be seen. */
+	const pastTiles: BoardTile[] = $derived([
+		...boardAfter(session.game.moves.slice(0, (past ?? 1) - 1)).values(),
+		...(pastMove?.type === 'play' ? pastMove.tiles : []).map(
+			(tile) => ({ ...tile, kind: 'clear' }) as const
+		)
+	]);
+	const presentTiles: BoardTile[] = $derived(
+		[...session.board].map(([square, tile]) => ({
+			...tile,
+			kind: session.highlighted.includes(square) ? 'new' : 'placed'
+		}))
+	);
+
+	function lookAt(number: number) {
+		if (number === past) return void (past = null);
+		past = Math.min(Math.max(number, 1), session.game.moves.length);
+		showWholeBoard();
+		// on a phone the list is below the board
+		scrollTo({ top: 0, behavior: 'smooth' });
+	}
+
 	onMount(() => session.connect());
 
 	// derived, because the server sends the game also when nothing has changed
@@ -50,6 +75,7 @@
 	$effect(() => {
 		void moveCount;
 		untrack(() => {
+			past = null;
 			if (!session.laid.length && zoom.zoomed) showWholeBoard();
 		});
 	});
@@ -178,8 +204,16 @@
 	}
 
 	function onkeydown(event: KeyboardEvent) {
-		if (event.ctrlKey || event.metaKey || event.altKey || !session.canLay) return;
+		if (event.ctrlKey || event.metaKey || event.altKey) return;
 		if (document.querySelector('dialog[open]')) return;
+		if (past !== null) {
+			if (event.key === 'ArrowLeft' && past > 1) lookAt(past - 1);
+			else if (event.key === 'ArrowRight' && past < moveCount) lookAt(past + 1);
+			else if (event.key === 'Escape') past = null;
+			else return;
+			return event.preventDefault();
+		}
+		if (!session.canLay) return;
 		const onControl = (event.target as Element).closest('a, button, input');
 		const letter = event.key.toUpperCase();
 		switch (event.key) {
@@ -220,6 +254,7 @@
 	const status = $derived.by(() => {
 		const { opponent, moves, result, yourTurn } = session.game;
 		const name = playerName(opponent);
+		if (pastMove) return `${pastMove.mine ? 'Ty' : name}: ${describeMove(pastMove)}.`;
 		if (session.error) return session.error;
 		if (result) {
 			return { won: 'Výhra!', lost: 'Prohra.', draw: 'Remíza.' }[result.outcome];
@@ -307,19 +342,16 @@
 		<div class={['window', { zoomed: zoom.zoomed }]} {@attach zoom.attach}>
 			<div>
 				<GameBoard
-					tiles={[...session.board].map(([square, tile]) => ({
-						...tile,
-						kind: session.highlighted.includes(square) ? 'new' : 'placed'
-					}))}
+					tiles={pastMove ? pastTiles : presentTiles}
 					hovered={session.hoveredSquare}
-					cursor={session.canLay ? session.cursor : null}
-					{marked}
-					wrong={session.wrongWords.flat().map((tile) => key(tile.row, tile.col))}
-					{badge}
-					{onsquare}
+					cursor={session.canLay && !pastMove ? session.cursor : null}
+					marked={pastMove ? [] : marked}
+					wrong={pastMove ? [] : session.wrongWords.flat().map((tile) => key(tile.row, tile.col))}
+					badge={pastMove ? null : badge}
+					onsquare={pastMove ? undefined : onsquare}
 				>
 					{#snippet empty(row, col)}
-						{#each session.tiles as tile (tile.id)}
+						{#each pastMove ? [] : session.tiles as tile (tile.id)}
 							{#if tile.square && key(tile.square.row, tile.square.col) === key(row, col)}
 								{@render draggable(tile)}
 							{/if}
@@ -332,14 +364,53 @@
 
 	{#snippet controls()}
 		<div class={['message', { zoomed: zoom.zoomed }]}>
-			<p class={['status', { error: session.error ?? wrongWords }]} role="status">{status}</p>
+			<p class={['status', { error: !pastMove && (session.error ?? wrongWords) }]} role="status">
+				{status}
+			</p>
 			{#if zoom.zoomed}
 				<button class="whole" onclick={showWholeBoard} aria-label="Ukázat celou desku">
 					<Icon name="whole" />
 				</button>
 			{/if}
 		</div>
-		{#if session.game.result}
+		{#if past !== null && pastMove}
+			<div class="past">
+				<div class="steps">
+					<button
+						class="button"
+						onclick={() => lookAt(past! - 1)}
+						disabled={past === 1}
+						aria-label="Předchozí tah"
+					>
+						<Icon name="previous" />
+					</button>
+					<b>Tah {past} z {moveCount}</b>
+					<button
+						class="button"
+						onclick={() => lookAt(past! + 1)}
+						disabled={past === moveCount}
+						aria-label="Další tah"
+					>
+						<Icon name="next" />
+					</button>
+				</div>
+				<div class="after">
+					<button class="button primary" onclick={() => (past = null)}>Zpět do hry</button>
+					{#if pastMove.type === 'play'}
+						<a
+							class="button"
+							href="https://prirucka.ujc.cas.cz/?slovo={encodeURIComponent(
+								plainWord(pastMove.word).toLowerCase()
+							)}"
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							Najít v příručce
+						</a>
+					{/if}
+				</div>
+			</div>
+		{:else if session.game.result}
 			<div class="after">
 				<button class="button primary" onclick={playAgain} disabled={starting}>
 					{rematchLabel(session.game)}
@@ -358,7 +429,12 @@
 				<button class="button" onclick={() => session.claim()}>Ukončit výhrou</button>
 			</div>
 		{/if}
-		<MoveHistory game={session.game} onmark={(squares) => (marked = squares)} />
+		<MoveHistory
+			game={session.game}
+			onmark={(squares) => (marked = squares)}
+			chosen={past}
+			onchoose={lookAt}
+		/>
 		<LetterBag game={session.game} />
 	{/snippet}
 </Stage>
@@ -489,6 +565,23 @@
 		display: flex;
 		justify-content: center;
 		gap: 10px;
+	}
+	.past {
+		display: grid;
+		align-content: center;
+		gap: 10px;
+		min-height: 123px; /* as the rack with buttons, so that the list doesn't move */
+		width: min(100%, 26rem);
+		margin-inline: auto;
+	}
+	.steps {
+		display: grid;
+		grid-template-columns: 64px 1fr 64px;
+		align-items: center;
+		text-align: center;
+	}
+	.steps .button {
+		padding: 0;
 	}
 	.claim {
 		display: grid;

@@ -84,6 +84,9 @@
 					data-square={square}
 				>
 					{#if tile}
+						{#if tile.kind === 'clear' && premium}
+							<span class="premium under">{LABELS[premium]}</span>
+						{/if}
 						<Tile letter={tile.letter} joker={tile.joker} kind={tile.kind} />
 					{:else}
 						{#if row === 7 && col === 7}
@@ -175,6 +178,13 @@
 		font-size: 2.6cqi;
 		font-weight: 650;
 		line-height: 1;
+	}
+	/* above the value of the letter */
+	.under {
+		place-items: start end;
+		padding: 0.9cqi 0.75cqi;
+		color: rgb(0 0 0 / 0.8);
+		font-size: 1.9cqi;
 	}
 	.center .premium {
 		color: #ffd361;

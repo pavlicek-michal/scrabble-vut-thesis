@@ -7,8 +7,11 @@
 		game: Game;
 		/** Called with the squares of the word under the mouse. */
 		onmark: (squares: number[]) => void;
+		/** Number of the move that is on the board, from 1. */
+		chosen: number | null;
+		onchoose: (number: number) => void;
 	};
-	let { game, onmark }: Props = $props();
+	let { game, onmark, chosen, onchoose }: Props = $props();
 
 	// a score sheet: a column for each player, a row for each round, the newest on top
 	const rounds = $derived(Math.ceil(game.moves.length / 2));
@@ -37,36 +40,31 @@
 		<ol reversed>
 			{#each moves as { move, number, row } (number)}
 				<li
-					class={['move', { mine: move.mine, latest: number === game.moves.length }]}
+					class={[
+						'move',
+						{ mine: move.mine, latest: number === game.moves.length, chosen: number === chosen }
+					]}
 					style:grid-row={row}
 					onpointerenter={() => onmark(squares(move))}
 					onpointerleave={() => onmark([])}
 				>
-					{#if move.type === 'play'}
-						{const word = $derived(plainWord(move.word))}
-						<span class="word">
-							<a
-								href="https://prirucka.ujc.cas.cz/?slovo={encodeURIComponent(word.toLowerCase())}"
-								target="_blank"
-								rel="noopener noreferrer"
-								title="{word} na {coordinates(move)}, otevřít v Internetové jazykové příručce"
-							>
-								{word}
-							</a>
-						</span>
-						<span class="points">+{move.points}</span>
-					{:else}
-						<span class="other">
-							{#if move.type === 'pass'}
-								vynecháno
-							{:else if move.type === 'exchange'}
-								výměna {move.count}
-							{:else}
-								vzdáno
-							{/if}
-						</span>
-					{/if}
-					<span class="visually-hidden">{playerName(move.mine ? game.me : game.opponent)}</span>
+					<button aria-pressed={number === chosen} onclick={() => onchoose(number)}>
+						{#if move.type === 'play'}
+							<span class="word" title={coordinates(move)}>{plainWord(move.word)}</span>
+							<span class="points">+{move.points}</span>
+						{:else}
+							<span class="other">
+								{#if move.type === 'pass'}
+									vynecháno
+								{:else if move.type === 'exchange'}
+									výměna {move.count}
+								{:else}
+									vzdáno
+								{/if}
+							</span>
+						{/if}
+						<span class="visually-hidden">{playerName(move.mine ? game.me : game.opponent)}</span>
+					</button>
 				</li>
 			{/each}
 		</ol>
@@ -98,14 +96,23 @@
 		display: none;
 	}
 	.move {
-		display: flex;
 		grid-column: 2;
+		min-width: 0;
+		border-top: 1px solid var(--line);
+	}
+	button {
+		display: flex;
 		align-items: baseline;
 		justify-content: space-between;
 		gap: 0.5rem;
-		min-width: 0;
+		width: 100%;
 		padding: 0.4rem 0.9rem;
-		border-top: 1px solid var(--line);
+		border: 0;
+		background: none;
+		text-align: left;
+	}
+	button:focus-visible {
+		outline-offset: -3px; /* the list would cut it off */
 	}
 	.mine {
 		grid-column: 1;
@@ -119,18 +126,17 @@
 	.latest.mine {
 		background-color: color-mix(in oklab, var(--surface), var(--me) 16%);
 	}
+	.move.chosen {
+		background-color: var(--trial);
+	}
+	.move.chosen :is(button, .points, .other) {
+		color: #fff;
+	}
 	.word {
 		overflow: hidden;
+		font: 700 1.1rem var(--display);
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-	a {
-		color: inherit;
-		font: 700 1.1rem var(--display);
-		text-decoration: none;
-	}
-	a:hover {
-		text-decoration: underline;
 	}
 	.other {
 		color: var(--ink-soft);

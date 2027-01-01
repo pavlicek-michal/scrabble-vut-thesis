@@ -199,6 +199,56 @@ test('an invitation leads through the installation, account and notifications @c
 	await expect(toggle).not.toBeChecked();
 });
 
+test('the player learns what happened to the question about notifications @chromium', async ({
+	browser
+}) => {
+	const { page } = await signUp(browser);
+	await page.addInitScript(() => {
+		let answer: (permission: NotificationPermission) => void;
+		Object.defineProperty(Notification, 'permission', { get: () => 'default' });
+		Notification.requestPermission = () => new Promise((resolve) => (answer = resolve));
+		Object.assign(window, { answer: (value: NotificationPermission) => answer(value) });
+	});
+	const answer = (value: string) =>
+		page.evaluate(
+			(value) => (window as unknown as { answer(v: string): void }).answer(value),
+			value
+		);
+	await page.goto('/');
+	const button = page.getByRole('button', { name: 'Zapnout upozornění' });
+	await button.click();
+	// some browsers show only a small bell
+	await expect(page.getByText('klikni na zvoneček')).toBeVisible();
+	await answer('default');
+	await expect(page.getByText('Prohlížeč upozornění nepovolil')).toBeVisible();
+	await button.click();
+	await answer('denied');
+	await expect(page.getByText('Prohlížeč má upozornění zakázaná')).toBeVisible();
+	await expect(button).toHaveCount(0);
+});
+
+test('an older move shows the board of that time with the bonuses', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await dealUntil(page, hasWord);
+	await square(page, 7, 7).click();
+	await page.keyboard.type('ano');
+	await playAno(page);
+	const { moves } = await state(page);
+	const play = moves.find((move) => move.mine && move.type === 'play');
+	const number = moves.indexOf(play!) + 1;
+	await history(page).filter({ hasText: 'ANO' }).getByRole('button').click();
+	const clear = page.locator('[data-square] .clear');
+	await expect(clear).toHaveCount(3);
+	// the answer of the computer isn't there yet
+	await expect(page.locator('[data-square] .letter')).toHaveCount(3);
+	await expect(page.getByText(`Tah ${number} z ${moves.length}`)).toBeVisible();
+	await page.keyboard.press('ArrowRight');
+	await expect(page.getByText(`Tah ${number + 1} z ${moves.length}`)).toBeVisible();
+	await page.getByRole('button', { name: 'Zpět do hry' }).click();
+	await expect(clear).toHaveCount(0);
+	await expect(rackTiles(page)).toHaveCount(7);
+});
+
 test('settings', async ({ browser }) => {
 	const { page, nickname } = await signUp(browser);
 	await page.goto('/nastaveni');

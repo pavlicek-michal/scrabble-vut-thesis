@@ -3,6 +3,7 @@
 	import { api, errorText } from '#lib/api.ts';
 	import { changeSettings, settings, type Theme } from '#lib/settings.svelte.ts';
 	import InstallGuide from '#lib/components/InstallGuide.svelte';
+	import NotificationHelp from '#lib/components/NotificationHelp.svelte';
 	import { installation } from '#lib/install.svelte.ts';
 	import { notifications } from '#lib/notifications.svelte.ts';
 	import { playSound } from '#lib/sound.ts';
@@ -103,6 +104,7 @@
 				/>
 				<span>Upozornění na tomhle zařízení</span>
 			</label>
+			<NotificationHelp />
 		{/if}
 		{#if data.mail.available}
 			<label class="switch">
