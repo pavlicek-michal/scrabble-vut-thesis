@@ -6,6 +6,7 @@
 
 	/** The server is a home computer, it may be only asleep. */
 	const outage = $derived(page.status === 503);
+	const title = $derived(page.status === 404 ? 'Tady nic není' : 'Něco se nepovedlo');
 	const RETRY = 10_000;
 	let trying = $state(false);
 
@@ -29,9 +30,11 @@
 	});
 </script>
 
+<svelte:head><title>{title} – Slovosled</title></svelte:head>
+
 <main>
 	<TileWord word={page.status === 404 ? 'NIC*TU' : 'CHYBA'} size="min(4rem, 13vw)" />
-	<h1>{page.status === 404 ? 'Tady nic není' : 'Něco se nepovedlo'}</h1>
+	<h1>{title}</h1>
 	{#if page.status !== 404}<p>{page.error?.message}</p>{/if}
 	{#if outage}
 		<p>Hra je v bezpečí. Jakmile se server vrátí, stránka se sama otevře.</p>

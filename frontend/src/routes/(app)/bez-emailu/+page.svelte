@@ -18,7 +18,7 @@
 </script>
 
 <svelte:head>
-	<title>E-maily – Slovosled</title>
+	<title>Vypnutí e-mailů – Slovosled</title>
 	<meta name="referrer" content="no-referrer" />
 </svelte:head>
 

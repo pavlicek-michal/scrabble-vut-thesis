@@ -19,3 +19,5 @@
 		await goto('/', { refreshAll: true, replace: true });
 	});
 </script>
+
+<svelte:head><title>Odhlášení – Slovosled</title></svelte:head>

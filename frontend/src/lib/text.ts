@@ -1,4 +1,4 @@
-import type { Candidate, Move, Side } from './types.ts';
+import type { Candidate, Game, Move, Side } from './types.ts';
 
 /** "1 žolík", "2 žolíci", "5 žolíků" */
 export function count(n: number, one: string, few: string, many: string): string {
@@ -46,3 +46,15 @@ export const LEVELS = [
 	{ difficulty: 1, name: 'Těžký' },
 	{ difficulty: 2, name: 'Nejtěžší' }
 ] as const;
+
+/** What a tab of the browser says. The opponent is first, the end is often cut off. */
+export function gameTitle(game: Game): string {
+	const { difficulty, league, result, yourTurn } = game;
+	const level = LEVELS.find((level) => level.difficulty === difficulty);
+	const name = playerName(game.opponent);
+	const where = league?.name ?? level?.name.toLowerCase();
+	const state = result ? { won: 'výhra', lost: 'prohra', draw: 'remíza' }[result.outcome] : null;
+	// the computer plays at once, so it is always the player's turn
+	const news = state ?? (yourTurn && !level ? 'jsi na tahu' : null);
+	return `${name}${news ? `: ${news}` : ''}${where ? ` (${where})` : ''} – Slovosled`;
+}

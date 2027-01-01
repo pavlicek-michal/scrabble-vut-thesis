@@ -57,7 +57,9 @@
 	}
 </script>
 
-<svelte:head><title>Pozvánka – Slovosled</title></svelte:head>
+<svelte:head>
+	<title>{data.invitation.mine ? 'Pozvánka' : `${data.invitation.from} tě zve`} – Slovosled</title>
+</svelte:head>
 
 <main>
 	{#if data.invitation.mine}

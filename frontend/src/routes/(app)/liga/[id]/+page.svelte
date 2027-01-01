@@ -50,7 +50,9 @@
 	}
 </script>
 
-<svelte:head><title>Liga {league.name} – Slovosled</title></svelte:head>
+<svelte:head>
+	<title>{league.member ? 'Liga' : 'Pozvánka do ligy'} {league.name} – Slovosled</title>
+</svelte:head>
 
 {#snippet row(match: Match)}
 	{const [first, second] = $derived(sides(match))}

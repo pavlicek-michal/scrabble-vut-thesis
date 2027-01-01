@@ -23,7 +23,7 @@
 	import { BoardZoom } from '#lib/game/zoom.svelte.ts';
 	import { closeNotifications, refreshBadge } from '#lib/notifications.svelte.ts';
 	import { playSound } from '#lib/sound.ts';
-	import { describeMove, plainWord, playerName, points } from '#lib/text.ts';
+	import { describeMove, gameTitle, plainWord, playerName, points } from '#lib/text.ts';
 	import { showToast } from '#lib/toasts.svelte.ts';
 	import type { Game } from '#lib/types.ts';
 	import { onMount, untrack } from 'svelte';
@@ -335,11 +335,7 @@
 
 <svelte:window {onkeydown} />
 
-<svelte:head>
-	<title>
-		{online && session.game.yourTurn && !session.game.result ? 'Jsi na tahu!' : 'Hra – Slovosled'}
-	</title>
-</svelte:head>
+<svelte:head><title>{gameTitle(session.game)}</title></svelte:head>
 
 {#snippet draggable(tile: RackTile)}
 	<DraggableTile

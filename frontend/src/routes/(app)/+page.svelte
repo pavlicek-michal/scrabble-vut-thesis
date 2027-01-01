@@ -48,6 +48,8 @@
 	const invite = () => start(async () => `/pozvanka/${(await api.invite()).code}`);
 </script>
 
+<svelte:head><title>Slovosled – slovní hra v češtině</title></svelte:head>
+
 {#snippet current()}
 	<section>
 		<h2>Rozehrané hry</h2>

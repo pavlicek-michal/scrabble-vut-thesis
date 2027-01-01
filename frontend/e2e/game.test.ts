@@ -1529,6 +1529,7 @@ test('everybody plays everybody in a league', async ({ browser }) => {
 	await page.goto('/');
 	await expect(page.locator('.running li')).toHaveCount(2);
 	await expect(page.locator('.running').getByText('Rodina')).toHaveCount(2);
+	await expect(page).toHaveTitle('Slovosled – slovní hra v češtině');
 	await expect(page.getByRole('heading', { name: 'Liga Rodina' })).toBeVisible();
 	await expect(page.locator('tbody tr')).toHaveCount(3);
 
@@ -1539,8 +1540,10 @@ test('everybody plays everybody in a league', async ({ browser }) => {
 		.click();
 	await page.waitForURL('/hra/*');
 	const game = gameId(page);
+	await expect(page).toHaveTitle(/^\S+str(: jsi na tahu)? \(Rodina\) – Slovosled$/);
 	await more(page, 'Vzdát hru');
 	await page.getByRole('dialog').getByRole('button', { name: 'Vzdát hru' }).click();
+	await expect(page).toHaveTitle(/^\S+str: prohra/);
 	await page.getByRole('dialog').getByRole('button', { name: 'Další hra v lize' }).click();
 	await page.waitForURL((url) => !url.pathname.endsWith(game));
 	await expect(rackTiles(page)).toHaveCount(7);
