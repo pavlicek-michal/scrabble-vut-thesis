@@ -276,6 +276,21 @@ test('words can be put aside and compared', async ({ browser }) => {
 	if (!hasWord((await state(page)).rack)) await expect(saved).toHaveCount(0);
 });
 
+test('words can be put aside on a phone', async ({ browser }) => {
+	const { page } = await signUp(browser, PHONE);
+	await dealUntil(page, hasWord);
+	const tile = (letter: string) => rackTiles(page).filter({ hasText: letter }).first();
+	await square(page, 7, 7).tap();
+	await tile('N').tap();
+	await tile('A').tap();
+	await page.getByRole('button', { name: 'Uložit' }).tap();
+	await expect(laid(page)).toHaveCount(0);
+	await expect(page.getByText('NA za 4 čeká pod deskou.')).toBeVisible();
+	await page.getByRole('button', { name: /^NA \d+$/ }).tap();
+	await expect(laid(page)).toHaveCount(2);
+	await expect(square(page, 7, 7)).toBeInViewport({ ratio: 1 });
+});
+
 test('settings', async ({ browser }) => {
 	const { page, nickname } = await signUp(browser);
 	await page.goto('/nastaveni');

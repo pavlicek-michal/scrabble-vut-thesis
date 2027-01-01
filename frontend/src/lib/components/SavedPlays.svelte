@@ -106,6 +106,15 @@
 		padding: 0.35rem 0.3rem 0.35rem 0.9rem;
 		text-align: left;
 	}
+	@media (pointer: coarse) {
+		.play {
+			padding-block: 0.6rem;
+		}
+		li .forget {
+			width: 52px;
+			font-size: 0.9rem;
+		}
+	}
 	b {
 		overflow: hidden;
 		font: 700 1.1rem var(--display);

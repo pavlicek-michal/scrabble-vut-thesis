@@ -11,9 +11,10 @@
 		session: GameSession;
 		tile: Snippet<[RackTile]>;
 		onplay: () => void;
+		onsave: () => void;
 		ondialog: (dialog: Dialog) => void;
 	};
-	let { session, tile, onplay, ondialog }: Props = $props();
+	let { session, tile, onplay, onsave, ondialog }: Props = $props();
 
 	const nothingLaid = $derived(session.tiles.every((tile) => !tile.square));
 
@@ -56,7 +57,7 @@
 	{/if}
 	<button
 		class="tool save"
-		onclick={() => moveTiles(() => session.savePlay())}
+		onclick={onsave}
 		disabled={!session.confirmed || !session.canLay}
 		title="Uložit slovo stranou a zkoušet další"
 	>
@@ -104,20 +105,8 @@
 	}
 	.actions {
 		display: grid;
-		grid-template-columns: repeat(3, 62px) 1fr;
-		gap: 4px;
-	}
-	/* on a phone there is no room for it */
-	.actions .save {
-		display: none;
-	}
-	@media (min-width: 900px) and (pointer: fine) {
-		.actions {
-			grid-template-columns: repeat(4, 60px) 1fr;
-		}
-		.actions .save {
-			display: grid;
-		}
+		grid-template-columns: repeat(4, minmax(0, 60px)) minmax(8.4rem, 1fr);
+		gap: 2px;
 	}
 	.tool {
 		display: grid;
@@ -149,6 +138,14 @@
 		font-size: 1.15rem;
 		font-weight: 700;
 		white-space: nowrap;
+	}
+	@media (max-width: 400px) {
+		.actions .play {
+			font-size: 1.05rem;
+		}
+		.tool {
+			font-size: 0.7rem;
+		}
 	}
 	/* nothing to play yet: an empty place for the button */
 	.play:disabled {

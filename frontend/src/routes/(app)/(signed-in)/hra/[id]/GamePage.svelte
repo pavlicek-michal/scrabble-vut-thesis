@@ -135,6 +135,23 @@
 		setTimeout(() => (wrong = false), 500);
 	}
 
+	async function savePlay() {
+		const { laid, attempt } = session;
+		await moveTiles(() => session.savePlay());
+		showWholeBoard();
+		// on a phone the list is out of sight
+		if (laid.length && attempt && matchMedia('(max-width: 899px)').matches) {
+			showToast(`${wordText(attempt.words[0]!)} za ${attempt.points} čeká pod deskou.`);
+		}
+	}
+
+	/** A saved word is going to the board, which can be out of sight. */
+	function showLaid() {
+		past = null;
+		showWholeBoard();
+		scrollTo({ top: 0, behavior: 'smooth' });
+	}
+
 	let starting = $state(false);
 	/** Why another game couldn't start. */
 	let refused: string | null = $state(null);
@@ -419,7 +436,13 @@
 				<a class="button" href="/analyza-hry/{session.game.id}">Rozebrat hru</a>
 			</div>
 		{:else}
-			<Rack {session} tile={draggable} onplay={play} ondialog={(name) => (dialog = name)} />
+			<Rack
+				{session}
+				tile={draggable}
+				onplay={play}
+				onsave={savePlay}
+				ondialog={(name) => (dialog = name)}
+			/>
 		{/if}
 	{/snippet}
 
@@ -430,7 +453,7 @@
 				<button class="button" onclick={() => session.claim()}>Ukončit výhrou</button>
 			</div>
 		{/if}
-		<SavedPlays {session} onmark={(squares) => (marked = squares)} onlay={() => (past = null)} />
+		<SavedPlays {session} onmark={(squares) => (marked = squares)} onlay={showLaid} />
 		<MoveHistory
 			game={session.game}
 			onmark={(squares) => (marked = squares)}
