@@ -36,9 +36,11 @@ A library that finds moves for the computer and the analysis:
 
 See [its README](mentat/README.md) for details and measurements.
 
-### `/dictionary` - Python files for creating a temporary unofficial dictionary
+### `/dictionary` - the dictionary and Python files that make it
 
-This directory contains Python scripts for generating a temporary unofficial dictionary for the AI engine.
+An unofficial list of two million forms of Czech words. Most of them come from
+[MorfFlex CZ](https://ufal.mff.cuni.cz/morfflex) and may not be used commercially, see
+[its README](dictionary/README.md).
 
 ### `/rack_evaluation` - Python files for getting stats about Czech dictionary and finding stats about generated rack leave file
 

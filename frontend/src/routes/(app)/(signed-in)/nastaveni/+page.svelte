@@ -175,7 +175,13 @@
 	</section>
 	<p class="soft">
 		Slovosled je bakalářská práce <a href="https://michal-pavlicek.cz">Michala Pavlíčka</a>, VUT FIT
-		v Brně.
+		v Brně. Slovní tvary jsou z&nbsp;velké části z&nbsp;<a href="https://ufal.mff.cuni.cz/morfflex">
+			MorfFlex CZ
+		</a>
+		(Hajič a&nbsp;kol., Univerzita Karlova), upraveno, licence
+		<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.cs">
+			CC&nbsp;BY-NC-SA&nbsp;4.0
+		</a>.
 	</p>
 </main>
 

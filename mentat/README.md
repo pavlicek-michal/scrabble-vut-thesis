@@ -55,8 +55,8 @@ cargo run --release -p mentat --bin duel -- dictionary/combined.dic static greed
 
 ## Measurements
 
-On an Apple laptop with 10 cores, the dictionary has 930 thousand words. The original engine is the
-one from the thesis.
+On an Apple laptop with 10 cores and the dictionary of the thesis, which has 930 thousand words. The
+original engine is the one from the thesis.
 
 |                         | original | now     |
 | ----------------------- | -------- | ------- |
@@ -69,6 +69,10 @@ one from the thesis.
 | `Static` against `Greedy`              | 20,000 | 66.1 % ± 0.7 | 354 : 326      |
 | `Static` against the original `Static` | 1,000  | 64.0 % ± 3.0 | 359 : 331      |
 | `Deep` (200 tries) against `Static`    | 160    | 63.1 % ± 7.5 | 370 : 344      |
+
+With the present dictionary of two million words a `Static` move takes 0.46 ms, and `Static` won
+67.7 % ± 0.6 of 20,000 games against `Greedy`, with 385 : 351 points on average. Learning again was
+worth it: with what it had learnt from the old dictionary it won 66.0 % ± 0.7.
 
 In 60 ends of games where the bag had just run out, the search gained 5.6 points on average against
 playing on with `Static`. In a second it solved 35 of them exactly.
