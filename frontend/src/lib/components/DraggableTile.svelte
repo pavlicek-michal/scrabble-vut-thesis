@@ -6,6 +6,7 @@
 	import { BOARD_SIZE, key } from '#lib/game/rules.ts';
 	import type { GameSession } from '#lib/game/session.svelte.ts';
 	import type { BoardZoom } from '#lib/game/zoom.svelte.ts';
+	import { onDestroy } from 'svelte';
 	import Tile from './Tile.svelte';
 
 	type Props = {
@@ -29,7 +30,7 @@
 	const HOLD = 220;
 	const STILL = 8;
 
-	let start: { x: number; y: number } | null = $state.raw(null);
+	let start: { x: number; y: number; id: number } | null = $state.raw(null);
 	/** Where the dragged tile is seen. */
 	let ghost = $state.raw({ x: 0, y: 0, size: 0 });
 	let grabbed = { x: 0, y: 0 };
@@ -80,7 +81,7 @@
 	function pointerdown(event: PointerEvent & { currentTarget: HTMLElement }) {
 		if (event.button !== 0) return;
 		event.currentTarget.setPointerCapture(event.pointerId);
-		start = { x: event.clientX, y: event.clientY };
+		start = { x: event.clientX, y: event.clientY, id: event.pointerId };
 		touch = event.pointerType === 'touch';
 		const box = event.currentTarget.getBoundingClientRect();
 		const size = touch ? Math.max(box.width, HELD) : box.width;
@@ -92,7 +93,9 @@
 	}
 
 	function pointermove(event: PointerEvent) {
-		if (!start) return;
+		if (start?.id !== event.pointerId) return;
+		// the button was released where the page couldn't see it
+		if (!event.buttons) return void moveTiles(stop);
 		const { clientX: x, clientY: y } = event;
 		dragged ||= Math.hypot(x - start.x, y - start.y) >= MIN_DRAG;
 		if (!dragged) return;
@@ -164,9 +167,17 @@
 	}
 
 	function pointerup(event: PointerEvent) {
-		if (!start) return;
+		if (start?.id !== event.pointerId) return;
 		void moveTiles(() => drop(event));
 	}
+
+	function pointercancel(event: PointerEvent) {
+		if (start?.id === event.pointerId) void moveTiles(stop);
+	}
+
+	onDestroy(() => {
+		if (start) stop();
+	});
 
 	function drop(event: PointerEvent) {
 		const square = squareAt(event);
@@ -185,6 +196,13 @@
 	}
 </script>
 
+<!-- Not on the tile: if the browser stopped sending it the events, it would stay in the air. -->
+<svelte:window
+	onpointermove={pointermove}
+	onpointerup={pointerup}
+	onpointercancel={pointercancel}
+/>
+
 <div
 	class={['draggable', { dragged, selected: session.selected === tile.id }]}
 	data-tile={tile.id}
@@ -192,9 +210,6 @@
 	role="button"
 	tabindex="-1"
 	onpointerdown={pointerdown}
-	onpointermove={pointermove}
-	onpointerup={pointerup}
-	onpointercancel={() => moveTiles(stop)}
 >
 	<Tile letter={tile.chosen ?? tile.letter} joker={tile.letter === '*'} kind="rack" {wrong} />
 </div>

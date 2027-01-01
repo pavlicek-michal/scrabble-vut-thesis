@@ -291,6 +291,50 @@ test('words can be put aside on a phone', async ({ browser }) => {
 	await expect(square(page, 7, 7)).toBeInViewport({ ratio: 1 });
 });
 
+test('a dragged tile never gets stuck', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await dealUntil(page, (rack) => !rack.includes('*'));
+	const ghost = page.locator('[data-ghost]');
+	const grab = async () => {
+		const box = (await rackTiles(page).nth(5).boundingBox())!;
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(box.x + 60, box.y + 130, { steps: 4 });
+		await expect(ghost).toHaveCount(1);
+	};
+
+	// the browser stops sending events to the tile
+	await page.evaluate(() =>
+		addEventListener('pointerdown', (event) => {
+			const tile = (event.target as Element).closest('[data-tile]');
+			setTimeout(() => tile?.releasePointerCapture(event.pointerId));
+		})
+	);
+	await grab();
+	const target = (await square(page, 7, 7).boundingBox())!;
+	await page.mouse.move(target.x + 20, target.y + 20, { steps: 4 });
+	await page.mouse.up();
+	await expect(ghost).toHaveCount(0);
+	await expect(laid(page)).toHaveCount(1);
+	await page.keyboard.press('Escape');
+	await expect(rackTiles(page)).toHaveCount(7);
+	await expect(page.locator('[data-moving]')).toHaveCount(0);
+
+	// the button was released where the page couldn't see it
+	await grab();
+	await page.evaluate(() =>
+		addEventListener('pointerup', (event) => event.stopImmediatePropagation(), {
+			capture: true,
+			once: true
+		})
+	);
+	await page.mouse.up();
+	await page.mouse.move(300, 300);
+	await expect(ghost).toHaveCount(0);
+	await expect(rackTiles(page)).toHaveCount(7);
+	await expect(laid(page)).toHaveCount(0);
+});
+
 test('settings', async ({ browser }) => {
 	const { page, nickname } = await signUp(browser);
 	await page.goto('/nastaveni');

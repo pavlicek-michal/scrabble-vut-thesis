@@ -8,10 +8,11 @@
 
 	// not in a load function, which also runs when the mouse only hovers over the link
 	onMount(async () => {
+		forgetTiles();
 		try {
 			await notifications.leave().catch(() => {});
-			await api.logout();
-			forgetTiles();
+			// Safari sometimes loses the answer, signing out twice does no harm
+			await api.logout().catch(() => api.logout());
 		} catch (error) {
 			showToast(errorText(error), 'error');
 		}
