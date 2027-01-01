@@ -234,6 +234,7 @@
 		position: relative;
 		touch-action: none;
 		cursor: grab;
+		outline: none; /* never reached by the keyboard, but typing after a click would show it */
 		transition: translate 0.12s;
 	}
 	/* laid on the board but not played yet */
@@ -242,11 +243,11 @@
 		outline-offset: -1px;
 		border-radius: 11%;
 	}
+	/* picked up from the rack */
 	.selected {
-		translate: 0 -14%;
-		outline: 3px solid var(--trial);
-		outline-offset: 2px;
-		border-radius: var(--radius);
+		translate: 0 -24%;
+		border-radius: 11%;
+		box-shadow: 0 9px 10px -2px rgb(0 0 0 / 0.4);
 	}
 	.dragged {
 		opacity: 0;
