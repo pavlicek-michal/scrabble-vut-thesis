@@ -237,15 +237,15 @@ test('an older move shows the board of that time with the bonuses', async ({ bro
 	const play = moves.find((move) => move.mine && move.type === 'play');
 	const number = moves.indexOf(play!) + 1;
 	await history(page).filter({ hasText: 'ANO' }).getByRole('button').click();
-	const clear = page.locator('[data-square] .clear');
-	await expect(clear).toHaveCount(3);
+	const word = page.locator('[data-square] .letter.new');
+	await expect(word).toHaveCount(3);
 	// the answer of the computer isn't there yet
 	await expect(page.locator('[data-square] .letter')).toHaveCount(3);
 	await expect(page.getByText(`Tah ${number} z ${moves.length}`)).toBeVisible();
 	await page.keyboard.press('ArrowRight');
 	await expect(page.getByText(`Tah ${number + 1} z ${moves.length}`)).toBeVisible();
 	await page.getByRole('button', { name: 'Zpět do hry' }).click();
-	await expect(clear).toHaveCount(0);
+	await expect(page.getByText(/^Tah \d+ z/)).toHaveCount(0);
 	await expect(rackTiles(page)).toHaveCount(7);
 });
 

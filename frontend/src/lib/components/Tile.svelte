@@ -1,9 +1,9 @@
 <script lang="ts" module>
 	/**
 	 * rack: owned by the player and movable, placed: played, new: the last word,
-	 * try: a move being looked at in the analysis, clear: the square is seen through it
+	 * try: a move being looked at in the analysis
 	 */
-	export type TileKind = 'rack' | 'placed' | 'new' | 'try' | 'clear';
+	export type TileKind = 'rack' | 'placed' | 'new' | 'try';
 </script>
 
 <script lang="ts">
@@ -84,16 +84,6 @@
 	.try {
 		--edge: #153f88;
 		background-color: var(--trial);
-	}
-	.clear {
-		background: none;
-		box-shadow: inset 0 0 0 6cqi var(--opponent);
-		font-size: 56cqi;
-		color: #2a1a00; /* squares are light also in the dark */
-	}
-	/* the bonus is at the right */
-	.clear:has(.value) {
-		padding: 6cqi 30cqi 0 0;
 	}
 	.wrong {
 		--edge: #7d1115;

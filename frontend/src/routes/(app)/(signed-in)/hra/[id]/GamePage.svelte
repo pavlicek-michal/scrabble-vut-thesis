@@ -45,11 +45,11 @@
 	/** Number of the older move that the player is looking at, from 1. */
 	let past: number | null = $state(null);
 	const pastMove = $derived(past === null ? undefined : session.game.moves[past - 1]);
-	/** The letters of the word are clear, so that the bonuses it got can be seen. */
+	/** The board with the word and the bonuses that it got. */
 	const pastTiles: BoardTile[] = $derived([
 		...boardAfter(session.game.moves.slice(0, (past ?? 1) - 1)).values(),
 		...(pastMove?.type === 'play' ? pastMove.tiles : []).map(
-			(tile) => ({ ...tile, kind: 'clear' }) as const
+			(tile) => ({ ...tile, kind: 'new', bonus: true }) as const
 		)
 	]);
 	const presentTiles: BoardTile[] = $derived(

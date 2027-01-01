@@ -2,7 +2,11 @@
 	import type { PlacedTile } from '#lib/types.ts';
 	import type { TileKind } from './Tile.svelte';
 
-	export type BoardTile = PlacedTile & { kind?: TileKind };
+	export type BoardTile = PlacedTile & {
+		kind?: TileKind;
+		/** Shows the bonus that the tile covers. */
+		bonus?: boolean;
+	};
 </script>
 
 <script lang="ts">
@@ -84,10 +88,10 @@
 					data-square={square}
 				>
 					{#if tile}
-						{#if tile.kind === 'clear' && premium}
-							<span class="premium under">{LABELS[premium]}</span>
-						{/if}
 						<Tile letter={tile.letter} joker={tile.joker} kind={tile.kind} />
+						{#if tile.bonus && premium}
+							<span class={['bonus', premium]}>{LABELS[premium]}</span>
+						{/if}
 					{:else}
 						{#if row === 7 && col === 7}
 							<span class="premium">★</span>
@@ -179,13 +183,6 @@
 		font-weight: 650;
 		line-height: 1;
 	}
-	/* above the value of the letter */
-	.under {
-		place-items: start end;
-		padding: 0.9cqi 0.75cqi;
-		color: rgb(0 0 0 / 0.8);
-		font-size: 1.9cqi;
-	}
 	.center .premium {
 		color: #ffd361;
 		font-size: 4.4cqi;
@@ -226,6 +223,21 @@
 	}
 	.cursor.vertical::after {
 		rotate: 90deg;
+	}
+
+	.bonus {
+		position: absolute;
+		top: -1.1cqi;
+		right: -1.1cqi;
+		z-index: 2;
+		padding: 0.45cqi 0.6cqi;
+		border-radius: 0.9cqi;
+		box-shadow: 0 0 0 0.3cqi #fff;
+		color: #14291a;
+		font-size: max(1.9cqi, 8.5px);
+		font-weight: 700;
+		line-height: 1;
+		pointer-events: none;
 	}
 
 	.badge {
