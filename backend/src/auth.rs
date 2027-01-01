@@ -5,9 +5,9 @@ use argon2::Argon2;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
 use axum::Json;
 use axum::extract::{FromRequestParts, State};
+use axum::http::HeaderMap;
 use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, StatusCode};
 use axum::response::{AppendHeaders, IntoResponse};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -15,7 +15,7 @@ use tokio::task::spawn_blocking;
 
 use crate::AppState;
 use crate::db::{Db, User};
-use crate::error::ApiError;
+use crate::error::{ApiError, DONE, Done};
 use crate::limits::{ACCOUNT_PASSWORDS, Client, NEW_ACCOUNTS, PASSWORDS, RESETS};
 use crate::mail::Mailer;
 use crate::notify::public_url;
@@ -166,13 +166,13 @@ pub async fn change_password(
     client: Client,
     headers: HeaderMap,
     Json(form): Json<PasswordChange>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Done, ApiError> {
     let email = user.email.as_deref().ok_or(ApiError::NotFound)?;
     let user = check_password(&app, &client, email, form.current).await?;
     let hash = hash_password(form.new).await?;
     let session = session_token(&headers).map(token_hash).unwrap_or_default();
     app.db.change_password(&user.id, &hash, &session)?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(DONE)
 }
 
 #[derive(Serialize)]
@@ -197,7 +197,7 @@ pub async fn forgot_password(
     State(app): State<AppState>,
     client: Client,
     Json(form): Json<Forgotten>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Done, ApiError> {
     let mailer = Mailer::load().ok_or(ApiError::Conflict("no_mail"))?;
     let email = form.email.trim();
     app.limits.check(PASSWORDS, &client.0)?;
@@ -219,7 +219,7 @@ pub async fn forgot_password(
             }
         });
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(DONE)
 }
 
 #[derive(Deserialize)]
@@ -262,10 +262,7 @@ pub async fn logout(
     if let Some(token) = session_token(&headers) {
         app.db.delete_session(&token_hash(token))?;
     }
-    Ok((
-        StatusCode::NO_CONTENT,
-        [(SET_COOKIE, cookie(&headers, "", 0))],
-    ))
+    Ok(([(SET_COOKIE, cookie(&headers, "", 0))], DONE))
 }
 
 /// The signed in user. Whoever keeps coming back stays signed in.

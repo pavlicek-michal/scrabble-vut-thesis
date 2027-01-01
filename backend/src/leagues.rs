@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::AppState;
 use crate::auth::Visitor;
 use crate::db::{Db, User, insert_game, new_code, new_id};
-use crate::error::ApiError;
+use crate::error::{ApiError, DONE, Done};
 use crate::game::Game;
 use crate::invitations::manifest_for;
 use crate::notify;
@@ -128,8 +128,9 @@ pub async fn leave(
     State(app): State<AppState>,
     user: User,
     Path(id): Path<String>,
-) -> Result<(), ApiError> {
-    Ok(app.db.leave_league(&id, &user.id)?)
+) -> Result<Done, ApiError> {
+    app.db.leave_league(&id, &user.id)?;
+    Ok(DONE)
 }
 
 /// Like for an invitation to a game.

@@ -177,7 +177,7 @@ test('an invitation leads through the installation, account and notifications @c
 	await app.getByRole('main').getByRole('link', { name: 'Založit účet' }).tap();
 	await register(app, `${nickname}ap`);
 	const subscribed = app.waitForResponse(
-		(r) => r.url().endsWith('/api/push') && r.status() === 204
+		(r) => r.url().endsWith('/api/push') && r.status() === 200
 	);
 	await app.getByRole('button', { name: 'Zapnout upozornění a hrát' }).tap();
 	await subscribed;
@@ -194,7 +194,7 @@ test('an invitation leads through the installation, account and notifications @c
 	await expect(toggle).toBeChecked();
 	const stopped = app.waitForResponse((r) => r.url().endsWith('/api/push/stop'));
 	await toggle.uncheck();
-	expect((await stopped).status()).toBe(204);
+	expect((await stopped).status()).toBe(200);
 	await app.reload();
 	await expect(toggle).not.toBeChecked();
 });
@@ -1577,6 +1577,68 @@ test('tiles on the rack are pushed only to the nearest gap', async ({ browser })
 	await expect(slot(6).locator('[data-rack-tile]')).toHaveCount(0);
 	const [a, b, c, , e, f, g] = before;
 	expect(await ids()).toEqual([a, b, g, c, e, f, null]);
+});
+
+test('a dragged tile shows where it lands and swaps with a laid one', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await dealUntil(page, (rack) => !rack.includes('*'));
+	const id = async (at: Locator) => at.locator('[data-tile]').getAttribute('data-tile');
+	const slot = (index: number) => page.locator('[data-slot]').nth(index);
+	const [a, b, c] = [await id(slot(0)), await id(slot(1)), await id(slot(2))];
+	const [left, right] = [square(page, 7, 7), square(page, 7, 8)];
+	const seenAt = async (tile: string | null, place: Locator) => {
+		const [seen, box] = [
+			(await page.locator(`[data-ghost="${tile}"]`).boundingBox())!,
+			(await place.boundingBox())!
+		];
+		expect(Math.abs(seen.x - box.x) + Math.abs(seen.y - box.y)).toBeLessThan(2);
+	};
+	const hold = async (from: Locator, to: Locator) => {
+		const [start, end] = [(await from.boundingBox())!, (await to.boundingBox())!];
+		await page.mouse.move(start.x + 8, start.y + 8);
+		await page.mouse.down();
+		// not in the middle, the tile is still seen exactly on the square
+		await page.mouse.move(end.x + end.width - 5, end.y + 5, { steps: 5 });
+	};
+	await hold(slot(0), left);
+	await seenAt(a, left);
+	await page.mouse.up();
+	await drag(page, slot(1), right);
+
+	// on the board
+	await hold(left, right);
+	await seenAt(a, right);
+	await seenAt(b, left);
+	await page.mouse.up();
+	await expect(page.locator('[data-ghost]')).toHaveCount(0);
+	expect([await id(left), await id(right)]).toEqual([b, a]);
+
+	// from the rack
+	await hold(slot(2), left);
+	await seenAt(b, slot(2));
+	await page.mouse.up();
+	await expect(page.locator('[data-ghost]')).toHaveCount(0);
+	expect([await id(left), await id(slot(2))]).toEqual([c, b]);
+	await expect(rackTiles(page)).toHaveCount(5);
+});
+
+test('tiles are swapped by a finger @chromium', async ({ browser }) => {
+	const { page } = await signUp(browser, PHONE);
+	await dealUntil(page, (rack) => !rack.includes('*'));
+	const letter = (row: number, col: number) => square(page, row, col).locator('.letter');
+	await touchDrag(page, rackTiles(page).first(), square(page, 7, 7));
+	await expect(wholeBoard(page)).toBeVisible();
+	await page.waitForTimeout(600);
+	await touchDrag(page, rackTiles(page).first(), square(page, 7, 8));
+	await expect(rackTiles(page)).toHaveCount(5);
+	await page.waitForTimeout(600);
+	const tile = (col: number) => square(page, 7, col).locator('[data-tile]');
+	const ids = [await tile(7).getAttribute('data-tile'), await tile(8).getAttribute('data-tile')];
+	await touchDrag(page, square(page, 7, 7).locator('.draggable'), square(page, 7, 8));
+	await expect(tile(7)).toHaveAttribute('data-tile', ids[1]!);
+	await expect(tile(8)).toHaveAttribute('data-tile', ids[0]!);
+	await expect(letter(7, 7)).toBeVisible();
+	await expect(rackTiles(page)).toHaveCount(5);
 });
 
 test('a chosen letter is shown where the mouse is @chromium', async ({ browser }) => {

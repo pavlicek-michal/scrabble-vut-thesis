@@ -14,9 +14,10 @@ export async function moveTiles(change: () => void) {
 	const before = new Map(
 		playerTiles().map((tile) => [tile.dataset.tile, tile.getBoundingClientRect()])
 	);
-	// a dragged tile is seen at another place than where it belongs
-	const ghost = document.querySelector<HTMLElement>('[data-ghost]');
-	if (ghost) before.set(ghost.dataset.ghost, ghost.getBoundingClientRect());
+	// a dragged tile is seen at another place than where it belongs, and so is the one it replaces
+	for (const ghost of document.querySelectorAll<HTMLElement>('[data-ghost]')) {
+		before.set(ghost.dataset.ghost, ghost.getBoundingClientRect());
+	}
 	change();
 	await tick();
 	if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;

@@ -7,7 +7,6 @@ use std::time::Duration;
 use anyhow::Context;
 use axum::Json;
 use axum::extract::State;
-use axum::http::StatusCode;
 use lettre::message::Mailbox;
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{Address, Message, SmtpTransport, Transport};
@@ -15,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::AppState;
 use crate::db::User;
-use crate::error::ApiError;
+use crate::error::{ApiError, DONE, Done};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -92,9 +91,9 @@ pub async fn change(
     State(app): State<AppState>,
     user: User,
     Json(Change { enabled }): Json<Change>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Done, ApiError> {
     app.db.set_mail(&user.id, enabled)?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(DONE)
 }
 
 #[derive(Deserialize)]
@@ -106,11 +105,11 @@ pub struct Leaving {
 pub async fn unsubscribe(
     State(app): State<AppState>,
     Json(Leaving { token }): Json<Leaving>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Done, ApiError> {
     if !app.db.stop_mail(&token)? {
         return Err(ApiError::NotFound);
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(DONE)
 }
 
 #[cfg(test)]

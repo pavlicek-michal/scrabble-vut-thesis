@@ -9,7 +9,6 @@ use aes_gcm::{Aes128Gcm, Nonce};
 use anyhow::{Context, anyhow};
 use axum::Json;
 use axum::extract::State;
-use axum::http::StatusCode;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as BASE64;
 use hkdf::Hkdf;
@@ -23,7 +22,7 @@ use sha2::Sha256;
 
 use crate::AppState;
 use crate::db::User;
-use crate::error::ApiError;
+use crate::error::{ApiError, DONE, Done};
 
 /// Services of the browsers. The address comes from the visitor, so the server mustn't send
 /// requests anywhere else.
@@ -231,7 +230,7 @@ pub async fn subscribe(
     State(app): State<AppState>,
     user: User,
     Json(subscription): Json<Subscription>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Done, ApiError> {
     let Subscription { endpoint, keys } = &subscription;
     let valid = is_service(endpoint)
         && endpoint.len() < 2000
@@ -240,7 +239,7 @@ pub async fn subscribe(
         return Err(ApiError::BadRequest("bad_subscription"));
     }
     app.db.subscribe(&user.id, &subscription)?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(DONE)
 }
 
 #[derive(Deserialize)]
@@ -252,9 +251,9 @@ pub struct Endpoint {
 pub async fn unsubscribe(
     State(app): State<AppState>,
     Json(Endpoint { endpoint }): Json<Endpoint>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Done, ApiError> {
     app.db.unsubscribe(&endpoint)?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(DONE)
 }
 
 #[cfg(test)]

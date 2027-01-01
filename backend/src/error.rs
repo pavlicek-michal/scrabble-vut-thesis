@@ -6,6 +6,11 @@ use serde_json::json;
 use crate::db::RegisterError;
 use crate::game::MoveError;
 
+/// The answer when there is nothing to say. It isn't empty, because Safari sometimes takes an empty
+/// answer for a lost connection.
+pub type Done = Json<()>;
+pub const DONE: Done = Json(());
+
 /// An error sent to the frontend as `{"error": code}`, which translates it for the player.
 #[derive(Debug)]
 pub enum ApiError {

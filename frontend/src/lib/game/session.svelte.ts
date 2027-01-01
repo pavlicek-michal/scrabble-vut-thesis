@@ -430,12 +430,26 @@ export class GameSession {
 	}
 
 	isFree(row: number, col: number): boolean {
-		const taken = this.tiles.some((tile) => tile.square?.row === row && tile.square.col === col);
-		return !taken && !this.board.has(key(row, col));
+		return !this.laidAt(row, col) && !this.board.has(key(row, col));
 	}
 
+	/** The player's own tile on a square, not played yet. */
+	laidAt(row: number, col: number): RackTile | undefined {
+		return this.tiles.find((tile) => tile.square?.row === row && tile.square.col === col);
+	}
+
+	/** Lays a tile on the board. A tile laid there before gets the place where this one was. */
 	lay(id: number, row: number, col: number, chosen: string | null = null) {
 		const tile = this.tiles.find((tile) => tile.id === id);
+		const other = this.laidAt(row, col);
+		if (tile && other && other !== tile) {
+			if (tile.square) this.#change(other.id, { square: tile.square });
+			else {
+				this.takeBack(other.id);
+				const [from, to] = [tile, other].map(({ id }) => this.tiles.findIndex((t) => t.id === id));
+				this.tiles = this.tiles.with(from!, this.tiles[to!]!).with(to!, this.tiles[from!]!);
+			}
+		}
 		this.#change(id, { square: { row, col }, chosen: chosen ?? tile?.chosen ?? null });
 		this.selected = null;
 		if (this.cursor && !this.isFree(this.cursor.row, this.cursor.col)) this.#advance(1);

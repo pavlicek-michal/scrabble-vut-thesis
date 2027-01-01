@@ -40,29 +40,48 @@
 	let dragged = $state(false);
 	let touch = $state(false);
 	const lift = $derived(touch ? LIFT : 0);
-	/** Where the tile would be laid. Under a finger it is seen right there, not just around. */
-	let target: { x: number; y: number; size: number } | null = $state.raw(null);
+	type Spot = { x: number; y: number; size: number };
+	/** Where the tile would be laid. It is seen right there, so that it is clear where it lands. */
+	let target: Spot | null = $state.raw(null);
+	/** Another tile laid there, seen at the place that it would get instead. */
+	let replaced: { tile: RackTile; spot: Spot } | null = $state.raw(null);
+	let element: HTMLElement | undefined = $state();
 	const seen = $derived(target ?? ghost);
 
 	function findTarget() {
 		const square = session.hoveredSquare;
-		target = null;
-		if (!touch || square === null || !session.canLay) return;
+		target = replaced = null;
+		if (square === null || !session.canLay) return;
 		const row = Math.floor(square / BOARD_SIZE);
 		const col = square % BOARD_SIZE;
-		const own = tile.square?.row === row && tile.square.col === col;
-		if (!own && !session.isFree(row, col)) return;
-		const box = document.querySelector(`[data-square="${square}"]`)?.getBoundingClientRect();
-		if (box) target = { x: box.x, y: box.y, size: box.width };
+		const other = session.laidAt(row, col);
+		if (!other && !session.isFree(row, col)) return;
+		target = spotOf(document.querySelector(`[data-square="${square}"]`));
+		if (!other || other.id === tile.id) return;
+		const home = element?.closest('[data-square], [data-slot]');
+		const spot = spotOf(home);
+		if (!home || !spot) return;
+		// on an enlarged board it can be out of sight
+		const middle = [spot.x + spot.size / 2, spot.y + spot.size / 2] as const;
+		if (home.contains(document.elementFromPoint(...middle))) replaced = { tile: other, spot };
+	}
+
+	function spotOf(place: Element | null | undefined): Spot | null {
+		const box = place?.getBoundingClientRect();
+		return box ? { x: box.x, y: box.y, size: box.width } : null;
 	}
 
 	/** The square under the tile. The dragged tile itself is transparent for it. */
 	function squareAt(event: { clientX: number; clientY: number }): number | null {
 		const rack = document.querySelector('[data-slot]')?.getBoundingClientRect();
 		if (rack && event.clientY >= rack.top && event.clientY <= rack.bottom) return null;
-		const element = document.elementFromPoint(event.clientX, event.clientY - lift);
-		const square = element?.closest<HTMLElement>('[data-square]')?.dataset.square;
-		return square === undefined ? null : Number(square);
+		// in a gap between squares it takes one of them
+		for (const shift of [0, 3, -3]) {
+			const found = document.elementFromPoint(event.clientX + shift, event.clientY - lift + shift);
+			const square = found?.closest<HTMLElement>('[data-square]')?.dataset.square;
+			if (square !== undefined) return Number(square);
+		}
+		return null;
 	}
 
 	/** The place on the rack nearest to the pointer, null if it is too far from the rack. */
@@ -144,7 +163,7 @@
 		start = null;
 		dragged = false;
 		pointer = null;
-		target = null;
+		target = replaced = null;
 		session.hoveredSquare = null;
 		session.sorting = null;
 	}
@@ -194,7 +213,7 @@
 			const row = Math.floor(square / BOARD_SIZE);
 			const col = square % BOARD_SIZE;
 			if (tile.square?.row === row && tile.square.col === col) return;
-			if (session.isFree(row, col)) return layAt(row, col);
+			if (session.isFree(row, col) || session.laidAt(row, col)) return layAt(row, col);
 		}
 		if (tile.square) session.takeBack(tile.id);
 		if (place !== null) session.reorder(tile.id, place);
@@ -212,19 +231,20 @@
 	class={['draggable', { dragged, selected: session.selected === tile.id }]}
 	data-tile={tile.id}
 	data-rack-tile={tile.square ? undefined : tile.id}
+	bind:this={element}
 	role="button"
 	tabindex="-1"
 	onpointerdown={pointerdown}
 >
 	<Tile letter={tile.chosen ?? tile.letter} joker={tile.letter === '*'} kind="rack" {wrong} />
 </div>
-{#if dragged}
+{#snippet ghostOf(tile: RackTile, spot: Spot, aimed: boolean)}
 	<!-- outside of the board, which would cut it off -->
 	<div
-		class={['ghost', { aimed: target }]}
+		class={['ghost', { aimed }]}
 		data-ghost={tile.id}
-		style:translate="{seen.x}px {seen.y}px"
-		style:width="{seen.size}px"
+		style:translate="{spot.x}px {spot.y}px"
+		style:width="{spot.size}px"
 		{@attach (node) => {
 			document.body.append(node);
 			return () => node.remove();
@@ -232,7 +252,9 @@
 	>
 		<Tile letter={tile.chosen ?? tile.letter} joker={tile.letter === '*'} kind="rack" />
 	</div>
-{/if}
+{/snippet}
+{#if replaced}{@render ghostOf(replaced.tile, replaced.spot, false)}{/if}
+{#if dragged}{@render ghostOf(tile, seen, target !== null)}{/if}
 
 <style>
 	.draggable {
@@ -268,11 +290,12 @@
 		top: 0;
 		left: 0;
 		z-index: 1000;
+		border-radius: 11%;
 		aspect-ratio: 1;
 		pointer-events: none;
 	}
 	.aimed {
-		border-radius: 11%;
+		z-index: 1001;
 		box-shadow:
 			0 0 0 2px #fff,
 			0 0 0 5px var(--trial);

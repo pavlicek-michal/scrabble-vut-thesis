@@ -87,3 +87,19 @@ it('only words from the dictionary can be put aside', () => {
 	expect(s.plays).toHaveLength(0);
 	expect(word(s)).toBe('A7,9');
 });
+
+it('a tile laid on another one swaps with it', () => {
+	const s = session('ABCDEFG');
+	const order = () => s.tiles.map((tile) => tile.letter).join('');
+	const [a, b] = [s.tiles[0]!.id, s.tiles[1]!.id];
+	s.lay(a, 7, 7);
+	s.lay(b, 7, 8);
+	s.lay(a, 7, 8);
+	expect(s.laidAt(7, 8)?.letter).toBe('A');
+	expect(s.laidAt(7, 7)?.letter).toBe('B');
+	// from the rack: the other one gets its place there
+	s.lay(s.tiles[4]!.id, 7, 7);
+	expect(s.laidAt(7, 7)?.letter).toBe('E');
+	expect(order()).toBe('AECDBFG');
+	expect(s.laid).toHaveLength(2);
+});
