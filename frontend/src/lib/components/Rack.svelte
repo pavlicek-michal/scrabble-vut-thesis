@@ -54,6 +54,14 @@
 			<Icon name="recall" /> Vrátit
 		</button>
 	{/if}
+	<button
+		class="tool save"
+		onclick={() => moveTiles(() => session.savePlay())}
+		disabled={!session.confirmed || !session.canLay}
+		title="Uložit slovo stranou a zkoušet další"
+	>
+		<Icon name="save" /> Uložit
+	</button>
 	<button class="tool" onclick={() => ondialog('exchange')} disabled={!session.canPlay}>
 		<Icon name="exchange" /> Vyměnit
 	</button>
@@ -98,6 +106,18 @@
 		display: grid;
 		grid-template-columns: repeat(3, 62px) 1fr;
 		gap: 4px;
+	}
+	/* on a phone there is no room for it */
+	.actions .save {
+		display: none;
+	}
+	@media (min-width: 900px) and (pointer: fine) {
+		.actions {
+			grid-template-columns: repeat(4, 60px) 1fr;
+		}
+		.actions .save {
+			display: grid;
+		}
 	}
 	.tool {
 		display: grid;

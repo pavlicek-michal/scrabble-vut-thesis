@@ -249,6 +249,33 @@ test('an older move shows the board of that time with the bonuses', async ({ bro
 	await expect(rackTiles(page)).toHaveCount(7);
 });
 
+test('words can be put aside and compared', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await dealUntil(page, hasWord);
+	const save = page.getByRole('button', { name: 'Uložit' });
+	const saved = page.getByRole('button', { name: /^(ANO|NA|ON) \d+$/ });
+	await expect(save).toBeDisabled();
+	for (const word of ['na', 'ano']) {
+		await square(page, 7, 7).click();
+		await page.keyboard.type(word);
+		await expect(page.locator('.badge.right')).toBeVisible();
+		await save.click();
+		await expect(laid(page)).toHaveCount(0);
+	}
+	// the best one is the first, also after the page is opened again
+	await expect(saved).toHaveText([/ANO/, /NA/]);
+	await page.reload();
+	await expect(saved).toHaveText([/ANO/, /NA/]);
+	await saved.nth(1).click();
+	await expect(laid(page)).toHaveCount(2);
+	await page.getByRole('button', { name: 'Zahodit NA' }).click();
+	await expect(saved).toHaveCount(1);
+	await saved.first().click();
+	await playAno(page);
+	// the letters are gone
+	if (!hasWord((await state(page)).rack)) await expect(saved).toHaveCount(0);
+});
+
 test('settings', async ({ browser }) => {
 	const { page, nickname } = await signUp(browser);
 	await page.goto('/nastaveni');

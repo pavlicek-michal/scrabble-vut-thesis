@@ -21,6 +21,7 @@ const ANSWER = 6_000;
 const SHORT_BREAK = 3_000;
 
 const TILES = 'tiles-';
+const PLAYS = '-plays';
 
 /** Removes what is remembered about the racks of all games. */
 export function forgetTiles() {
@@ -37,6 +38,7 @@ export function forgetTiles() {
 export function endSeen(gameId: string) {
 	try {
 		localStorage.removeItem(TILES + gameId);
+		localStorage.removeItem(TILES + gameId + PLAYS);
 	} catch {
 		// nothing could be saved either
 	}
@@ -51,7 +53,19 @@ export function wasRunning(gameId: string): boolean {
 	}
 }
 
+/** A play that the player has put aside to compare it with others. */
+export type SavedPlay = { tiles: PlacedTile[]; word: string; points: number };
+
 export type Cursor = { row: number; col: number; direction: Direction };
+
+function isSame(a: PlacedTile[], b: PlacedTile[]): boolean {
+	const text = (tiles: PlacedTile[]) =>
+		tiles
+			.map(({ row, col, letter, joker }) => `${key(row, col)}${letter}${joker}`)
+			.toSorted()
+			.join();
+	return text(a) === text(b);
+}
 
 /** One running game: the state from the server and the tiles the player is moving around. */
 export class GameSession {
@@ -85,6 +99,20 @@ export class GameSession {
 			? tryOut(this.board, this.laid)
 			: null
 	);
+	#saved: PlacedTile[][] = $state.raw([]);
+	/** Plays put aside that are still possible, the best first. */
+	readonly plays: SavedPlay[] = $derived(
+		this.#saved
+			.flatMap((tiles) => {
+				const attempt = this.#hasLetters(tiles) ? tryOut(this.board, tiles) : null;
+				return attempt && !this.game.result
+					? [{ tiles, word: wordText(attempt.words[0]!), points: attempt.points }]
+					: [];
+			})
+			.toSorted((a, b) => b.points - a.points)
+	);
+	/** The saved play that is laid now. */
+	readonly laidPlay = $derived(this.plays.find(({ tiles }) => isSame(tiles, this.laid)) ?? null);
 	/** Is the word in the dictionary? Only words that were already asked for. */
 	readonly #known = new SvelteMap<string, boolean>();
 	readonly wrongWords = $derived(
@@ -120,6 +148,7 @@ export class GameSession {
 	constructor(game: Game, onmove: (move: Move) => void) {
 		this.game = game;
 		this.tiles = this.#restore() ?? [...game.rack].map(createTile);
+		this.#saved = this.#restorePlays();
 		this.unread = game.moves.at(-1)?.mine === false;
 		this.#onmove = onmove;
 	}
@@ -134,8 +163,51 @@ export class GameSession {
 			if (this.game.result) return endSeen(this.game.id);
 			const tiles = this.tiles.map(({ letter, chosen, square }) => ({ letter, chosen, square }));
 			localStorage.setItem(this.#storageKey, JSON.stringify(tiles));
+			const plays = this.plays.map(({ tiles }) => tiles);
+			if (plays.length) localStorage.setItem(this.#storageKey + PLAYS, JSON.stringify(plays));
+			else localStorage.removeItem(this.#storageKey + PLAYS);
 		} catch {
 			// the storage can be turned off or full, nothing important is there
+		}
+	}
+
+	#restorePlays(): PlacedTile[][] {
+		try {
+			return JSON.parse(localStorage.getItem(this.#storageKey + PLAYS) ?? '[]');
+		} catch {
+			return [];
+		}
+	}
+
+	#hasLetters(tiles: PlacedTile[]): boolean {
+		const rack = [...this.game.rack];
+		return tiles.every(({ letter, joker }) => {
+			const index = rack.indexOf(joker ? '*' : letter);
+			if (index !== -1) rack.splice(index, 1);
+			return index !== -1;
+		});
+	}
+
+	/** Puts the laid word aside and frees the letters for another one. */
+	savePlay() {
+		if (!this.confirmed) return;
+		if (!this.laidPlay) this.#saved = [...this.#saved, this.laid];
+		this.takeBackAll();
+		this.cursor = this.selected = null;
+	}
+
+	forgetPlay(play: SavedPlay) {
+		this.#saved = this.#saved.filter((tiles) => tiles !== play.tiles);
+	}
+
+	/** Lays the word instead of what is on the board now. */
+	layPlay(tiles: PlacedTile[]) {
+		this.takeBackAll();
+		this.cursor = this.selected = null;
+		for (const { letter, joker, row, col } of tiles) {
+			const wanted = joker ? '*' : letter;
+			const tile = this.tiles.find((tile) => tile.letter === wanted && !tile.square);
+			if (tile) this.lay(tile.id, row, col, joker ? letter : null);
 		}
 	}
 
@@ -165,13 +237,7 @@ export class GameSession {
 		try {
 			const move = await api.hint(this.game.id);
 			if (this.game.moves.length !== moves || !this.canPlay) return null;
-			this.takeBackAll();
-			this.cursor = this.selected = null;
-			for (const { letter, joker, row, col } of move.type === 'play' ? move.tiles : []) {
-				const wanted = joker ? '*' : letter;
-				const tile = this.tiles.find((tile) => tile.letter === wanted && !tile.square);
-				if (tile) this.lay(tile.id, row, col, joker ? letter : null);
-			}
+			this.layPlay(move.type === 'play' ? move.tiles : []);
 			return move;
 		} catch (error) {
 			this.error = errorText(error);
@@ -296,6 +362,7 @@ export class GameSession {
 			tiles = tiles.filter((tile) => !tile.square);
 		}
 		this.game = game;
+		if (news.length) this.#saved = this.plays.map(({ tiles }) => tiles);
 		if (news.length) this.error = null;
 		if (game.result) this.cursor = this.selected = null;
 		if (news.length) this.unread = !news.at(-1)!.mine;

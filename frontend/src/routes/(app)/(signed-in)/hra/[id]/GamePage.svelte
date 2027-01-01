@@ -12,6 +12,7 @@
 	import LetterBag from '#lib/components/LetterBag.svelte';
 	import MoveHistory from '#lib/components/MoveHistory.svelte';
 	import Rack from '#lib/components/Rack.svelte';
+	import SavedPlays from '#lib/components/SavedPlays.svelte';
 	import Scoreboard from '#lib/components/Scoreboard.svelte';
 	import Stage from '#lib/components/Stage.svelte';
 	import { moveTiles } from '#lib/game/motion.ts';
@@ -429,6 +430,7 @@
 				<button class="button" onclick={() => session.claim()}>Ukončit výhrou</button>
 			</div>
 		{/if}
+		<SavedPlays {session} onmark={(squares) => (marked = squares)} onlay={() => (past = null)} />
 		<MoveHistory
 			game={session.game}
 			onmark={(squares) => (marked = squares)}

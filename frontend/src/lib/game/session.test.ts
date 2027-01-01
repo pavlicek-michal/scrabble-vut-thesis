@@ -77,3 +77,12 @@ it('choosing the same square turns the cursor and then removes it', () => {
 	s.chooseSquare(7, 7);
 	expect(s.cursor).toBeNull();
 });
+
+it('only words from the dictionary can be put aside', () => {
+	const s = session('ABCDEFG', 'PO');
+	s.layPlay([{ row: 7, col: 9, letter: 'A', joker: false }]);
+	expect(word(s)).toBe('A7,9');
+	s.savePlay(); // nobody knows yet whether it is a word
+	expect(s.plays).toHaveLength(0);
+	expect(word(s)).toBe('A7,9');
+});
