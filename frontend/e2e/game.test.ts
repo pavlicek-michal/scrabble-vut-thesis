@@ -489,7 +489,7 @@ test('letters on the rack make room for a dragged one', async ({ browser }) => {
 	await expect.poll(() => x(0)).toBeCloseTo(places[3]!, -0.5);
 });
 
-const laid = (page: Page) => page.locator('[data-square] .letter.rack');
+const laid = (page: Page) => page.locator('[data-square] .letter.try');
 
 /** Starts games until one has suitable letters, and opens it. */
 async function dealUntil(page: Page, suitable: (rack: string) => boolean) {

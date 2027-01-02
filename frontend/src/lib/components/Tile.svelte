@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	/**
 	 * rack: owned by the player and movable, placed: played, new: the last word,
-	 * try: a move being looked at in the analysis
+	 * try: laid on the board but not played, also a move being looked at in the analysis
 	 */
 	export type TileKind = 'rack' | 'placed' | 'new' | 'try';
 </script>

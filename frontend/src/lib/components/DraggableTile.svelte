@@ -238,9 +238,14 @@
 	tabindex="-1"
 	onpointerdown={pointerdown}
 >
-	<Tile letter={tile.chosen ?? tile.letter} joker={tile.letter === '*'} kind="rack" {wrong} />
+	<Tile
+		letter={tile.chosen ?? tile.letter}
+		joker={tile.letter === '*'}
+		kind={tile.square ? 'try' : 'rack'}
+		{wrong}
+	/>
 </div>
-{#snippet ghostOf(tile: RackTile, spot: Spot, aimed: boolean)}
+{#snippet ghostOf(tile: RackTile, spot: Spot, aimed: boolean, onBoard: boolean)}
 	<!-- outside of the board, which would cut it off -->
 	<div
 		class={['ghost', { aimed }]}
@@ -252,11 +257,15 @@
 			return () => node.remove();
 		}}
 	>
-		<Tile letter={tile.chosen ?? tile.letter} joker={tile.letter === '*'} kind="rack" />
+		<Tile
+			letter={tile.chosen ?? tile.letter}
+			joker={tile.letter === '*'}
+			kind={onBoard ? 'try' : 'rack'}
+		/>
 	</div>
 {/snippet}
-{#if replaced}{@render ghostOf(replaced.tile, replaced.spot, false)}{/if}
-{#if dragged}{@render ghostOf(tile, seen, target !== null)}{/if}
+{#if replaced}{@render ghostOf(replaced.tile, replaced.spot, false, tile.square !== null)}{/if}
+{#if dragged}{@render ghostOf(tile, seen, target !== null, target !== null)}{/if}
 
 <style>
 	.draggable {

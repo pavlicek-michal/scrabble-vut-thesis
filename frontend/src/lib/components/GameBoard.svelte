@@ -119,7 +119,7 @@
 						{/if}
 						{@render empty?.(row, col)}
 						{#if held && pointed === square}
-							<div class="held"><Tile {...held} kind="rack" /></div>
+							<div class="held"><Tile {...held} kind="try" /></div>
 						{/if}
 					{/if}
 					{#if badge?.row === row && badge.col === col}
