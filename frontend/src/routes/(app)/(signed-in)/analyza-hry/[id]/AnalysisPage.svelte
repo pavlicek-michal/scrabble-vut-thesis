@@ -28,7 +28,7 @@
 	import { count, describeMove, moveName, playerName, points } from '#lib/text.ts';
 	import { showToast } from '#lib/toasts.svelte.ts';
 	import type { Candidate, Game, SavedAnalysis } from '#lib/types.ts';
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 
 	let { game, saved }: { game: Game; saved: SavedAnalysis[] } = $props();
@@ -205,11 +205,12 @@
 		chosen = null;
 	}
 
-	/** On a phone the list is far below the board. */
-	function open(move: number, shown: Candidate | null = null) {
+	/** On a phone the list is far below the board. Safari gives up a smooth scroll when the page changes. */
+	async function open(move: number, shown: Candidate | null = null) {
 		go(move);
 		chosen = shown;
-		scrollTo({ top: 0, behavior: 'smooth' });
+		await tick();
+		scrollTo({ top: 0, behavior: 'instant' });
 	}
 
 	// the quick analysis of the whole game, one position after another

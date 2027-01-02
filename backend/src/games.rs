@@ -205,9 +205,9 @@ pub struct Words {
 }
 
 /// Which of the words aren't in the dictionary, so that players know before they play them.
+/// The page about the dictionary asks too, also for visitors without an account.
 pub async fn unknown_words(
     State(app): State<AppState>,
-    _: User,
     Json(Words { mut words }): Json<Words>,
 ) -> Result<Json<Vec<String>>, ApiError> {
     // seven tiles make at most eight words

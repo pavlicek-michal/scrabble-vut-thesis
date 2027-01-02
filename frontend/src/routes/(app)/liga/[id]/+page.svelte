@@ -250,7 +250,7 @@
 		text-decoration: none;
 	}
 	a.match:hover {
-		background-color: color-mix(in oklab, var(--surface), var(--tile) 8%);
+		background-color: var(--soft);
 	}
 	.who {
 		display: grid;

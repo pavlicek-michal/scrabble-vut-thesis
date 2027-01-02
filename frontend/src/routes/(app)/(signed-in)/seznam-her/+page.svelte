@@ -90,7 +90,7 @@
 		text-decoration: none;
 	}
 	li a:hover {
-		background-color: color-mix(in oklab, var(--surface), var(--tile) 8%);
+		background-color: var(--soft);
 	}
 	.line {
 		padding-inline: 4px;

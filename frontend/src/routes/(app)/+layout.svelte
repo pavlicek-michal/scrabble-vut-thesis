@@ -58,6 +58,7 @@
 		{#if user?.email}
 			<a href="/seznam-her" aria-current={current('/seznam-her')}>Moje hry</a>
 		{/if}
+		<a href="/slovnik" aria-current={current('/slovnik')}>Slovník</a>
 	</nav>
 	<div class="account">
 		{#if user?.email}
@@ -168,6 +169,15 @@
 		}
 		.logo {
 			margin-left: 0;
+		}
+		/* the header has no room for it */
+		.offline {
+			position: fixed;
+			bottom: calc(12px + env(safe-area-inset-bottom));
+			left: 50%;
+			z-index: 5;
+			translate: -50%;
+			box-shadow: 0 2px 10px rgb(0 0 0 / 0.3);
 		}
 		.nickname span {
 			position: absolute;

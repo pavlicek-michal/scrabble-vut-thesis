@@ -1227,7 +1227,7 @@ for (const width of [320, 375]) {
 		await page.waitForURL('/pozvanka/*');
 		await check();
 		const link = page.url();
-		for (const path of ['/', '/nastaveni', '/seznam-her']) {
+		for (const path of ['/', '/nastaveni', '/seznam-her', '/slovnik']) {
 			await page.goto(path);
 			await check();
 		}
@@ -1522,6 +1522,17 @@ test('without the server the app remembers who is playing', async ({ browser }) 
 	await expect(first.getByRole('heading', { name: 'Moje hry' })).toBeVisible({ timeout: 15_000 });
 });
 
+test('the message about a lost server fits on a small phone', async ({ browser }) => {
+	const { page } = await signUp(browser, { ...PHONE, viewport: { width: 320, height: 616 } });
+	await page.goto('/', { waitUntil: 'networkidle' });
+	await page.route('**/api/**', (route) => route.abort());
+	await page.reload();
+	await expect(page.getByText('Nepřipojeno k serveru')).toBeInViewport({ ratio: 1 });
+	await expect(page.getByTitle('Nastavení')).toBeInViewport({ ratio: 1 });
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+	await page.screenshot({ path: '../target/offline.png' });
+});
+
 test('a game of somebody who got signed out leads to signing in', async ({ browser }) => {
 	const [first] = await friends(browser);
 	const path = new URL(first.url()).pathname;
@@ -1613,6 +1624,66 @@ for (const [device, options] of [
 		);
 	});
 }
+
+for (const [device, options] of [
+	['a computer', {}],
+	['a phone', PHONE]
+] as const) {
+	test(`the dictionary is explained on ${device}`, async ({ browser }) => {
+		// also without an account
+		const page = await (await browser.newContext(options)).newPage();
+		await page.goto('/');
+		await page.getByRole('link', { name: 'Slovník' }).click();
+		const word = page.getByLabel('Platí tohle slovo?');
+		const answer = page.locator('.answer');
+		await word.fill('psem');
+		await expect(answer).toHaveText(/PSEM\s+platí/);
+		await word.fill('Praha');
+		await expect(answer).toHaveText(/PRAHA\s+ve slovníku není/);
+		await word.fill('');
+		await expect(answer).toHaveText('');
+
+		const unknown = async (words: string[]) => {
+			const response = await page.request.post('/api/words', { data: { words } });
+			return (await response.json()) as string[];
+		};
+		const kinds = page.locator('.kinds details');
+		await expect(kinds).toHaveCount(10);
+		for (const kind of await kinds.all()) {
+			await kind.locator('summary').click();
+			const examples = (await kind.locator('i').innerText()).split(', ');
+			expect(await unknown(examples)).toEqual([]);
+			const no = kind.locator('.no p');
+			if (!(await no.count())) continue;
+			// "Obecná čeština: kterej, mýho."
+			const wrong = (await no.innerText()).split(': ').at(-1)!.split('.')[0]!.split(', ');
+			expect(await unknown(wrong)).toEqual(wrong);
+		}
+		await kinds.first().locator('summary').click();
+		await word.fill('nejhezčí');
+		await expect(answer).toContainText('platí');
+		await page.screenshot({ path: `../target/slovnik-${device}.png`, fullPage: true });
+		const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+		expect(wide).toBeLessThanOrEqual(0);
+	});
+}
+
+test('a game under the mouse does not melt into the page @chromium', async ({ browser }) => {
+	const { page } = await signUp(browser);
+	await startComputerGame(page, 'Nejlehčí');
+	const color = (locator: Locator) =>
+		locator.evaluate((element) => getComputedStyle(element).backgroundColor);
+	for (const colorScheme of ['light', 'dark'] as const) {
+		await page.emulateMedia({ colorScheme });
+		await page.goto('/');
+		const game = page.locator('.running a').first();
+		const still = await color(game);
+		await game.hover();
+		expect(await color(game)).not.toBe(still);
+		expect(await color(game)).not.toBe(await color(page.locator('body')));
+		await page.screenshot({ path: `../target/hover-${colorScheme}.png` });
+	}
+});
 
 test('everybody plays everybody in a league', async ({ browser }) => {
 	const { page, nickname } = await signUp(browser);

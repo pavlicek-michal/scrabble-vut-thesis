@@ -240,7 +240,7 @@
 		text-decoration: none;
 	}
 	.running a:hover {
-		background-color: color-mix(in oklab, var(--surface), var(--tile) 8%);
+		background-color: var(--soft);
 	}
 	.who {
 		display: grid;
@@ -288,7 +288,7 @@
 		text-decoration: none;
 	}
 	.league:hover {
-		background-color: color-mix(in oklab, var(--surface), var(--tile) 8%);
+		background-color: var(--soft);
 	}
 	.league > span {
 		color: var(--link);
