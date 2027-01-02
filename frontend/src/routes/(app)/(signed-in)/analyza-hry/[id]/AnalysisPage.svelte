@@ -18,6 +18,7 @@
 		pointsOf,
 		review,
 		scores,
+		usesAll,
 		type Review
 	} from '#lib/game/review.ts';
 	import { rematch, rematchLabel } from '#lib/game/rematch.ts';
@@ -72,6 +73,27 @@
 	const reviews = $derived(
 		game.moves.map((_, index) => review(thorough.get(index) ?? quick.get(index) ?? []))
 	);
+	/** The best bingo of every position, if there was any. */
+	const bingos = $derived(
+		game.moves.map((move, index) =>
+			move.type === 'resign'
+				? undefined
+				: (thorough.get(index)?.find(usesAll) ?? quick.get(index)?.find(usesAll))
+		)
+	);
+	/** Those that the player didn't see. */
+	const missed = $derived(
+		game.moves.flatMap((move, index) => {
+			const bingo = bingos[index];
+			return move.mine && bingo && !usesAll(move) ? [{ index, move, bingo }] : [];
+		})
+	);
+	/** The missed bingo of the shown position, unless it is offered as the best move. */
+	const overlooked = $derived.by(() => {
+		const bingo = bingos[position];
+		if (!bingo || !next || usesAll(next) || (current && isSame(current.best, bingo))) return null;
+		return bingo;
+	});
 	const simulated = $derived(candidates?.[0]?.method === 'simulation');
 	const current = $derived(next && candidates ? review(candidates) : null);
 	const ready = $derived(quick.size >= total);
@@ -98,10 +120,15 @@
 		);
 		const average = (values: number[]) =>
 			values.length ? number(values.reduce((a, b) => a + b, 0) / values.length) : '–';
+		const used = game.moves.filter((move) => move.mine === mine && usesAll(move)).length;
+		const possible = game.moves.filter(
+			(move, i) => move.mine === mine && (usesAll(move) || bingos[i])
+		).length;
 		return {
 			best: `${judged.filter((review) => grade(review) === 'best').length} z ${judged.length}`,
 			points: average(plays),
-			top: plays.length ? String(Math.max(...plays)) : '–'
+			top: plays.length ? String(Math.max(...plays)) : '–',
+			bingos: possible ? `${used} z ${possible}` : '–'
 		};
 	}
 	const statisticRows = $derived.by(() => {
@@ -110,7 +137,8 @@
 			[
 				['best', 'nejlepších tahů'],
 				['points', 'bodů za slovo'],
-				['top', 'nejvíc za slovo']
+				['top', 'nejvíc za slovo'],
+				['bingos', 'zahraných bing']
 			] as const
 		).map(([key, name]) => ({ name, mine: mine[key], theirs: theirs[key] }));
 	});
@@ -178,8 +206,9 @@
 	}
 
 	/** On a phone the list is far below the board. */
-	function open(move: number) {
+	function open(move: number, shown: Candidate | null = null) {
 		go(move);
+		chosen = shown;
 		scrollTo({ top: 0, behavior: 'smooth' });
 	}
 
@@ -218,7 +247,7 @@
 				const found = await api.analyse(game.id, at, true, controller.signal);
 				thorough.set(at, found);
 				// the same move stays on the board
-				if (chosen) chosen = found.find((move) => isSame(move, chosen!)) ?? null;
+				if (chosen) chosen = found.find((move) => isSame(move, chosen!)) ?? chosen;
 			} catch {
 				// the quick one is still there
 			} finally {
@@ -343,7 +372,7 @@
 				{position}
 				names={[playerName(game.me), playerName(game.opponent)]}
 				describe={(move) => describeMove(game.moves[move]!)}
-				onselect={open}
+				onselect={(move) => open(move)}
 			/>
 		</section>
 
@@ -362,6 +391,16 @@
 					chosen === null,
 					() => (chosen = null)
 				)}
+				{#if overlooked}
+					{const bingo = $derived(overlooked)}
+					{@render option(
+						'bingo',
+						moveName(bingo),
+						pointsOf(bingo),
+						chosen !== null && isSame(chosen, bingo),
+						() => (chosen = bingo)
+					)}
+				{/if}
 				{#if current && grade(current) !== 'best'}
 					{const { best } = $derived(current)}
 					{@render option('nejlepší', moveName(best), pointsOf(best), chosen === best, () => {
@@ -410,6 +449,7 @@
 													{coordinates(move)}
 												{/if}
 											</small>
+											{#if usesAll(move)}<small class="bingo">bingo</small>{/if}
 										</td>
 										<td class="number">{pointsOf(move)}</td>
 										<td class="leave">{move.leave.replaceAll('*', '★')}</td>
@@ -432,6 +472,30 @@
 					</tbody>
 				</table>
 			</section>
+
+			{#if ready && missed.length}
+				<section class="moments missed">
+					<div class="heading">
+						<h2>Přehlédnutá binga</h2>
+						<b>{missed.length}</b>
+					</div>
+					<div class="panel rows">
+						{#each missed as { index, move, bingo } (index)}
+							<button class="moment" onclick={() => open(index, bingo)}>
+								<span class="order">{index + 1}.</span>
+								<span class="change">
+									{moveName(bingo)}
+									{#if bingo.type === 'play'}<small>{coordinates(bingo)}</small>{/if}
+									<small class="effect">
+										zahráno {moveName(move)}{move.type === 'play' ? `, ${points(move.points)}` : ''}
+									</small>
+								</span>
+								<span class="loss">{points(pointsOf(bingo))}</span>
+							</button>
+						{/each}
+					</div>
+				</section>
+			{/if}
 
 			<section class="moments">
 				<h2>Kde šlo získat víc</h2>
@@ -479,6 +543,9 @@
 						<span class="order">{index + 1}.</span>
 						<span class="what">
 							{moveName(move)}
+							{#if usesAll(move) || bingos[index]}
+								<small class="bingo">{usesAll(move) ? 'bingo' : 'šlo bingo'}</small>
+							{/if}
 						</span>
 						<span class="number">{move.type === 'play' ? move.points : ''}</span>
 						<span class={['loss', reviewed && grade(reviewed)]}>
@@ -670,6 +737,18 @@
 	.leave,
 	small {
 		color: var(--ink-soft);
+	}
+	/* all the letters of the rack at once */
+	.bingo {
+		padding: 0 0.4em;
+		border: 1px solid var(--line);
+		border-radius: 4px;
+		font: 0.8rem/1.4 var(--body);
+		white-space: nowrap;
+	}
+	.what .bingo {
+		display: block;
+		width: fit-content;
 	}
 	.table-word {
 		padding: 0;

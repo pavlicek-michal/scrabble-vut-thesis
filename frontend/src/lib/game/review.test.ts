@@ -8,6 +8,7 @@ import {
 	grade,
 	review,
 	scores,
+	usesAll,
 	type Review
 } from './review.ts';
 
@@ -127,4 +128,11 @@ it('counts the score after every move', () => {
 		[7, 25]
 	]);
 	expect(scores([], [0, 0])).toEqual([[0, 0]]);
+});
+
+it('knows when all the letters of the rack were used', () => {
+	const tiles = (count: number) => Array.from({ length: count }, () => ({}));
+	expect(usesAll(candidate(70, 70, { tiles: tiles(7) } as Partial<Candidate>))).toBe(true);
+	expect(usesAll(candidate(70, 70, { tiles: tiles(6) } as Partial<Candidate>))).toBe(false);
+	expect(usesAll({ type: 'pass' } as Move)).toBe(false);
 });

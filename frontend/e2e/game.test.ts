@@ -1493,10 +1493,8 @@ test('a prepared word does not hide the move of the opponent', async ({ browser 
 	await expect(first.locator('.opponent .note')).toHaveText('');
 	await expect(second.locator('.opponent .note')).toHaveText('na tahu'); // no dots for people
 	await square(second, 0, 0).click();
-	await drag(second, rackTiles(second).first(), square(second, 0, 0));
-	if (await second.getByRole('dialog').isVisible()) {
-		await second.getByRole('dialog').getByRole('button', { name: 'A', exact: true }).click();
-	}
+	// a joker would ask for its letter
+	await drag(second, rackTiles(second).filter({ hasNotText: '*' }).first(), square(second, 0, 0));
 	await expect(rackTiles(second)).toHaveCount(6);
 	await pass(first);
 	const status = second.locator('.status');
@@ -1569,6 +1567,52 @@ test('a finished analysis is ready at the next visit', async ({ browser }) => {
 	await page.waitForTimeout(500);
 	expect(asked).toBe(0);
 });
+
+for (const [device, options] of [
+	['a computer', undefined],
+	['a phone', PHONE]
+] as const) {
+	test(`the analysis on ${device} shows the missed bingo`, async ({ browser }) => {
+		const { page } = await signUp(browser, options);
+		await dealUntil(page, hasWord);
+		await pass(page);
+		await expect(history(page)).toHaveCount(2);
+		const id = gameId(page);
+		await page.request.post(`/api/games/${id}/moves`, { data: { type: 'resign' } });
+		// such letters are rare, so one of the found words pretends to be long
+		const word = 'NEJLEPŠ';
+		await page.route('**/analysis', async (route) => {
+			const response = await route.fetch();
+			const body = await response.json();
+			const isFirst =
+				route.request().method() === 'POST' && route.request().postDataJSON().moves === 0;
+			if (isFirst) {
+				const play = body.find((move: { type: string }) => move.type === 'play');
+				const tiles = [...word].map((letter, i) => ({ row: 7, col: 4 + i, letter, joker: false }));
+				Object.assign(play, { word, row: 7, col: 4, direction: 'horizontal', tiles, leave: '' });
+			}
+			await route.fulfill({ response, json: body });
+		});
+		await page.goto(`/analyza-hry/${id}`);
+		await expect(page.locator('.statistics')).toContainText('0 z 1', { timeout: 40_000 });
+		await expect(page.locator('.loading')).toHaveCount(0, { timeout: 40_000 });
+		await page.locator('summary').click();
+		await expect(page.locator('.move').first().locator('.bingo')).toHaveText('šlo bingo');
+		await page.screenshot({ path: `../target/bingo-list-${device}.png`, fullPage: true });
+		await expect(page.locator('.missed .heading')).toHaveText(/Přehlédnutá binga\s*1/);
+		await expect(page.locator('.missed .moment')).toContainText(`${word} 8E`);
+		await page.locator('.missed .moment').click();
+		// it is on the board right away
+		await expect(square(page, 7, 4)).toContainText('N');
+		await expect(square(page, 7, 10)).toContainText('Š');
+		await expect(page.locator('.table .bingo').first()).toHaveText('bingo');
+		await page.waitForTimeout(700);
+		await page.screenshot({ path: `../target/bingo-${device}.png`, fullPage: true });
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+			page.viewportSize()!.width
+		);
+	});
+}
 
 test('everybody plays everybody in a league', async ({ browser }) => {
 	const { page, nickname } = await signUp(browser);

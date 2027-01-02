@@ -1,5 +1,6 @@
 import { points } from '../text.ts';
 import type { Candidate, Game, Move } from '../types.ts';
+import { RACK_SIZE } from './rules.ts';
 
 /** How much worse the played move was than the best one. */
 export type Review = {
@@ -55,6 +56,10 @@ export function byHarm(a: Review, b: Review): number {
 
 export const pointsOf = (candidate: Candidate) =>
 	candidate.type === 'play' ? candidate.points : 0;
+
+/** A bingo: all the letters of the rack at once, which brings the bonus. */
+export const usesAll = (move: Move | Candidate) =>
+	move.type === 'play' && move.tiles.length === RACK_SIZE;
 
 export const percent = (chance: number) => `${Math.round(100 * chance)}\u00a0%`;
 
