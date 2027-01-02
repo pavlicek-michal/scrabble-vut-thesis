@@ -1556,6 +1556,18 @@ test('a finished analysis is ready at the next visit', async ({ browser }) => {
 	await page.goto(`/analyza-hry/${id}`);
 	await expect(page.locator('.statistics')).not.toContainText('…', { timeout: 40_000 });
 	expect(lost).toBeGreaterThan(2);
+
+	// the next visit computes and asks for nothing
+	await expect(page.locator('.loading')).toHaveCount(0, { timeout: 40_000 });
+	let asked = 0;
+	page.on('request', (request) => {
+		if (request.method() === 'POST' && request.url().endsWith('/analysis')) asked++;
+	});
+	await page.reload();
+	await expect(page.locator('.statistics')).not.toContainText('…');
+	await expect(page.locator('.loading')).toHaveCount(0);
+	await page.waitForTimeout(500);
+	expect(asked).toBe(0);
 });
 
 test('everybody plays everybody in a league', async ({ browser }) => {

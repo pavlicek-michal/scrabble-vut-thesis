@@ -26,11 +26,11 @@
 	import { boardAfter, coordinates } from '#lib/game/rules.ts';
 	import { count, describeMove, moveName, playerName, points } from '#lib/text.ts';
 	import { showToast } from '#lib/toasts.svelte.ts';
-	import type { Candidate, Game } from '#lib/types.ts';
+	import type { Candidate, Game, SavedAnalysis } from '#lib/types.ts';
 	import { onMount, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 
-	let { game }: { game: Game } = $props();
+	let { game, saved }: { game: Game; saved: SavedAnalysis[] } = $props();
 
 	const CHECKED = 8;
 	/** The player has stopped at a move after this many milliseconds. */
@@ -43,8 +43,13 @@
 	/** The position on the board is being analysed thoroughly. */
 	let refining = $state(false);
 	/** Best moves by the position. */
-	const quick = new SvelteMap<number, Candidate[]>();
-	const thorough = new SvelteMap<number, Candidate[]>();
+	const quick = new SvelteMap(known(false));
+	const thorough = new SvelteMap(known(true));
+	/** What was found at an earlier visit. */
+	function known(deep: boolean) {
+		const found = untrack(() => saved).filter((analysis) => analysis.deep === deep);
+		return found.map(({ position, candidates }) => [position, candidates] as const);
+	}
 	/** A move chosen in the table; otherwise the played one is shown. */
 	let chosen = $state.raw<Candidate | null>(null);
 
@@ -64,7 +69,7 @@
 	const startedByMe = $derived(game.moves[0]?.mine ?? true);
 	const myTurn = $derived(next?.mine ?? (position % 2 === 0) === startedByMe);
 
-	const reviews: (Review | null)[] = $derived(
+	const reviews = $derived(
 		game.moves.map((_, index) => review(thorough.get(index) ?? quick.get(index) ?? []))
 	);
 	const simulated = $derived(candidates?.[0]?.method === 'simulation');
@@ -72,16 +77,15 @@
 	const ready = $derived(quick.size >= total);
 
 	/** The biggest mistakes of the player, the most harmful first. */
-	const losses = $derived(
+	const mistakes = (reviews: (Review | null)[]) =>
 		reviews
 			.flatMap((review, index) =>
 				review && game.moves[index]!.mine && ['weak', 'bad'].includes(grade(review))
 					? [{ index, review }]
 					: []
 			)
-			.toSorted((a, b) => byHarm(a.review, b.review))
-	);
-	const moments = $derived(losses.slice(0, 4));
+			.toSorted((a, b) => byHarm(a.review, b.review));
+	const moments = $derived(mistakes(reviews).slice(0, 4));
 	/** The quick analysis is sometimes wrong, so the moves that look worst are checked thoroughly. */
 	let checking = $state(false);
 
@@ -188,8 +192,9 @@
 				if (!quick.has(i)) quick.set(i, await analyse(i, false, controller.signal));
 			}
 			checking = true;
-			const suspicious = losses.slice(0, CHECKED).map(({ index }) => index);
-			for (const i of suspicious) {
+			// only by the quick one, so that the next visit has nothing new to check
+			const suspicious = mistakes(game.moves.map((_, i) => review(quick.get(i) ?? [])));
+			for (const { index: i } of suspicious.slice(0, CHECKED)) {
 				const exact = ['exact', 'search'].includes(quick.get(i)?.[0]?.method ?? '');
 				if (exact || thorough.has(i)) continue;
 				thorough.set(i, await analyse(i, true, controller.signal));

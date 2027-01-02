@@ -111,6 +111,9 @@ export type Action =
 	| { type: 'pass' }
 	| { type: 'resign' };
 
+/** The best moves in a position, found at an earlier visit. */
+export type SavedAnalysis = { position: number; deep: boolean; candidates: Candidate[] };
+
 /** A move suggested by the analysis. */
 export type Candidate = (
 	| ({ type: 'play' } & Play)

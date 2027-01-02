@@ -131,7 +131,10 @@ fn router(state: AppState) -> Router {
         .route("/leagues/{id}/join", post(leagues::join))
         .route("/leagues/{id}/leave", post(leagues::leave))
         .route("/games/{id}/claim", post(games::claim))
-        .route("/games/{id}/analysis", post(games::analyse))
+        .route(
+            "/games/{id}/analysis",
+            get(games::saved_analyses).post(games::analyse),
+        )
         .route("/games/{id}/live", get(games::live))
         .route("/words", post(games::unknown_words))
         .route("/ticket", post(tickets::issue))

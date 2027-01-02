@@ -578,6 +578,25 @@ enum Method {
     Search,
 }
 
+/// All that is already known about a finished game, so that the next visit doesn't ask for every
+/// position alone.
+pub async fn saved_analyses(
+    State(app): State<AppState>,
+    user: User,
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, ApiError> {
+    let (GameRecord { game, .. }, _) = find(&app, &user, &id)?;
+    if game.end.is_none() {
+        return Err(ApiError::Conflict("game_running"));
+    }
+    let analyses = app.db.analyses(&id)?;
+    let items = analyses.into_iter().map(|(position, deep, candidates)| {
+        format!(r#"{{"position":{position},"deep":{deep},"candidates":{candidates}}}"#)
+    });
+    let json = format!("[{}]", items.collect::<Vec<_>>().join(","));
+    Ok(([(CONTENT_TYPE, "application/json")], json))
+}
+
 /// The best moves in a position of a finished game. They are saved: the next visit, also of the
 /// other player, gets them at once.
 pub async fn analyse(
@@ -614,7 +633,9 @@ pub async fn analyse(
     });
     let played = played_choice(&game, request.moves);
     let board = game.board_after(request.moves);
-    let found = search(&app, move |engine| {
+    let db = app.db.clone();
+    // saved right there, also for somebody who left in the meantime
+    let json = search(&app, move |engine| {
         let found = engine.find(&position, strategy, effort, played.as_ref());
         let candidates = found.into_iter().enumerate().filter_map(|(index, found)| {
             let played = played.as_ref().is_some_and(|p| p.is_same(&found.choice));
@@ -622,12 +643,12 @@ pub async fn analyse(
                 .then(|| candidate(engine, &board, found, played))
                 .flatten()
         });
-        candidates.collect::<Vec<_>>()
+        let json = serde_json::to_string(&candidates.collect::<Vec<_>>())
+            .map_err(|error| ApiError::Internal(error.into()))?;
+        db.save_analysis(&id, request.moves, request.deep, &json)?;
+        Ok::<_, ApiError>(json)
     })
-    .await?;
-    let json = serde_json::to_string(&found).map_err(|error| ApiError::Internal(error.into()))?;
-    app.db
-        .save_analysis(&id, request.moves, request.deep, &json)?;
+    .await??;
     Ok(as_json(json))
 }
 

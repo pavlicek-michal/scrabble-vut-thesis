@@ -6,5 +6,5 @@
 </script>
 
 {#key data.game.id}
-	<AnalysisPage game={data.game} />
+	<AnalysisPage game={data.game} saved={data.saved} />
 {/key}

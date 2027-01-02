@@ -7,6 +7,7 @@ import type {
 	Invitation,
 	League,
 	MailSettings,
+	SavedAnalysis,
 	User
 } from './types.ts';
 
@@ -175,6 +176,9 @@ export const api = {
 	createLeague: (name: string) => post<League>('/leagues', { name }),
 	joinLeague: (id: string) => post<League>(`/leagues/${encodeURIComponent(id)}/join`, {}),
 	leaveLeague: (id: string) => post<void>(`/leagues/${encodeURIComponent(id)}/leave`, {}),
+	/** What is already known about a finished game. */
+	savedAnalyses: (id: string, fetcher: Fetch) =>
+		request<SavedAnalysis[]>(`/games/${id}/analysis`, {}, fetcher),
 	analyse: (id: string, moves: number, deep: boolean, signal: AbortSignal) =>
 		post<Candidate[]>(`/games/${id}/analysis`, { moves, deep }, signal)
 };

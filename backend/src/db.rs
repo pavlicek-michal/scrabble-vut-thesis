@@ -788,6 +788,18 @@ impl Db {
             .optional()
     }
 
+    /// Everything saved about a game: the position, whether it is the thorough analysis, and JSON.
+    pub fn analyses(&self, game_id: &str) -> Result<Vec<(usize, bool, String)>> {
+        self.lock()
+            .prepare(
+                "SELECT position, deep, moves FROM analyses WHERE game_id = ? AND version = ?",
+            )?
+            .query_map(params![game_id, VERSION], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })?
+            .collect()
+    }
+
     pub fn save_analysis(
         &self,
         game_id: &str,
@@ -1194,9 +1206,11 @@ mod tests {
         db.save_analysis("g", 3, false, "[1]").unwrap();
         assert_eq!(db.analysis("g", 3, true).unwrap(), None);
         assert_eq!(db.analysis("g", 3, false).unwrap().unwrap(), "[1]");
+        assert_eq!(db.analyses("g").unwrap(), [(3, false, "[1]".into())]);
         let age = "UPDATE analyses SET version = version - 1";
         db.lock().execute(age, []).unwrap();
         assert_eq!(db.analysis("g", 3, false).unwrap(), None);
+        assert_eq!(db.analyses("g").unwrap(), []);
         db.save_analysis("g", 3, false, "[2]").unwrap();
         assert_eq!(db.analysis("g", 3, false).unwrap().unwrap(), "[2]");
     }
