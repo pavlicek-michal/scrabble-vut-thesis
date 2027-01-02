@@ -578,6 +578,22 @@ test('an unknown word is refused and the tiles stay', async ({ browser }) => {
 	await expect(page.getByRole('button', { name: 'Zahrát' })).toBeDisabled();
 	await expect(laid(page)).toHaveCount(4);
 	await expect(history(page)).toHaveCount(0);
+
+	// under the mouse the tile stays in the red frame
+	const last = square(page, 7, 8);
+	await last.hover();
+	await expect(last.locator('[data-tile]')).toHaveCSS('translate', 'none');
+	await page.screenshot({ path: test.info().outputPath('hover.png') });
+	// in the hand nothing is said about the word, back on its square it is wrong again
+	const box = (await last.boundingBox())!;
+	await page.mouse.down();
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height * 3, { steps: 5 });
+	await expect(page.locator('.square.wrong, .badge')).toHaveCount(0);
+	await expect(page.getByText('ve slovníku')).toHaveCount(0);
+	await page.screenshot({ path: test.info().outputPath('held.png') });
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
+	await page.mouse.up();
+	await expect(page.locator('.square.wrong')).toHaveCount(4);
 });
 
 /** Pretends that the app was in the background for a while. */

@@ -119,6 +119,7 @@
 		const { clientX: x, clientY: y } = event;
 		dragged ||= Math.hypot(x - start.x, y - start.y) >= MIN_DRAG;
 		if (!dragged) return;
+		session.lifted = tile.square !== null;
 		pointer = { clientX: x, clientY: y };
 		if (Math.hypot(x - held.x, y - held.y) > STILL) held = { x, y, since: event.timeStamp };
 		session.hoveredSquare = squareAt(event);
@@ -165,6 +166,7 @@
 		pointer = null;
 		target = replaced = null;
 		session.hoveredSquare = null;
+		session.lifted = false;
 		session.sorting = null;
 	}
 
@@ -273,6 +275,11 @@
 	@media (hover: hover) {
 		.draggable:hover {
 			translate: 0 -8%;
+		}
+		/* it stays in the frame around its word */
+		:global([data-square]) > .draggable:hover {
+			translate: none;
+			filter: brightness(1.2);
 		}
 	}
 	/* picked up from the rack */

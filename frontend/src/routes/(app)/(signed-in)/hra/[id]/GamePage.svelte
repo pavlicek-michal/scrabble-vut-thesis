@@ -269,7 +269,7 @@
 	}
 
 	const wrongWords = $derived(
-		session.wrongWords.length
+		session.wrongWords.length && !session.lifted
 			? new ApiError(422, 'invalid_words', session.wrongWords.map(wordText)).text
 			: null
 	);
@@ -278,6 +278,7 @@
 		const { opponent, moves, result, yourTurn } = session.game;
 		const name = playerName(opponent);
 		if (pastMove) return `${pastMove.mine ? 'Ty' : name}: ${describeMove(pastMove)}.`;
+		if (session.lifted) return '';
 		if (session.error) return session.error;
 		if (result) {
 			return { won: 'Výhra!', lost: 'Prohra.', draw: 'Remíza.' }[result.outcome];
@@ -321,7 +322,7 @@
 
 	const badge = $derived.by(() => {
 		const end = session.laid.toSorted((a, b) => a.row - b.row || a.col - b.col).at(-1);
-		if (!end || !session.attempt) return null;
+		if (!end || !session.attempt || session.lifted) return null;
 		const state = session.wrongWords.length ? 'wrong' : session.confirmed ? 'right' : undefined;
 		return { row: end.row, col: end.col, points: session.attempt.points, state } as const;
 	});
@@ -365,7 +366,9 @@
 					hovered={session.hoveredSquare}
 					cursor={session.canLay && !pastMove ? session.cursor : null}
 					marked={pastMove ? [] : marked}
-					wrong={pastMove ? [] : session.wrongWords.flat().map((tile) => key(tile.row, tile.col))}
+					wrong={pastMove || session.lifted
+						? []
+						: session.wrongWords.flat().map((tile) => key(tile.row, tile.col))}
 					badge={pastMove ? null : badge}
 					held={pastMove ? null : held}
 					onsquare={pastMove ? undefined : onsquare}

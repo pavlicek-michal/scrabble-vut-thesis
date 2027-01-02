@@ -82,6 +82,8 @@ export class GameSession {
 	connected = $state(true);
 	/** Key of the board square under the dragged tile. */
 	hoveredSquare: number | null = $state(null);
+	/** A tile laid before is in the hand now, so what was said about its word doesn't count. */
+	lifted = $state(false);
 	/** A tile dragged above the rack and the place where it would go. */
 	sorting: { id: number; to: number } | null = $state.raw(null);
 	/** Where the next typed or tapped letter goes. */
