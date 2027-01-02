@@ -26,6 +26,8 @@ KINDS = set("NAPCVDRJT")
 OLD_VERBS = {"Vt", "Vq"}
 # archaic, misspelt, dialect, vulgar
 STYLES = re.compile(r"_,[ainv]")
+# spoken with "v" in front: "voženit" is a variant of "oženit"
+SPOKEN_V = re.compile(r"vo.*\(\^GC\*\*o")
 NAMES = re.compile(r"_;[YSEGKRm]")
 VOWEL = re.compile(r"[aáeéěiíoóuúůyý]")
 
@@ -76,12 +78,14 @@ def main():
     known = blex | pspad
     capitals = set()
     found = set()
-    for _, entries in groupby(forms(sys.stdin, capitals), key=lambda entry: entry[0]):
+    for lemma, entries in groupby(forms(sys.stdin, capitals), key=lambda entry: entry[0]):
         groups = {}
+        # PSPad doesn't count here, its "vožení" is from "vozit"
+        others = blex if SPOKEN_V.match(lemma) else known
         for _, tag, form in entries:
             groups.setdefault(group(tag), set()).add(form)
         for members in groups.values():
-            if not known.isdisjoint(members):
+            if not others.isdisjoint(members):
                 found |= members
     # the short ones are mostly abbreviations, and Blex has all it allows
     rest = {w for w in pspad & wiktionary - capitals if len(w) > 5 and LETTERS.fullmatch(w)}

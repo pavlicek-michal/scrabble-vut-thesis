@@ -757,7 +757,7 @@ test('a phone shows the judged move next to the board', async ({ browser }) => {
 	}
 	await page.request.post(`/api/games/${gameId(page)}/moves`, { data: { type: 'resign' } });
 	await page.goto(`/analyza-hry/${gameId(page)}`);
-	const moment = page.locator('.moment').first();
+	const moment = page.locator('.moments:not(.missed) .moment').first();
 	await expect(moment).toBeVisible({ timeout: 40_000 });
 	await expect(moment).toContainText(/výhra \d+ → \d+|nic nezměnilo/);
 	await moment.tap();

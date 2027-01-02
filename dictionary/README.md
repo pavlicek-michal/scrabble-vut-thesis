@@ -19,7 +19,7 @@ xz -dc czech-morfflex-2.1.tsv.xz | python3 build.py
 ```
 
 -   All words of 2 - 5 letters from Blex Klasik are there.
--   MorfFlex adds all standard forms of the words that are in Blex or PSPad. Klasik knows mostly the first case, so "psem" or "domem" used to be missing. Names, abbreviations, interjections and archaic, dialect and vulgar words are not added.
+-   MorfFlex adds all standard forms of the words that are in Blex or PSPad. Klasik knows mostly the first case, so "psem" or "domem" used to be missing. Names, abbreviations, interjections and archaic, dialect and vulgar words are not added. Neither are words spoken with "v" in front ("voženit").
 -   Words that are only in PSPad are left out, because most of them are names and mistakes ("alberto", "krtkou"). Longer ones stay if Wiktionary has them too.
 
 `combine.py` made the dictionary used in the thesis, just from Blex and PSPad. It writes to the same file.
