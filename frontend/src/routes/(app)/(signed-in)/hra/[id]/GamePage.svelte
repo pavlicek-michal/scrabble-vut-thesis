@@ -366,9 +366,7 @@
 					hovered={session.hoveredSquare}
 					cursor={session.canLay && !pastMove ? session.cursor : null}
 					marked={pastMove ? [] : marked}
-					wrong={pastMove || session.lifted
-						? []
-						: session.wrongWords.flat().map((tile) => key(tile.row, tile.col))}
+					wrong={pastMove || session.lifted ? [] : session.wrongWords}
 					badge={pastMove ? null : badge}
 					held={pastMove ? null : held}
 					onsquare={pastMove ? undefined : onsquare}

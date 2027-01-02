@@ -34,6 +34,8 @@ async function register(page: Page, nickname: string) {
 	await expect(account(page)).toHaveText(nickname);
 }
 
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+
 const account = (page: Page) => page.locator('.nickname');
 const gameId = (page: Page) => page.url().split('/').at(-1)!;
 const state = async (page: Page): Promise<Game> =>
@@ -574,7 +576,7 @@ test('an unknown word is refused and the tiles stay', async ({ browser }) => {
 	for (let i = 0; i < 4; i++) await drag(page, consonants.first(), square(page, 7, 5 + i));
 	// it is known without trying to play it
 	await expect(page.getByRole('status').getByText('ve slovníku')).toBeVisible();
-	await expect(page.locator('.square.wrong')).toHaveCount(4);
+	await expect(page.locator('.board .frame')).toHaveCount(1);
 	await expect(page.getByRole('button', { name: 'Zahrát' })).toBeDisabled();
 	await expect(laid(page)).toHaveCount(4);
 	await expect(history(page)).toHaveCount(0);
@@ -588,13 +590,61 @@ test('an unknown word is refused and the tiles stay', async ({ browser }) => {
 	const box = (await last.boundingBox())!;
 	await page.mouse.down();
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height * 3, { steps: 5 });
-	await expect(page.locator('.square.wrong, .badge')).toHaveCount(0);
+	await expect(page.locator('.board .frame, .badge')).toHaveCount(0);
 	await expect(page.getByText('ve slovníku')).toHaveCount(0);
 	await page.screenshot({ path: test.info().outputPath('held.png') });
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
 	await page.mouse.up();
-	await expect(page.locator('.square.wrong')).toHaveCount(4);
+	await expect(page.locator('.board .frame')).toHaveCount(1);
 });
+
+for (const [name, options] of [
+	['a computer', {}],
+	['a phone', PHONE]
+] as const) {
+	test(`every wrong word has its own frame on ${name}`, async ({ browser }) => {
+		const { page } = await signUp(browser, options);
+		await dealUntil(page, hasWord);
+		const tile = (letter: string) => rackTiles(page).filter({ hasText: letter }).first();
+		await square(page, 7, 7).click();
+		for (const letter of 'ANO') await tile(letter).click();
+		await playAno(page);
+		await expect.poll(async () => (await state(page)).yourTurn).toBe(true);
+
+		let words: string[] = [];
+		await page.route('**/api/words', async (route) => {
+			words = route.request().postDataJSON().words;
+			await route.fulfill({ json: words });
+		});
+		const taken = new Set(
+			(await state(page)).moves.flatMap((move) =>
+				move.type === 'play' ? move.tiles.map(({ row, col }) => row * 15 + col) : []
+			)
+		);
+		// two letters next to each other, the first one under a played letter
+		const start = [...taken]
+			.map((key) => key + 15)
+			.find((key) => key < 225 && key % 15 < 14 && !taken.has(key) && !taken.has(key + 1))!;
+		const letters = rackTiles(page).filter({ hasNotText: '*' });
+		await page.locator(`[data-square="${start}"]`).click();
+		for (let i = 0; i < 2; i++) await letters.first().click();
+		const frames = page.locator('.board .frame');
+		await expect.poll(() => words.length).toBeGreaterThan(1);
+		await expect(frames).toHaveCount(words.length);
+		// each goes exactly around the letters of its word
+		const size = (await page.locator(`[data-square="${start}"]`).boundingBox())!.width;
+		const boxes = await frames.evaluateAll((all) =>
+			all.map((frame) => {
+				const { width, height } = frame.getBoundingClientRect();
+				return [Math.max(width, height), Math.min(width, height)] as const;
+			})
+		);
+		const lengths = boxes.map(([long]) => Math.floor(long / size)).sort();
+		expect(lengths).toEqual(words.map((word) => word.length).sort());
+		for (const [, short] of boxes) expect(short / size).toBeLessThan(1.3);
+		await page.screenshot({ path: test.info().outputPath('frames.png') });
+	});
+}
 
 /** Pretends that the app was in the background for a while. */
 async function wake(page: Page) {
@@ -743,8 +793,6 @@ test('a joker asks for its letter', async ({ browser }) => {
 	await expect(square(page, 7, 8)).toContainText('Ž');
 	await expect(dialog).toBeHidden();
 });
-
-const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
 /** Drags by a finger. The tile is held above it. */
 async function touchDrag(page: Page, from: Locator, to: Locator, holdFor = 0) {
@@ -1577,7 +1625,8 @@ test('everybody plays everybody in a league', async ({ browser }) => {
 
 test('tiles on the rack are pushed only to the nearest gap', async ({ browser }) => {
 	const { page } = await signUp(browser);
-	await startComputerGame(page, 'Střední');
+	// a joker would ask for its letter
+	await dealUntil(page, (rack) => !rack.includes('*'));
 	const slot = (index: number) => page.locator('[data-slot]').nth(index);
 	const ids = async () => {
 		const slots = await page.locator('[data-slot]').all();
@@ -1590,8 +1639,7 @@ test('tiles on the rack are pushed only to the nearest gap', async ({ browser })
 	};
 	const before = await ids();
 	await drag(page, slot(3), square(page, 7, 7));
-	await expect(rackTiles(page).or(page.getByRole('dialog'))).not.toHaveCount(7);
-	test.skip((await page.getByRole('dialog').count()) > 0, 'it was a joker');
+	await expect(rackTiles(page)).toHaveCount(6);
 	await drag(page, slot(6), slot(2));
 	await expect(slot(6).locator('[data-rack-tile]')).toHaveCount(0);
 	const [a, b, c, , e, f, g] = before;

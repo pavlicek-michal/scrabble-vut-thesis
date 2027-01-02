@@ -23,8 +23,8 @@
 		cursor?: Cursor | null;
 		/** Keys of squares to point out. */
 		marked?: number[];
-		/** Keys of squares with words that don't exist. */
-		wrong?: number[];
+		/** Words that don't exist, every one gets a frame. */
+		wrong?: PlacedTile[][];
 		/** Points shown at one of the squares, and whether the words exist, if it is known. */
 		badge?: { row: number; col: number; points: number; state?: 'right' | 'wrong' } | null;
 		/** Content of a square without a tile. */
@@ -98,8 +98,7 @@
 						row === 7 && col === 7 ? 'center' : premium,
 						{
 							hovered: hovered === square,
-							marked: marked.includes(square),
-							wrong: wrong.includes(square)
+							marked: marked.includes(square)
 						}
 					]}
 					data-square={square}
@@ -131,6 +130,16 @@
 				</div>
 			{/each}
 		{/each}
+		{#each wrong as word (`${key(word[0]!.row, word[0]!.col)}-${key(word.at(-1)!.row, word.at(-1)!.col)}`)}
+			{const first = $derived(word[0]!)}
+			{const last = $derived(word.at(-1)!)}
+			<!-- lines counted from the end, because a phone has no labels at the start -->
+			<div
+				class="frame"
+				style:grid-row="{first.row - BOARD_SIZE - 1} / {last.row - BOARD_SIZE}"
+				style:grid-column="{first.col - BOARD_SIZE - 1} / {last.col - BOARD_SIZE}"
+			></div>
+		{/each}
 	</div>
 </div>
 
@@ -145,8 +154,10 @@
 		z-index: 5;
 	}
 	.grid {
+		position: relative;
 		display: grid;
 		grid-template-columns: 3cqi repeat(15, minmax(0, 1fr));
+		grid-template-rows: auto repeat(15, auto);
 		gap: 0.4cqi;
 		padding: 0.6cqi 1.6cqi 1.6cqi 0.6cqi;
 		border-radius: 1.4cqi;
@@ -165,6 +176,7 @@
 	@media (max-width: 480px) {
 		.grid {
 			grid-template-columns: repeat(15, minmax(0, 1fr));
+			grid-template-rows: repeat(15, auto);
 			padding: 1cqi;
 		}
 		.grid > span {
@@ -234,9 +246,8 @@
 		z-index: 1;
 	}
 
-	/* above the tile */
-	.wrong::after {
-		content: '';
+	/* around a wrong word, above its tiles */
+	.frame {
 		position: absolute;
 		inset: -0.3cqi;
 		z-index: 2;
